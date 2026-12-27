@@ -144,6 +144,8 @@ describe("v0.7 UI pages", () => {
     expect(metricValueFor("Delivered today", [["LR-1", "Delivered", "27 Dec 2026"], ["LR-2", "Pending", "27 Dec 2026"]])).toBe("1");
     expect(metricValueFor("Present today", [["A", "Present"], ["B", "On Leave"]])).toBe("1");
     expect(metricValueFor("GST payable (₹)", [["GSTR-1"]])).toBe("—");
+    expect(metricValueFor("Running jobs", [["J1", "Running"], ["J2", "Queued"]])).toBe("1");
+    expect(metricValueFor("Low stock items", [["A", "Low Stock"], ["B", "Available"]])).toBe("1");
     expect(metricValueFor("Quotation value", [["QT-1"]])).toBe("—");
   });
 });

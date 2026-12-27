@@ -1,6 +1,6 @@
-# Stonexa UI v0.7 — Testing Report
+# Stonexa UI v0.8 — Testing Report
 
-Date: 27 Dec 2026 · Version: 0.7.0 · Stack: React 18 + TypeScript (strict) + Vite 6 · No backend/API (demo)
+Date: 27 Dec 2026 · Version: 0.8.0 · Stack: React 18 + TypeScript (strict) + Vite 6 · No backend/API (demo)
 
 ## Automated checks (all passing)
 
@@ -23,6 +23,7 @@ Date: 27 Dec 2026 · Version: 0.7.0 · Stack: React 18 + TypeScript (strict) + V
 - v0.6 verified in browser: Purchase with status Pending creates an approval; Dashboard shows Factory Intelligence panel (cost/sq.ft, yield, wastage, slabs, block, machine) and Pending approvals panel; notification bell shows the pending count; Approve sets the approval status to Approved (all screenshot/DOM-verified). Permissions (delete owner-only, approve owner/supervisor, operator limited) and costing math are unit-tested; CSV export buttons are present on Masters/Modules tables.
 - QC result / polishing completion / sales dispatch sync to Slab Inventory (unit-tested helpers); activity timeline entries are recorded on create/edit/delete and shown in View dialogs.
 - v0.7 UI/UX screens (frontend only, backend deferred): Edge Cutting, Tile Inventory, Quotations, Invoices, Dispatch & Transport, Enquiries, Attendance, Payroll, Ledger, GST Reports, Roles & Permissions, Audit Log — 27 nav items total. Dispatch and Payroll pages screenshot-verified in browser (metrics, records, status filters render correctly); nav completeness + new metric keywords unit-tested.
+- v0.8 P0-gap screens (UI only): Company & Branches, Raw Material, Production Planning, Costing & Profit — 31 nav items total. Company page browser-verified (renders, zero console errors); running/low-stock metric keywords unit-tested.
 - No horizontal overflow at 912px viewport width (tablet-size check via DOM measurement; CSS breakpoints at 760/900/1100px present).
 
 ## Feature checklist vs v0.4 scope

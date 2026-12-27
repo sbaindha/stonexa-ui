@@ -1,4 +1,4 @@
-import { Activity, Boxes, CalendarCheck, ChartNoAxesCombined, ClipboardCheck, ClipboardList, Factory, FileText, Gauge, KeyRound, Landmark, LayoutDashboard, LayoutGrid, MessageCircle, Package, Percent, Receipt, Scissors, ScrollText, Settings, ShieldCheck, ShoppingCart, Sparkles, Truck, Users, Wallet, Warehouse } from "lucide-react";
+import { Activity, Boxes, CalendarCheck, ChartNoAxesCombined, ClipboardCheck, ClipboardList, Factory, FileText, Gauge, KeyRound, Landmark, LayoutDashboard, LayoutGrid, MessageCircle, Package, Percent, Receipt, Scissors, ScrollText, Settings, ShieldCheck, ShoppingCart, Sparkles, Truck, Users, Wallet, Warehouse, Building2, Calculator, CalendarRange, Layers } from "lucide-react";
 import type { Page, Role } from "./types";
 import type { T } from "./copy";
 
@@ -18,6 +18,8 @@ export const navGroups: NavGroup[] = [
     { id: "edgeCutting", icon: Scissors, label: "edgeCutting", roles: ["owner", "supervisor", "worker"] },
     { id: "slabInventory", icon: Package, label: "slabInventory", roles: ["owner", "supervisor"] },
     { id: "tileInventory", icon: LayoutGrid, label: "tileInventory", roles: ["owner", "supervisor"] },
+    { id: "rawMaterial", icon: Layers, label: "rawMaterial", roles: ["owner", "supervisor"] },
+    { id: "planning", icon: CalendarRange, label: "planning", roles: ["owner", "supervisor"] },
     { id: "quality", icon: ShieldCheck, label: "quality", roles: ["owner", "supervisor"] },
     { id: "maintenance", icon: Gauge, label: "maintenance", roles: ["owner", "supervisor"] }
   ]},
@@ -32,9 +34,11 @@ export const navGroups: NavGroup[] = [
     { id: "gst", icon: Percent, label: "gst", roles: ["owner"] },
     { id: "attendance", icon: CalendarCheck, label: "attendance", roles: ["owner", "supervisor"] },
     { id: "payroll", icon: Wallet, label: "payroll", roles: ["owner"] },
-    { id: "reports", icon: ChartNoAxesCombined, label: "reports", roles: ["owner", "supervisor"] }
+    { id: "reports", icon: ChartNoAxesCombined, label: "reports", roles: ["owner", "supervisor"] },
+    { id: "costing", icon: Calculator, label: "costing", roles: ["owner"] }
   ]},
   { title: "ADMINISTRATION", items: [
+    { id: "company", icon: Building2, label: "company", roles: ["owner"] },
     { id: "users", icon: Users, label: "users", roles: ["owner"] },
     { id: "roles", icon: KeyRound, label: "roles", roles: ["owner"] },
     { id: "auditLog", icon: ScrollText, label: "auditLog", roles: ["owner"] },
@@ -76,7 +80,11 @@ export const moduleDemo: Partial<Record<Page,DemoModule>> = {
   ledger:{metrics:["Total entries","Pending reconciliation","Reconciled entries"],columns:["DATE","ACCOUNT HEAD","DEBIT (₹)","CREDIT (₹)","BALANCE (₹)","STATUS"],rows:[["27 Dec 2026","Shree Marbles (Debtor)","₹ 5,04,000","—","₹ 5,04,000","Pending"],["27 Dec 2026","Shree Granite Suppliers (Creditor)","—","₹ 4,80,000","₹ 4,80,000","Reconciled"],["26 Dec 2026","Electricity Expense","—","₹ 32,500","₹ 32,500","Reconciled"]],action:"New entry"},
   gst:{metrics:["Pending returns","Returns filed","GST payable (₹)"],columns:["RETURN","PERIOD","TAXABLE VALUE","GST (₹)","STATUS","DUE DATE"],rows:[["GSTR-1","Nov 2026","₹ 18,40,000","₹ 2,20,800","Filed","11 Dec 2026"],["GSTR-3B","Nov 2026","₹ 18,40,000","₹ 2,20,800","Filed","20 Dec 2026"],["GSTR-1","Dec 2026","₹ 9,60,000","₹ 1,15,200","Pending","11 Jan 2027"]],action:"New GST return"},
   roles:{metrics:["Roles configured","Active users","Permissions pending"],columns:["ROLE","ACCESS LEVEL","MODULES","USERS","STATUS","UPDATED"],rows:[["Owner","Full access","All modules","1","Active","27 Dec 2026"],["Supervisor","Factory operations","Operations","3","Active","26 Dec 2026"],["Operator","Production tasks","Polishing, tasks","12","Active","26 Dec 2026"]],action:"New role"},
-  auditLog:{metrics:["Activities today","Deleted records","Approved actions"],columns:["TIME","USER","ACTION","MODULE","STATUS","DATE"],rows:[["10:20 AM","Stonexa Admin","Approved PO-0288","Purchase","Approved","27 Dec 2026"],["11:05 AM","Stonexa Admin","Deleted slab SLB-0999","Slab Inventory","Deleted","27 Dec 2026"],["09:40 AM","Ramesh Kumar","Completed polishing job","Polishing","Recorded","26 Dec 2026"]],action:"New audit entry"}
+  auditLog:{metrics:["Activities today","Deleted records","Approved actions"],columns:["TIME","USER","ACTION","MODULE","STATUS","DATE"],rows:[["10:20 AM","Stonexa Admin","Approved PO-0288","Purchase","Approved","27 Dec 2026"],["11:05 AM","Stonexa Admin","Deleted slab SLB-0999","Slab Inventory","Deleted","27 Dec 2026"],["09:40 AM","Ramesh Kumar","Completed polishing job","Polishing","Recorded","26 Dec 2026"]],action:"New audit entry"},
+  company:{metrics:["Registered companies","Active branches","Pending setup"],columns:["COMPANY","BRANCH","CITY","TYPE","STATUS","UPDATED"],rows:[["Stonexa Granites Pvt. Ltd.","Head Office","Jaipur","Factory","Active","27 Dec 2026"],["Stonexa Granites Pvt. Ltd.","Jodhpur Branch","Jodhpur","Wholesale","Active","26 Dec 2026"],["New Client Traders (Demo)","Branch 01","Indore","New","Pending","27 Dec 2026"]],action:"Add company"},
+  rawMaterial:{metrics:["Available items","Low stock items","Reserved items"],columns:["ITEM","CATEGORY","UNIT","STOCK","REORDER LEVEL","STATUS"],rows:[["Diamond blade 1200mm","Cutting consumable","Nos","14","20","Low Stock"],["Steel abrasive shot","Polishing","Kg","320","100","Available"],["Resin & wax set","Polishing","Set","6","10","Reserved"]],action:"Add material"},
+  planning:{metrics:["Jobs in queue","Running jobs","Completed jobs"],columns:["JOB ID","BLOCK","PLANNED OUTPUT","MACHINE","SCHEDULED","STATUS"],rows:[["JOB-3301","BLK-0012","8-10 slabs","Multi Blade Cutter 01","27 Dec 2026","Running"],["JOB-3302","BLK-0015","6-8 slabs","Single Blade Cutter 01","28 Dec 2026","Queued"],["JOB-3303","BLK-0018","5-7 slabs","Single Blade Cutter 01","26 Dec 2026","Completed"]],action:"New production plan"},
+  costing:{metrics:["Jobs costed","Cost per sq.ft","Gross profit (₹)"],columns:["BLOCK","JOB ID","PRODUCTION COST (₹)","COST / SQ.FT","REVENUE (₹)","PROFIT (₹)"],rows:[["BLK-0012","JOB-3301","₹ 5,12,400","₹ 998","₹ 6,40,000","₹ 1,27,600"],["BLK-0015","JOB-3302","₹ 4,55,200","₹ 1,045","₹ 5,10,000","₹ 54,800"],["BLK-0018","JOB-3303","₹ 3,62,900","₹ 976","₹ 4,20,000","₹ 57,100"]],action:"New cost estimate"}
 };
 
 export function metricValueFor(label:string, allRows:string[][]) {
@@ -101,7 +109,10 @@ export function metricValueFor(label:string, allRows:string[][]) {
   if (/filed/.test(l)) return String(countWhere(/filed/i));
   if (/reconciled/.test(l)) return String(countWhere(/reconciled/i));
   if (/delet/.test(l)) return String(countWhere(/delet/i));
-  if (/quotation value|total payroll|gst/.test(l)) return "—";
+  if (/quotation value|total payroll|gst|cost per|gross profit|wastage cost|stock valuation/.test(l)) return "—";
+  if (/running/.test(l)) return String(countWhere(/running/i));
+  if (/complet/.test(l)) return String(countWhere(/complet/i));
+  if (/low/.test(l)) return String(countWhere(/low/i));
   if (/generated|today/.test(l)) return String(countWhere(/27 Dec|today/i));
   if (/total area/.test(l)) return allRows.reduce((s,r)=>{const c=r.find(x=>x.includes("×")); if(!c) return s; const nums=c.match(/\d+(?:\.\d+)?/g)?.map(Number)||[]; return s+(nums[0]&&nums[1]?nums[0]*nums[1]:0);},0).toFixed(2);
   if (/order value/.test(l)) return "—";
@@ -251,7 +262,7 @@ export function canDo(role: Role, page: string, action: "view" | "add" | "edit" 
   if (action === "approve") return role === "owner" || role === "supervisor";
   if (action === "delete") return role === "owner";
   if (role === "owner") return true;
-  if (["accounting", "purchase", "sales", "quotations", "invoices", "payroll", "ledger", "gst"].includes(page)) return role === "supervisor" && action === "view";
+  if (["accounting", "purchase", "sales", "quotations", "invoices", "payroll", "ledger", "gst", "costing"].includes(page)) return role === "supervisor" && action === "view";
   if (role === "supervisor") return true;
   return page === "polishing" ? true : action === "view";
 }
