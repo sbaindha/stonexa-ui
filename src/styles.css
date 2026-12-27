@@ -2956,3 +2956,7 @@ html {
 .machine-config{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
 .machine-config b{font-size:12px;color:#26364e}
 .machine-config span{background:#eef3fb;border:1px solid var(--line);border-radius:20px;padding:4px 10px;font-size:11px;color:#34445a}
+
+/* Thickness tolerance warning (v0.12) */
+.wf-warning{margin-top:10px;background:#fdf3e3;border:1px solid #f0d9a8;color:#8a5a00;border-radius:8px;padding:8px 12px;font-size:12px}
+.wf-warn-chip{background:#fdf3e3;border:1px solid #f0d9a8;color:#8a5a00;border-radius:12px;padding:2px 8px;font-size:10px;font-weight:600}

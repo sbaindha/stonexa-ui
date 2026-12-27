@@ -1,6 +1,6 @@
-# Stonexa UI v0.11 — Testing Report
+# Stonexa UI v0.12 — Testing Report
 
-Date: 27 Dec 2026 · Version: 0.11.0 · Stack: React 18 + TypeScript (strict) + Vite 6 · No backend/API (demo)
+Date: 27 Dec 2026 · Version: 0.12.0 · Stack: React 18 + TypeScript (strict) + Vite 6 · No backend/API (demo)
 
 ## Automated checks (all passing)
 
@@ -8,7 +8,7 @@ Date: 27 Dec 2026 · Version: 0.11.0 · Stack: React 18 + TypeScript (strict) + 
 |---|---|---|
 | TypeScript strict | `npm run typecheck` | Pass (noUnusedLocals/Parameters on) |
 | Lint | `npm run lint` (ESLint flat config) | Pass, 0 problems |
-| Unit tests | `npm test` (Vitest) | **33 passed** — metricValueFor (6), buildTrend chart helpers (4), compareCell sorting (2), v0.5 flow helpers (6), v0.6 costing + permissions (4), v0.7 UI pages (2), v0.9 trace/masters (2), machine profiles (3), ft/in measurement + production orders (3), en/hi copy parity (1) |
+| Unit tests | `npm test` (Vitest) | **37 passed** — metricValueFor (6), buildTrend chart helpers (4), compareCell sorting (2), v0.5 flow helpers (6), v0.6 costing + permissions (4), v0.7 UI pages (2), v0.9 trace/masters (2), machine profiles (3), ft/in measurement + production orders (3), thickness + stock movements (4), en/hi copy parity (1) |
 | Production build | `npm run build` | Pass — main chunk 94.15 kB (gzip 27.40), react vendor 141.74 kB (gzip 45.48, cacheable), lazy page chunks: Worker 23.27, Modules 25.76, Masters 11.44 kB; CSS 41.55 kB (gzip 9.21) |
 
 ## Browser checks performed
@@ -27,6 +27,7 @@ Date: 27 Dec 2026 · Version: 0.11.0 · Stack: React 18 + TypeScript (strict) + 
 - v0.9 production-model masters (UI only): Product Master + Process Master tabs in Masters (Phase-2 hooks: Granite Tile / Cut-to-Size as Future status), Slab Inventory SOURCE BLOCK + BATCH trace columns, Production Planning OPERATIONS column. Browser-verified (Product Master rows incl. Future, slab trace tail renders, zero console errors); trace-tail helper + master seeds unit-tested.
 - v0.10 machine architecture (UI only): Machine Master extended (Machine ID MACH-001/002, Category, Blade Count, Blade Spacing, Max Block L×W×H, Supported Thickness, Cost/Hour); Production Task shows selected machine profile chips (method Sequential vs Multiple derived from machine type, operator select from Employee Master, persisted in production job). Browser-verified both machine types render correct chips, zero console errors; machineProfile helper unit-tested.
 - v0.11 production management (UI only): Production Orders module (order no/date/block/granite/machine/operator/plan/target thickness/planned qty/priority + lifecycle statuses Draft→Scheduled→In Progress→Completed/On Hold); slab entry in Feet+Inches with auto decimal conversion and optional saleable-area override for irregular slabs; thickness options derived from selected machine's supported list (configurable, not hardcoded); Polishing module gains HOURS + RESULT columns incl. batch-with-individual-results row (20 slabs: 18 Pass · 2 Rework); Production Task references PO-CUT-2026-0048. Browser-verified (Production Orders page, ft/in inputs, profile-driven thickness options), zero console errors; ftInToFt + lifecycle statuses unit-tested.
+- v0.12 thickness/inventory/costing (UI only): Thickness Master (nominal + unit + tolerance + Active/Inactive; seeds 16/18/20/30 Active, 12 Inactive) — slab options = Active master ∩ machine-supported; Nominal vs Actual thickness recorded separately, out-of-tolerance actual shows amber QC warning in Production Task and chip on slab row; Slab Inventory gains POLISH/GRADE/LOCATION/COST (₹) columns; Stock Movements ledger module (Supplier→Block Yard→Cutting→Unpolished→Polishing→QC→Finished→Customer chain) view-only for all roles (system transactions, no hand edit/delete); Polishing gains COST (₹) column (manual labour vs auto machine examples). Browser-verified (Thickness Master rows, Stock Movements 8 rows with Add disabled, Actual thickness input), zero console errors; tolerance helpers + movement chain unit-tested.
 - No horizontal overflow at 912px viewport width (tablet-size check via DOM measurement; CSS breakpoints at 760/900/1100px present).
 
 ## Feature checklist vs v0.4 scope

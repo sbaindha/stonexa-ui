@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, thicknessTolerance, thicknessWarning, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -203,5 +203,29 @@ describe("slab measurement ft/in (v0.11)", () => {
     expect(statuses).toContain("Draft");
     expect(statuses).toContain("In Progress");
     expect(statuses).toContain("Completed");
+  });
+});
+
+describe("thickness master + tolerance (v0.12)", () => {
+  it("warning only when actual exceeds nominal tolerance", () => {
+    expect(thicknessWarning(18, 18.3, 0.5)).toBe(false);
+    expect(thicknessWarning(18, 19, 0.5)).toBe(true);
+    expect(thicknessWarning(NaN, 18, 0.5)).toBe(false);
+  });
+  it("tolerance lookup falls back to 0.5 for unknown nominal", () => {
+    expect(thicknessTolerance("18")).toBe(0.5);
+    expect(thicknessTolerance("999")).toBe(0.5);
+  });
+  it("thickness master has Active seeds and an Inactive example", () => {
+    const seed = masterConfig.thicknesses.seed;
+    expect(seed.filter(r => r.status === "Active").length).toBeGreaterThanOrEqual(4);
+    expect(seed.some(r => r.status === "Inactive")).toBe(true);
+  });
+  it("stock movements demo covers the full chain to Finished Stock", () => {
+    const rows = moduleDemo.stockMovements?.rows ?? [];
+    const tos = rows.map(r => r[4]);
+    expect(tos).toContain("Block Yard");
+    expect(tos).toContain("Finished Stock");
+    expect(tos).toContain("Customer");
   });
 });
