@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, logActivity, moduleDemo, readStoredRows, upsertRowById, writeStoredRows } from "../data";
+import { blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, logActivity, machineProfile, masterConfig, moduleDemo, readStoredRows, upsertRowById, writeStoredRows } from "../data";
 
 export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpenTask:()=>void;onOpenModule:(p:Page)=>void;language:Language;role:Role}) {
   const [notice, setNotice] = useState("");
@@ -64,9 +64,9 @@ type WasteEntry = { qty: string; reason: string };
 export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language:Language}) {
   const hi = language === "hi";
   const [saved] = useState(() => {
-    const empty = { slabs: [] as Slab[], leftovers: [] as Leftover[], waste: [] as WasteEntry[], started: false, paused: false, completed: false, machine: "multi", blockCode: "BLK-2026-0012" };
+    const empty = { slabs: [] as Slab[], leftovers: [] as Leftover[], waste: [] as WasteEntry[], started: false, paused: false, completed: false, machine: "multi", blockCode: "BLK-2026-0012", operator: "" };
     try {
-      const raw = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "null") as { slabs?: unknown; leftovers?: unknown; waste?: unknown; started?: unknown; paused?: unknown; completed?: unknown; machine?: unknown; blockCode?: unknown } | null;
+      const raw = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "null") as { slabs?: unknown; leftovers?: unknown; waste?: unknown; started?: unknown; paused?: unknown; completed?: unknown; machine?: unknown; blockCode?: unknown; operator?: unknown } | null;
       if (!raw || typeof raw !== "object") return empty;
       const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
       return {
@@ -83,6 +83,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         completed: raw.completed === true,
         machine: raw.machine === "single" ? "single" : "multi",
         blockCode: typeof raw.blockCode === "string" && /^BLK-/.test(raw.blockCode) ? raw.blockCode : "BLK-2026-0012",
+        operator: typeof raw.operator === "string" && raw.operator ? raw.operator : "",
       };
     } catch { return empty; }
   });
@@ -91,6 +92,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const [completed,setCompleted] = useState(saved.completed);
   const [machine,setMachine] = useState(saved.machine);
   const [blockCode,setBlockCode] = useState(saved.blockCode);
+  const OPERATORS = masterConfig.employees.seed.map(r => String(r.name ?? "Operator"));
+  const [operator,setOperator] = useState(saved.operator && OPERATORS.includes(saved.operator) ? saved.operator : (OPERATORS[0] ?? "Operator"));
   const [slabs,setSlabs] = useState<Slab[]>(saved.slabs);
   const [leftovers,setLeftovers] = useState<Leftover[]>(saved.leftovers);
   const [waste,setWaste] = useState<WasteEntry[]>(saved.waste);
@@ -110,7 +113,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   });
   const [purchaseRows] = useState(() => { const s = readStoredRows("stonexa-module-purchase-v1"); return s.length ? s : (moduleDemo.purchase?.rows.map(r => [...r]) ?? []); });
   useEffect(()=>{
-    try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode })); } catch { /* storage unavailable */ }
+    try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode, operator })); } catch { /* storage unavailable */ }
     // Cross-module flow: mirror produced slabs into Slab Inventory storage (columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS)
     try {
       const key = "stonexa-module-slabInventory-v1";
@@ -134,7 +137,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
       for (const l of leftovers) yrows = upsertRowById(yrows, [l.id, blockOptions.find(b => b.code === l.block)?.granite ?? "Black Galaxy", l.size, "—", "Yard B · Remnant", "Available"]);
       writeStoredRows(ykey, yrows);
     } catch { /* storage unavailable */ }
-  },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,blockOptions]);
+  },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,operator,blockOptions]);
   const locked = !started || paused || completed;
   const blockCost = blockCostFromPurchase(purchaseRows, blockCode) || FALLBACK_BLOCK_COSTS[blockCode] || 0;
   const blockGranite = blockOptions.find(b => b.code === blockCode)?.granite ?? BLOCKS[0].granite;
@@ -148,6 +151,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const totalWasteKg = waste.reduce((sum,w) => sum + (parseFloat(w.qty) || 0), 0);
   const polishedArea = slabs.filter(s => s.polishing === "Done").reduce((sum,s) => sum + (parseFloat(s.length) || 0) * (parseFloat(s.width) || 0), 0);
   const jobCost = computeJobCost({ blockCost, machine, totalArea, polishedArea, polishingAuto: false, wasteKg: totalWasteKg });
+  const profile = machineProfile(machine);
   const nextSlabCode = () => {
     const max = slabs.reduce((m,s) => { const n = parseInt(s.code.slice(-3), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
     return `SLB-2026-${String(max + 1).padStart(3, "0")}`;
@@ -172,7 +176,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     <button className="back-link" onClick={onBack}>← {t.back}</button>
     <div className="page-heading"><div><div className="eyebrow"><Factory size={14}/> PRODUCTION / CUTTING</div><h1>{t.taskTitle}</h1><p>{t.taskSub}</p></div><span className={`status-pill ${completed || (started && !paused) ? "running" : "pending"}`}>{completed ? t.completed : paused ? (hi ? "रुका हुआ" : "Paused") : started ? t.running : t.pendingStatus}</span></div>
     <section className="panel detail-panel"><div className="panel-heading"><div><h2>{t.jobDetails}</h2><p>Job ID: JOB-2026-0048</p></div><span className="status-pill pending">{t.due}</span></div>
-      <div className="detail-grid"><div><small>{t.assignedBlock}</small><select aria-label={t.assignedBlock} value={blockCode} disabled={started || completed} onChange={e=>setBlockCode(e.target.value)}>{blockOptions.map(b=><option key={b.code} value={b.code}>{b.code}</option>)}</select></div><div><small>{t.graniteType}</small><b>{blockGranite}</b></div><div><small>{t.machineType}</small><select aria-label={t.machineType} value={machine} onChange={e=>setMachine(e.target.value)}><option value="single">{t.single}</option><option value="multi">{t.multi}</option></select></div><div><small>{t.planned}</small><b>{t.slabsCount}</b></div></div>
+      <div className="detail-grid"><div><small>{t.assignedBlock}</small><select aria-label={t.assignedBlock} value={blockCode} disabled={started || completed} onChange={e=>setBlockCode(e.target.value)}>{blockOptions.map(b=><option key={b.code} value={b.code}>{b.code}</option>)}</select></div><div><small>{t.graniteType}</small><b>{blockGranite}</b></div><div><small>{t.machineType}</small><select aria-label={t.machineType} value={machine} onChange={e=>setMachine(e.target.value)}><option value="single">{t.single}</option><option value="multi">{t.multi}</option></select></div><div><small>{hi ? "ऑपरेटर" : "Operator"}</small><select aria-label={hi ? "ऑपरेटर" : "Operator"} value={operator} disabled={started || completed} onChange={e=>setOperator(e.target.value)}>{OPERATORS.map(o=><option key={o} value={o}>{o}</option>)}</select></div><div><small>{t.planned}</small><b>{t.slabsCount}</b></div></div>
+      <div className="machine-config"><b>{profile.code} · {profile.name}</b><span>{hi ? "ब्लेड" : "Blades"}: {profile.blades}</span><span>{hi ? "उत्पादन विधि" : "Method"}: {profile.method === "multiple" ? (hi ? "एक साथ कई स्लैब" : "Multiple slabs") : (hi ? "क्रमशः स्लैब" : "Sequential slabs")}</span><span>{hi ? "मोटाई" : "Thickness"}: {profile.thicknesses}</span><span>{hi ? "अधिकतम ब्लॉक" : "Max block"}: {profile.maxBlock}</span><span>{hi ? "लागत/घंटा" : "Cost/hour"}: {profile.costPerHour}</span>{profile.blades > 1 && <span>{hi ? "ब्लेड अंतर" : "Spacing"}: {profile.spacing}</span>}</div>
       <div className="wf-steps" aria-label={hi ? "प्रोडक्शन चरण" : "Production steps"}>{steps.map((s,i)=><span key={s.label} className={`wf-step ${s.state}`}>{s.state === "done" && <Check size={12}/>}{i + 1}. {s.label}</span>)}</div>
       <div className="instruction-box"><div className="instruction-icon"><ClipboardCheck size={19}/></div><div><b>{t.instructions}</b><p>{t.instructionText}</p></div></div>
       <div className="wf-section"><h3>{t.producedSlabs} ({slabs.length} / 10)</h3>

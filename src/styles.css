@@ -2951,3 +2951,8 @@ html {
   color: var(--brand);
   cursor: pointer;
 }
+
+/* Machine config summary (v0.10) */
+.machine-config{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.machine-config b{font-size:12px;color:#26364e}
+.machine-config span{background:#eef3fb;border:1px solid var(--line);border-radius:20px;padding:4px 10px;font-size:11px;color:#34445a}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, machineProfile, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -164,5 +164,23 @@ describe("v0.7 UI pages", () => {
 describe("copy parity", () => {
   it("en and hi have identical keys", () => {
     expect(Object.keys(copy.hi).sort()).toEqual(Object.keys(copy.en).sort());
+  });
+});
+
+describe("machine profiles (v0.10)", () => {
+  it("single blade: 1 blade, sequential method, MACH-001", () => {
+    const p = machineProfile("single");
+    expect(p.code).toBe("MACH-001");
+    expect(p.blades).toBe(1);
+    expect(p.method).toBe("sequential");
+  });
+  it("multi blade: many blades, multiple method, spacing configured", () => {
+    const p = machineProfile("multi");
+    expect(p.blades).toBeGreaterThan(1);
+    expect(p.method).toBe("multiple");
+    expect(p.spacing).not.toBe("—");
+  });
+  it("machine master seeds include two Block Cutting machines", () => {
+    expect(masterConfig.machines.seed.filter(r => r.category === "Block Cutting")).toHaveLength(2);
   });
 });
