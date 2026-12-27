@@ -2889,3 +2889,39 @@ html {
   color: var(--muted);
   font-size: 11px;
 }
+.page-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.page-controls button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.master-table th,
+.module-table th {
+  cursor: pointer;
+  user-select: none;
+}
+.wf-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+  margin-top: 18px;
+}
+.wf-summary div {
+  background: #f7f9fc;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.wf-summary small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.wf-summary b {
+  display: block;
+  font-size: 16px;
+  color: var(--ink);
+  margin-top: 2px;
+}

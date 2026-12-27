@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTrend, metricValueFor, TREND_TARGET } from "./data";
+import { buildTrend, compareCell, metricValueFor, TREND_TARGET } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -53,6 +53,18 @@ describe("buildTrend", () => {
     const t = buildTrend([4820]);
     expect(t.yLabels).toEqual(["5K", "4K", "3K", "2K", "1K", "0"]);
     expect(t.targetY).toBe(102);
+  });
+});
+
+describe("compareCell", () => {
+  it("numeric-aware for plain numbers", () => {
+    expect(compareCell("10", "2")).toBeGreaterThan(0);
+    expect(compareCell("2", "10")).toBeLessThan(0);
+    expect(compareCell("5", "5")).toBe(0);
+  });
+  it("string compare for words and dates", () => {
+    expect(compareCell("Active", "Pending")).toBeLessThan(0);
+    expect(compareCell("27 Dec 2026", "26 Dec 2026")).toBeGreaterThan(0);
   });
 });
 

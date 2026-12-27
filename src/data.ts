@@ -78,6 +78,14 @@ export function metricValueFor(label:string, allRows:string[][]) {
   return String(allRows.length);
 }
 
+export function compareCell(a: string, b: string): number {
+  const clean = (s: string) => s.replace(/[^0-9.-]/g, "");
+  const na = parseFloat(clean(a));
+  const nb = parseFloat(clean(b));
+  if (/^\d/.test(a.trim()) && !Number.isNaN(na) && !Number.isNaN(nb) && /^\d/.test(b.trim())) return na - nb;
+  return a.localeCompare(b);
+}
+
 export const TREND_TARGET = 3000;
 
 export function buildTrend(values: number[]) {

@@ -51,48 +51,68 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   </div>;
 }
 
-type Slab = { code: string; size: string; quality: string };
+type Slab = { code: string; length: string; width: string; thickness: string; grade: string; polishing: string; qc: string; stock: string };
+const BLOCKS = [
+  { code: "BLK-2026-0012", granite: "Black Galaxy" },
+  { code: "BLK-2026-0015", granite: "Absolute Black" },
+  { code: "BLK-2026-0018", granite: "Tan Brown" },
+];
 type Leftover = { size: string; note: string };
 type WasteEntry = { qty: string; reason: string };
 
 export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language:Language}) {
   const hi = language === "hi";
   const [saved] = useState(() => {
-    const empty = { slabs: [] as Slab[], leftovers: [] as Leftover[], waste: [] as WasteEntry[], started: false, completed: false, machine: "multi" };
+    const empty = { slabs: [] as Slab[], leftovers: [] as Leftover[], waste: [] as WasteEntry[], started: false, paused: false, completed: false, machine: "multi", blockCode: "BLK-2026-0012" };
     try {
-      const raw = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "null") as { slabs?: unknown; leftovers?: unknown; waste?: unknown; started?: unknown; completed?: unknown; machine?: unknown } | null;
+      const raw = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "null") as { slabs?: unknown; leftovers?: unknown; waste?: unknown; started?: unknown; paused?: unknown; completed?: unknown; machine?: unknown; blockCode?: unknown } | null;
       if (!raw || typeof raw !== "object") return empty;
       const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
       return {
-        slabs: Array.isArray(raw.slabs) ? raw.slabs.filter((r): r is Slab => isObj(r) && typeof r.code === "string" && typeof r.size === "string" && typeof r.quality === "string") : [],
+        slabs: Array.isArray(raw.slabs) ? raw.slabs.flatMap((r): Slab[] => {
+          if (!isObj(r) || typeof r.code !== "string") return [];
+          if (typeof r.length === "string" && typeof r.width === "string" && typeof r.thickness === "string" && typeof r.grade === "string") return [{ code: r.code, length: r.length, width: r.width, thickness: r.thickness, grade: r.grade, polishing: typeof r.polishing === "string" ? r.polishing : "Pending", qc: typeof r.qc === "string" ? r.qc : "Pending", stock: typeof r.stock === "string" ? r.stock : "Available" }];
+          if (typeof r.size === "string" && typeof r.quality === "string") { const nums = r.size.match(/\d+(?:\.\d+)?/g) ?? []; return [{ code: r.code, length: nums[0] ?? "", width: nums[1] ?? "", thickness: "18", grade: r.quality, polishing: "Pending", qc: r.quality === "Reject" ? "Rejected" : "Pending", stock: "Available" }]; }
+          return [];
+        }) : [],
         leftovers: Array.isArray(raw.leftovers) ? raw.leftovers.filter((r): r is Leftover => isObj(r) && typeof r.size === "string" && typeof r.note === "string") : [],
         waste: Array.isArray(raw.waste) ? raw.waste.filter((r): r is WasteEntry => isObj(r) && typeof r.qty === "string" && typeof r.reason === "string") : [],
         started: raw.started === true,
+        paused: raw.paused === true,
         completed: raw.completed === true,
         machine: raw.machine === "single" ? "single" : "multi",
+        blockCode: BLOCKS.some(b => b.code === raw.blockCode) ? raw.blockCode as string : "BLK-2026-0012",
       };
     } catch { return empty; }
   });
   const [started,setStarted] = useState(saved.started);
+  const [paused,setPaused] = useState(saved.paused);
   const [completed,setCompleted] = useState(saved.completed);
   const [machine,setMachine] = useState(saved.machine);
+  const [blockCode,setBlockCode] = useState(saved.blockCode);
   const [slabs,setSlabs] = useState<Slab[]>(saved.slabs);
   const [leftovers,setLeftovers] = useState<Leftover[]>(saved.leftovers);
   const [waste,setWaste] = useState<WasteEntry[]>(saved.waste);
-  const [slabSize,setSlabSize] = useState("");
-  const [slabQuality,setSlabQuality] = useState("Good");
+  const [slabLength,setSlabLength] = useState("");
+  const [slabWidth,setSlabWidth] = useState("");
+  const [slabThickness,setSlabThickness] = useState("18");
+  const [slabGrade,setSlabGrade] = useState("Good");
   const [leftSize,setLeftSize] = useState("");
   const [leftNote,setLeftNote] = useState("");
   const [wasteQty,setWasteQty] = useState("");
   const [wasteReason,setWasteReason] = useState("Trimming");
   const [message,setMessage] = useState("");
-  useEffect(()=>{ try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, completed, machine })); } catch { /* storage unavailable */ } },[slabs,leftovers,waste,started,completed,machine]);
-  const locked = !started || completed;
+  useEffect(()=>{ try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode })); } catch { /* storage unavailable */ } },[slabs,leftovers,waste,started,paused,completed,machine,blockCode]);
+  const locked = !started || paused || completed;
+  const blockGranite = BLOCKS.find(b => b.code === blockCode)?.granite ?? BLOCKS[0].granite;
+  const slabArea = (s: Slab) => ((parseFloat(s.length) || 0) * (parseFloat(s.width) || 0)).toFixed(2);
+  const totalArea = slabs.reduce((sum,s) => sum + (parseFloat(s.length) || 0) * (parseFloat(s.width) || 0), 0);
+  const totalWasteKg = waste.reduce((sum,w) => sum + (parseFloat(w.qty) || 0), 0);
   const nextSlabCode = () => {
     const max = slabs.reduce((m,s) => { const n = parseInt(s.code.slice(-3), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
     return `SLB-2026-${String(max + 1).padStart(3, "0")}`;
   };
-  const addSlab = (e: { preventDefault: () => void }) => { e.preventDefault(); setSlabs(old => [...old, { code: nextSlabCode(), size: slabSize.trim(), quality: slabQuality }]); setSlabSize(""); };
+  const addSlab = (e: { preventDefault: () => void }) => { e.preventDefault(); setSlabs(old => [...old, { code: nextSlabCode(), length: slabLength.trim(), width: slabWidth.trim(), thickness: slabThickness, grade: slabGrade, polishing: "Pending", qc: slabGrade === "Reject" ? "Rejected" : "Pending", stock: "Available" }]); setSlabLength(""); setSlabWidth(""); };
   const addLeftover = (e: { preventDefault: () => void }) => { e.preventDefault(); setLeftovers(old => [...old, { size: leftSize.trim(), note: leftNote.trim() }]); setLeftSize(""); setLeftNote(""); };
   const addWaste = (e: { preventDefault: () => void }) => { e.preventDefault(); setWaste(old => [...old, { qty: wasteQty.trim(), reason: wasteReason }]); setWasteQty(""); };
   const steps: { label: string; state: string }[] = [
@@ -105,15 +125,15 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const delBtn = (label: string, onClick: () => void) => <button type="button" className="wf-del" onClick={onClick} aria-label={`${hi ? "हटाएं" : "Delete"}: ${label}`}><Trash2 size={14}/></button>;
   return <div className="task-detail-page">
     <button className="back-link" onClick={onBack}>← {t.back}</button>
-    <div className="page-heading"><div><div className="eyebrow"><Factory size={14}/> PRODUCTION / CUTTING</div><h1>{t.taskTitle}</h1><p>{t.taskSub}</p></div><span className={`status-pill ${completed || started ? "running" : "pending"}`}>{completed ? t.completed : started ? t.running : t.pendingStatus}</span></div>
+    <div className="page-heading"><div><div className="eyebrow"><Factory size={14}/> PRODUCTION / CUTTING</div><h1>{t.taskTitle}</h1><p>{t.taskSub}</p></div><span className={`status-pill ${completed || (started && !paused) ? "running" : "pending"}`}>{completed ? t.completed : paused ? (hi ? "रुका हुआ" : "Paused") : started ? t.running : t.pendingStatus}</span></div>
     <section className="panel detail-panel"><div className="panel-heading"><div><h2>{t.jobDetails}</h2><p>Job ID: JOB-2026-0048</p></div><span className="status-pill pending">{t.due}</span></div>
-      <div className="detail-grid"><div><small>{t.assignedBlock}</small><b>BLK-2026-0012</b></div><div><small>{t.graniteType}</small><b>{t.granite}</b></div><div><small>{t.machineType}</small><select aria-label={t.machineType} value={machine} onChange={e=>setMachine(e.target.value)}><option value="single">{t.single}</option><option value="multi">{t.multi}</option></select></div><div><small>{t.planned}</small><b>{t.slabsCount}</b></div></div>
+      <div className="detail-grid"><div><small>{t.assignedBlock}</small><select aria-label={t.assignedBlock} value={blockCode} disabled={started || completed} onChange={e=>setBlockCode(e.target.value)}>{BLOCKS.map(b=><option key={b.code} value={b.code}>{b.code}</option>)}</select></div><div><small>{t.graniteType}</small><b>{blockGranite}</b></div><div><small>{t.machineType}</small><select aria-label={t.machineType} value={machine} onChange={e=>setMachine(e.target.value)}><option value="single">{t.single}</option><option value="multi">{t.multi}</option></select></div><div><small>{t.planned}</small><b>{t.slabsCount}</b></div></div>
       <div className="wf-steps" aria-label={hi ? "प्रोडक्शन चरण" : "Production steps"}>{steps.map((s,i)=><span key={s.label} className={`wf-step ${s.state}`}>{s.state === "done" && <Check size={12}/>}{i + 1}. {s.label}</span>)}</div>
       <div className="instruction-box"><div className="instruction-icon"><ClipboardCheck size={19}/></div><div><b>{t.instructions}</b><p>{t.instructionText}</p></div></div>
       <div className="wf-section"><h3>{t.producedSlabs} ({slabs.length} / 10)</h3>
         <div className="slab-progress"><i style={{width:`${Math.min(100, slabs.length * 10)}%`}}/></div>
-        <form className="wf-form" onSubmit={addSlab}><label>{hi ? "माप (फीट)" : "Size (ft)"}<input value={slabSize} disabled={locked} placeholder="10 × 5" onChange={e=>setSlabSize(e.target.value)} required/></label><label>{hi ? "गुणवत्ता" : "Quality"}<select value={slabQuality} disabled={locked} onChange={e=>setSlabQuality(e.target.value)}><option value="Good">{hi ? "अच्छी" : "Good"}</option><option value="Standard">{hi ? "ठीक" : "Standard"}</option><option value="Reject">{hi ? "खराब" : "Reject"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "स्लैब जोड़ें" : "Add slab"}</button></form>
-        {slabs.length > 0 && <div className="wf-list">{slabs.map((s,i)=><div className="wf-row" key={s.code}><b>{s.code}</b><span>{s.size}</span><span className={`status-pill ${s.quality === "Good" ? "running" : s.quality === "Reject" ? "qc" : "pending"}`}>{s.quality}</span>{delBtn(s.code, ()=>setSlabs(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
+        <form className="wf-form" onSubmit={addSlab}><label>{hi ? "लंबाई (ft)" : "Length (ft)"}<input type="number" min="0" step="any" value={slabLength} disabled={locked} placeholder="10" onChange={e=>setSlabLength(e.target.value)} required/></label><label>{hi ? "चौड़ाई (ft)" : "Width (ft)"}<input type="number" min="0" step="any" value={slabWidth} disabled={locked} placeholder="5" onChange={e=>setSlabWidth(e.target.value)} required/></label><label>{hi ? "मोटाई (mm)" : "Thickness (mm)"}<select value={slabThickness} disabled={locked} onChange={e=>setSlabThickness(e.target.value)}><option value="16">16 mm</option><option value="18">18 mm</option><option value="20">20 mm</option><option value="30">30 mm</option></select></label><label>{hi ? "ग्रेड" : "Grade"}<select value={slabGrade} disabled={locked} onChange={e=>setSlabGrade(e.target.value)}><option value="Good">{hi ? "अच्छी" : "Good"}</option><option value="Standard">{hi ? "ठीक" : "Standard"}</option><option value="Reject">{hi ? "खराब" : "Reject"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "स्लैब जोड़ें" : "Add slab"}</button></form>
+        {slabs.length > 0 && <div className="wf-list">{slabs.map((s,i)=><div className="wf-row" key={s.code}><b>{s.code}</b><span>{s.length} × {s.width} ft · {s.thickness} mm · {slabArea(s)} sq.ft</span><span className={`status-pill ${s.grade === "Good" ? "running" : s.grade === "Reject" ? "qc" : "pending"}`}>{s.grade}</span><span>{s.polishing} · QC: {s.qc} · {s.stock}</span>{delBtn(s.code, ()=>setSlabs(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
         {started && slabs.length === 0 && <small className="wf-hint">{t.completeHint}</small>}
       </div>
       <div className="wf-section"><h3>{hi ? "बचा हिस्सा (Leftover)" : "Leftover"} ({leftovers.length})</h3>
@@ -124,8 +144,9 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         <form className="wf-form" onSubmit={addWaste}><label>{hi ? "मात्रा (kg)" : "Qty (kg)"}<input value={wasteQty} disabled={locked} placeholder="25" onChange={e=>setWasteQty(e.target.value)} required/></label><label>{hi ? "कारण" : "Reason"}<select value={wasteReason} disabled={locked} onChange={e=>setWasteReason(e.target.value)}><option value="Trimming">{hi ? "कटाई अपशिष्ट" : "Trimming"}</option><option value="Damage">{hi ? "क्षति" : "Damage"}</option><option value="Off-size">{hi ? "छोटा टुकड़ा" : "Off-size"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "जोड़ें" : "Add"}</button></form>
         {waste.length > 0 && <div className="wf-list">{waste.map((w,i)=><div className="wf-row" key={i}><b>{w.qty} kg</b><span>{w.reason}</span>{delBtn(w.qty, ()=>setWaste(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
       </div>
+      <div className="wf-summary"><div><small>{t.producedSlabs}</small><b>{slabs.length}</b></div><div><small>{hi ? "कुल क्षेत्र (sq.ft)" : "Total area (sq.ft)"}</small><b>{totalArea.toFixed(2)}</b></div><div><small>{hi ? "बचा हिस्सा" : "Leftover entries"}</small><b>{leftovers.length}</b></div><div><small>{hi ? "वेस्ट (kg)" : "Waste (kg)"}</small><b>{totalWasteKg}</b></div></div>
       {message && <div className="success-message" role="status"><Check size={16}/>{message}</div>}
-      <div className="task-actions"><button className="primary-btn large" onClick={()=>{setStarted(true);setMessage(t.started);}} disabled={started || completed}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button><button className="secondary-btn large" onClick={()=>{setCompleted(true);setMessage(t.taskCompleted);}} disabled={!started || completed || slabs.length===0}>{t.markComplete}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
+      <div className="task-actions"><button className="primary-btn large" onClick={()=>{setStarted(true);setMessage(t.started);}} disabled={started || completed}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button>{started && !completed && (paused ? <button className="secondary-btn large" onClick={()=>{setPaused(false);setMessage(hi ? "कटिंग फिर शुरू हुई।" : "Cutting resumed.");}}>{hi ? "फिर शुरू करें" : "Resume"}</button> : <button className="secondary-btn large" onClick={()=>{setPaused(true);setMessage(hi ? "कटिंग रोकी गई।" : "Cutting paused.");}}>{hi ? "रोकें" : "Pause"}</button>)}<button className="secondary-btn large" onClick={()=>{setCompleted(true);setMessage(t.taskCompleted);}} disabled={!started || paused || completed || slabs.length===0}>{t.markComplete}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
       <p className="demo-disclaimer">{t.demoDisclaimer}</p>
     </section>
   </div>;
