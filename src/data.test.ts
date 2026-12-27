@@ -229,3 +229,17 @@ describe("thickness master + tolerance (v0.12)", () => {
     expect(tos).toContain("Customer");
   });
 });
+
+describe("slab + job costing (v0.13)", () => {
+  it("slab inventory carries total cost and rate per sq.ft", () => {
+    const cols = moduleDemo.slabInventory?.columns ?? [];
+    expect(cols).toContain("COST (₹)");
+    expect(cols).toContain("RATE (₹/SQ.FT)");
+  });
+  it("costing components sum to production cost (no double count)", () => {
+    const num = (v: string) => parseInt(v.replace(/[^0-9]/g, ""), 10);
+    for (const r of moduleDemo.costing?.rows ?? []) {
+      expect(num(r[2]) + num(r[3]) + num(r[4])).toBe(num(r[5]));
+    }
+  });
+});

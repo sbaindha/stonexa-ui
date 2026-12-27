@@ -124,7 +124,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
       const codes = new Set(slabs.map(s => s.code));
       rows = rows.filter(r => !(r[0]?.startsWith("SLB-2026-") && !codes.has(r[0])));
       for (const s of slabs) {
-        const row = [s.code, blockOptions.find(b => b.code === s.block)?.granite ?? BLOCKS.find(b => b.code === s.block)?.granite ?? "Black Galaxy", s.polishing === "Done" ? "Polished · Rack A1" : "Cutting · WIP", `${s.length} × ${s.width} ft`, `${s.thickness} mm`, s.stock, s.block, s.batch, s.polishing === "Done" ? "Manual" : "—", s.grade, s.polishing === "Done" ? "Row-A · Rack A1" : "Cutting · WIP", "₹" + Math.round((parseFloat(slabArea(s)) || 0) * 120).toLocaleString("en-IN")];
+        const row = [s.code, blockOptions.find(b => b.code === s.block)?.granite ?? BLOCKS.find(b => b.code === s.block)?.granite ?? "Black Galaxy", s.polishing === "Done" ? "Polished · Rack A1" : "Cutting · WIP", `${s.length} × ${s.width} ft`, `${s.thickness} mm`, s.stock, s.block, s.batch, s.polishing === "Done" ? "Manual" : "—", s.grade, s.polishing === "Done" ? "Row-A · Rack A1" : "Cutting · WIP", "₹" + Math.round((parseFloat(slabArea(s)) || 0) * 120).toLocaleString("en-IN"), "₹120"];
         const idx = rows.findIndex(r => r[0] === s.code);
         if (idx >= 0) { if (rows[idx][5] !== "Dispatched") rows[idx] = row; } else rows.push(row);
       }
