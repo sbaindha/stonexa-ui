@@ -1,0 +1,149 @@
+import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
+import { Bell, ChevronsLeft, ChevronsRight, Globe2, LogOut, Menu, Search, ShieldCheck, X, CircleHelp } from "lucide-react";
+import { copy } from "./copy";
+import { navGroups } from "./data";
+import { SupervisorDashboard, Dashboard } from "./components/Dashboard";
+import { Login } from "./components/Login";
+const WorkerHome = lazy(() => import("./components/Worker").then(m => ({ default: m.WorkerHome })));
+const ProductionTask = lazy(() => import("./components/Worker").then(m => ({ default: m.ProductionTask })));
+const MastersWorkspace = lazy(() => import("./components/Masters").then(m => ({ default: m.MastersWorkspace })));
+const ModuleWorkspace = lazy(() => import("./components/Modules").then(m => ({ default: m.ModuleWorkspace })));
+import type { Language, Page, Role } from "./types";
+
+function App() {
+  const [session] = useState(() => {
+    try {
+      const raw = JSON.parse(localStorage.getItem("stonexa-session-v1") ?? "null") as { loggedIn?: unknown; role?: unknown; language?: unknown; page?: unknown } | null;
+      const role: Role = raw?.role === "supervisor" || raw?.role === "worker" ? raw.role : "owner";
+      const pages: Page[] = ["dashboard", "worker", "production", "masters", "purchase", "blockYard", "polishing", "slabInventory", "quality", "sales", "accounting", "reports", "users", "maintenance", "settings"];
+      const rawPage = raw?.page;
+      let page: Page = pages.includes(rawPage as Page) ? (rawPage as Page) : "dashboard";
+      if (role === "worker" && page !== "worker" && page !== "production") page = "worker";
+      if (role !== "worker" && page === "worker") page = "dashboard";
+      return { loggedIn: raw?.loggedIn === true, role, language: raw?.language === "hi" ? "hi" as Language : "en" as Language, page };
+    } catch { return { loggedIn: false, role: "owner" as Role, language: "en" as Language, page: "dashboard" as Page }; }
+  });
+  const [language, setLanguage] = useState<Language>(session.language);
+  const [role, setRole] = useState<Role>(session.role);
+  const [page, setPage] = useState<Page>(session.page);
+  const [loggedIn, setLoggedIn] = useState(session.loggedIn);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [collapsed, setCollapsed] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const t = copy[language];
+
+  useEffect(() => { document.documentElement.lang = language === "hi" ? "hi" : "en"; }, [language]);
+  useEffect(() => { try { localStorage.setItem("stonexa-session-v1", JSON.stringify({ loggedIn, role, language, page })); } catch { /* storage unavailable */ } }, [loggedIn, role, language, page]);
+  useEffect(() => { setNotice(""); }, [page]);
+  useEffect(() => { const nav = navRef.current; const item = nav?.querySelector<HTMLElement>(".nav-item.active"); if (nav && item) { nav.scrollTop += item.getBoundingClientRect().top - nav.getBoundingClientRect().top - nav.clientHeight / 2 + item.clientHeight / 2; } }, [page]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); searchRef.current?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(() => {
+    if (!showNotifications) return;
+    const onDown = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest(".notification-wrap")) setShowNotifications(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setShowNotifications(false); };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
+  }, [showNotifications]);
+
+  const roleName = role === "owner" ? t.owner : role === "supervisor" ? t.supervisor : t.operator;
+  const visibleNavGroups = navGroups.map(group => ({ ...group, items: group.items.filter(item => item.roles.includes(role)) })).filter(group => group.items.length > 0);
+
+  const handleRoleChange = (nextRole: Role) => {
+    setRole(nextRole);
+    setPage(nextRole === "worker" ? "worker" : "dashboard");
+    setMobileMenu(false);
+  };
+
+  if (!loggedIn) {
+    return <Login language={language} setLanguage={setLanguage} onLogin={() => setLoggedIn(true)} />;
+  }
+
+  return (
+    <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
+      <aside className={`sidebar ${mobileMenu ? "sidebar-open" : ""}`}>
+        <div className="brand">
+          <div className="brand-mark">S</div>
+          <div><strong>STONEXA</strong><span>FACTORY ERP</span></div>
+          <button type="button" className="icon-btn collapse-toggle" onClick={() => setCollapsed(c => !c)} aria-expanded={!collapsed} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>{collapsed ? <ChevronsRight size={18}/> : <ChevronsLeft size={18}/>}</button>
+          <button className="icon-btn close-menu" onClick={() => setMobileMenu(false)} aria-label="Close menu"><X size={18}/></button>
+        </div>
+        <div className="nav-caption">{t.menu}</div>
+        <nav className="side-nav" ref={navRef}>
+          {visibleNavGroups.map(group => <section className="nav-group" key={group.title}>
+            {role === "worker" ? null : <div className="nav-group-title">{group.title}</div>}
+            {group.items.map(item => {
+              const Icon = item.icon;
+              return <button key={item.id} aria-current={page === item.id ? "page" : undefined} aria-label={t[item.label]} title={t[item.label]} className={`nav-item ${page === item.id ? "active" : ""}`} onClick={() => {setPage(item.id); setMobileMenu(false);}}>
+                <Icon size={18}/><span>{t[item.label]}</span>{page === item.id && <span className="nav-indicator"/>}
+              </button>;
+            })}
+          </section>)}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="user-mini"><div className="avatar">SA</div><div className="user-mini-text"><b>{language === "hi" ? "स्टोनएक्सा एडमिन" : "Stonexa Admin"}</b><small>{roleName}</small></div><button type="button" className="bottom-action" aria-label={t.help} title={t.help} onClick={() => setNotice(t.helpSoon)}><CircleHelp size={17}/></button><button type="button" className="bottom-action" aria-label={t.signOut} title={t.signOut} onClick={() => { setLoggedIn(false); setPage("dashboard"); setRole("owner"); setMobileMenu(false); setShowNotifications(false); }}><LogOut size={17}/></button></div>
+        </div>
+      </aside>
+
+      {mobileMenu && <button className="scrim" aria-label="Close navigation" onClick={() => setMobileMenu(false)}/>}
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="top-left">
+            <button className="icon-btn mobile-menu-btn" onClick={() => setMobileMenu(true)} aria-expanded={mobileMenu} aria-label="Open menu"><Menu size={20}/></button>
+            <div className="breadcrumb"><span>{t.workspace}</span><b>/</b><strong>{page === "settings" ? t.settingsPage : t[page]}</strong></div>
+          </div>
+          <div className="top-actions">
+            <div className="search-box"><Search size={16}/><input ref={searchRef} aria-label={t.search} placeholder={t.search} onKeyDown={e => { if (e.key !== "Enter") return; const q = e.currentTarget.value.trim().toLowerCase(); if (!q) return; const hit = visibleNavGroups.flatMap(g => g.items).find(it => t[it.label].toLowerCase().includes(q) || it.id.toLowerCase().includes(q)); if (hit) { setPage(hit.id); setMobileMenu(false); } }} /><kbd>⌘ K</kbd></div>
+            <button className="language-btn" onClick={() => setLanguage(language === "en" ? "hi" : "en")}><Globe2 size={16}/>{language.toUpperCase()}</button>
+            <div className="notification-wrap"><button className="icon-btn notification-btn" aria-expanded={showNotifications} onClick={() => setShowNotifications(v => !v)} aria-label={t.notifications}><Bell size={18}/><i/></button>{showNotifications && <div className="notification-pop"><strong>{t.notifications}</strong><p>{t.notifBatch}</p><p>{t.notifPo}</p></div>}</div>
+            <div className="top-avatar">SA</div>
+          </div>
+        </header>
+
+        <div className="content">
+          <div className="role-toolbar">
+            <span><ShieldCheck size={15}/> {t.role}</span>
+            <select value={role} onChange={e => handleRoleChange(e.target.value as Role)} aria-label="Demo role selector">
+              <option value="owner">{t.owner}</option><option value="supervisor">{t.supervisor}</option><option value="worker">{t.operator}</option>
+            </select>
+            <span className="demo-note">{language === "hi" ? (role === "owner" ? "पूरा फैक्ट्री एक्सेस" : role === "supervisor" ? "प्रोडक्शन निगरानी एक्सेस" : "सिर्फ आवंटित काम") : (role === "owner" ? "Full factory access" : role === "supervisor" ? "Production monitoring access" : "Assigned tasks only")} · UI preview only</span>
+          </div>
+          {notice && <div className="demo-notice" role="status">{notice}</div>}
+          <Suspense fallback={<div className="module-notice" role="status">{language === "hi" ? "लोड हो रहा है…" : "Loading…"}</div>}>
+          {page === "dashboard" && (role === "owner" ? <Dashboard t={t} language={language} onOpenProduction={() => setPage("production")}/> : <SupervisorDashboard language={language} onOpenWorker={() => setPage("worker")} onOpenProduction={() => setPage("production")}/>)}
+          {page === "worker" && <WorkerHome t={t} language={language} role={role} onOpenTask={() => setPage("production")} onOpenModule={(p) => setPage(p)}/>}
+          {page === "production" && <ProductionTask t={t} onBack={() => setPage(role === "worker" ? "worker" : "dashboard")}/>}{page === "masters" && <MastersWorkspace language={language}/>}{!( ["dashboard", "worker", "production", "masters"] as string[]).includes(page) && <ModuleWorkspace key={page} t={t} page={page} role={role} language={language}/>}
+          </Suspense>
+          <footer className="footer"><span>© 2026 Stonexa ERP</span><span><span className="live-dot"/> {t.good}</span><span>v0.3 UI Preview</span></footer>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+class ErrorBoundary extends Component<{children: ReactNode}, {hasError: boolean}> {
+  state = { hasError: false };
+  static getDerivedStateFromError() { return { hasError: true }; }
+  render() {
+    if (this.state.hasError) {
+      let hi = false;
+      try { hi = (JSON.parse(localStorage.getItem("stonexa-session-v1") ?? "null") as { language?: unknown } | null)?.language === "hi"; } catch { /* storage unavailable */ }
+      return <div className="error-fallback"><h1>{hi ? "कुछ गलत हो गया" : "Something went wrong"}</h1><p>{hi ? "कृपया पेज रीलोड करें।" : "Please reload the page."}</p><button onClick={() => window.location.reload()}>{hi ? "रीलोड करें" : "Reload"}</button></div>;
+    }
+    return this.props.children;
+  }
+}
+
+export default function Root() {
+  return <ErrorBoundary><App /></ErrorBoundary>;
+}

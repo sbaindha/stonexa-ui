@@ -1,0 +1,81 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Activity, Check, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
+import type { Language, Page, Role } from "../types";
+import type { T } from "../copy";
+import { moduleDemo, metricValueFor } from "../data";
+
+export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;language:Language}) {
+  const isHindi = language === "hi";
+  const title = page === "settings" ? t.settingsPage : t[page];
+  const descriptions: Partial<Record<Page,[string,string]>> = {
+    purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
+    blockYard:["Track each block, its dimensions, yard position and usable remnants.","हर ब्लॉक का माप, यार्ड लोकेशन और उपयोगी बचा हिस्सा ट्रैक करें।"],
+    polishing:["Manage manual and automatic polishing jobs and their progress.","मैनुअल और ऑटोमैटिक पॉलिशिंग जॉब तथा उनकी प्रगति देखें।"],
+    slabInventory:["Track individual slabs, dimensions, thickness, finish and rack location.","हर स्लैब का माप, मोटाई, फिनिश और रैक लोकेशन ट्रैक करें।"],
+    quality:["Inspect slab dimensions and surface; approve, rework or reject.","स्लैब का माप और सतह जाँचें; अप्रूव, रीवर्क या रिजेक्ट करें।"],
+    sales:["Manage customer orders, slab allocation and dispatch.","ग्राहक ऑर्डर, स्लैब आवंटन और डिस्पैच प्रबंधित करें।"],
+    accounting:["Review receipts, payments and factory expenses.","रसीद, भुगतान और फैक्ट्री खर्च देखें।"],
+    reports:["Analyze production, inventory, wastage, costing and sales.","प्रोडक्शन, स्टॉक, वेस्टेज, लागत और बिक्री का विश्लेषण करें।"],
+    users:["Manage user accounts and role-based factory access.","यूजर अकाउंट और भूमिका के अनुसार फैक्ट्री एक्सेस प्रबंधित करें।"],
+    maintenance:["Schedule preventive maintenance and track machine breakdowns.","मशीन की नियमित मेंटेनेंस और खराबी ट्रैक करें।"],
+    settings:["Configure factory preferences, numbering and workflow defaults.","फैक्ट्री की प्राथमिकताएँ, नंबरिंग और वर्कफ़्लो सेट करें।"]
+  };
+  const demo = moduleDemo[page];
+  const desc = descriptions[page] || ["Manage this factory workspace module.","इस फैक्ट्री मॉड्यूल को प्रबंधित करें।"];
+  const [query,setQuery] = useState("");
+  const [notice,setNotice] = useState("");
+  const storageKey = `stonexa-module-${page}-v1`;
+  const [localRows,setLocalRows] = useState<string[][]>(() => { try { const raw = localStorage.getItem(`stonexa-module-${page}-v1`); if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed) && parsed.every(r => Array.isArray(r) && r.every(c => typeof c === "string"))) return parsed as string[][]; } } catch { /* invalid stored data: fall back to demo rows */ } return (demo?.rows || []).map(r => [...r]); });
+  useEffect(()=>{ try { localStorage.setItem(storageKey,JSON.stringify(localRows)); } catch { /* storage unavailable (private mode/quota): demo data stays in memory */ } },[localRows,storageKey]);
+  const columns = demo?.columns || ["ID","NAME","DETAILS","STATUS"];
+  const indexed = localRows.map((r,i) => [r,i] as const).filter(([r]) => r.join(" ").toLowerCase().includes(query.toLowerCase()));
+  const rows = indexed.map(([r]) => r);
+  const metrics = demo?.metrics || ["Total records","Updated today","Pending actions"];
+  const metricValue = (label:string) => metricValueFor(label, localRows);
+  const [formOpen,setFormOpen] = useState(false);
+  const [editIdx,setEditIdx] = useState<number|null>(null);
+  const [formValues,setFormValues] = useState<string[]>([]);
+  const [confirmRow,setConfirmRow] = useState<number|null>(null);
+  useEffect(()=>{ if(!formOpen) return; const onKey=(e:KeyboardEvent)=>{ if(e.key==="Escape") setFormOpen(false); }; window.addEventListener("keydown",onKey); return ()=>window.removeEventListener("keydown",onKey); },[formOpen]);
+  const trapTab = (e:{key:string;shiftKey:boolean;preventDefault:()=>void;currentTarget:HTMLFormElement}) => { if(e.key!=="Tab") return; const els=[...e.currentTarget.querySelectorAll<HTMLElement>("input,button")].filter(el=>!el.hasAttribute("disabled")); if(!els.length) return; const first=els[0], last=els[els.length-1]; if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); } else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); } };
+  const openAdd = () => { setEditIdx(null); setFormValues(columns.map(() => "")); setFormOpen(true); };
+  const openEdit = (idx:number) => { setEditIdx(idx); setFormValues(columns.map((_,j) => localRows[idx]?.[j] ?? "")); setFormOpen(true); };
+  const saveForm = (e:FormEvent) => { e.preventDefault(); const vals = formValues.map(v => v.trim()); setLocalRows(old => editIdx === null ? [...old, vals] : old.map((r,i) => i === editIdx ? vals : r)); setFormOpen(false); setNotice(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved."); };
+  const removeRow = (idx:number) => { setLocalRows(old => old.filter((_,i) => i !== idx)); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
+  const metricHi: Record<string,string> = {
+    "Purchase orders":"खरीद ऑर्डर","Blocks received":"प्राप्त ब्लॉक","Pending inward":"लंबित आवक",
+    "Available blocks":"उपलब्ध ब्लॉक","Reserved blocks":"आरक्षित ब्लॉक","Usable remnants":"उपयोगी बचे हिस्से",
+    "Jobs in queue":"कतार में जॉब","Manual jobs":"मैनुअल जॉब","Automatic jobs":"ऑटोमैटिक जॉब",
+    "Available slabs":"उपलब्ध स्लैब","Reserved slabs":"आरक्षित स्लैब","Total area (sq.ft)":"कुल क्षेत्र (वर्ग फुट)",
+    "Inspections today":"आज की जाँच","Approved slabs":"स्वीकृत स्लैब","QC pending":"QC लंबित",
+    "Open orders":"खुले ऑर्डर","Dispatched orders":"डिस्पैच ऑर्डर","Order value":"ऑर्डर मूल्य",
+    "Receipts this month":"इस माह की रसीद","Payments this month":"इस माह के भुगतान","Pending reconciliation":"लंबित मिलान",
+    "Available reports":"उपलब्ध रिपोर्ट","Generated this month":"इस माह बनाई गई","Scheduled reports":"निर्धारित रिपोर्ट",
+    "Active users":"सक्रिय यूजर","Roles configured":"कॉन्फ़िगर भूमिकाएँ","Invitations pending":"लंबित आमंत्रण",
+    "Registered machines":"पंजीकृत मशीनें","Preventive due":"मेंटेनेंस बकाया","Open breakdowns":"खुले ब्रेकडाउन",
+    "Factory preferences":"फैक्ट्री प्राथमिकताएँ","Workflow rules":"वर्कफ़्लो नियम","Pending configuration":"लंबित कॉन्फ़िगरेशन"
+  };
+  const colHi: Record<string,string> = {
+    "PO NUMBER":"PO नंबर","SUPPLIER":"सप्लायर","MATERIAL":"सामग्री","QUANTITY":"मात्रा","STATUS":"स्थिति","DATE":"तारीख",
+    "BLOCK ID":"ब्लॉक ID","GRANITE":"ग्रेनाइट","DIMENSIONS (FT)":"माप (फीट)","WEIGHT":"वजन","YARD LOCATION":"यार्ड लोकेशन",
+    "JOB ID":"जॉब ID","SLAB / BATCH":"स्लैब / बैच","POLISHING TYPE":"पॉलिशिंग प्रकार","MACHINE":"मशीन","ASSIGNED TO":"आवंटित",
+    "SLAB ID":"स्लैब ID","FINISH / LOCATION":"फिनिश / लोकेशन","DIMENSIONS":"माप","THICKNESS":"मोटाई","QC ID":"QC ID",
+    "INSPECTION":"जाँच","INSPECTOR":"निरीक्षक","RESULT":"परिणाम","ORDER ID":"ऑर्डर ID","CUSTOMER":"ग्राहक",
+    "ORDER DETAILS":"ऑर्डर विवरण","ORDER QTY":"ऑर्डर मात्रा","VOUCHER":"वाउचर","PARTY / HEAD":"पार्टी / हेड",
+    "TRANSACTION":"लेन-देन","AMOUNT":"राशि","PAYMENT MODE":"भुगतान तरीका","REPORT ID":"रिपोर्ट ID","REPORT NAME":"रिपोर्ट नाम",
+    "PERIOD":"अवधि","KEY METRIC":"मुख्य मेट्रिक","GENERATED BY":"द्वारा बनाया गया","USER ID":"यूजर ID","USER":"यूजर",
+    "EMAIL":"ईमेल","ACCESS ROLE":"एक्सेस भूमिका","LAST ACTIVE":"आखिरी सक्रिय","TICKET ID":"टिकट ID",
+    "MAINTENANCE TASK":"मेंटेनेंस कार्य","PRIORITY":"प्राथमिकता","SETTING":"सेटिंग","PREFERENCE":"पसंद",
+    "CURRENT VALUE":"वर्तमान मान","SCOPE":"दायरा","UPDATED":"अपडेट"
+  };
+  return <div className="module-workspace" key={page}>
+    <div className="page-heading"><div><div className="eyebrow"><Factory size={14}/> STONEXA / {role.toUpperCase()}</div><h1>{title}</h1><p>{isHindi ? desc[1] : desc[0]}</p></div><button className="primary-btn" onClick={openAdd}>＋ {isHindi ? "नया जोड़ें" : (demo?.action || "Add new")}</button></div>
+    <div className="module-stat-grid">{metrics.map((label,i)=><div className="stat-card" key={`${page}-${label}`}><div className="stat-top"><span>{isHindi ? (metricHi[label] || label) : label}</span><div className={`stat-icon ${["blue","green","amber"][i]}`}><Activity size={17}/></div></div><div className="stat-value">{demo ? metricValue(label) : "—"}</div><div className="stat-foot">{isHindi?"डेमो डेटा · सर्वर से कनेक्ट नहीं":"Demo figures · not connected to server"}</div></div>)}</div>
+    {notice && <div className="module-notice" role="status">{notice}</div>}
+    <section className="panel module-records"><div className="module-records-head"><div><h2>{isHindi?"रिकॉर्ड":"Records"}</h2><p>{isHindi?`${rows.length} रिकॉर्ड दिखाए जा रहे हैं`:`Showing ${rows.length} records`}</p></div><label className="module-search"><Search size={16}/><input value={query} aria-label={isHindi?"रिकॉर्ड खोजें":"Search records"} onChange={e=>setQuery(e.target.value)} placeholder={isHindi?"रिकॉर्ड खोजें...":"Search records..."}/></label></div>
+      <div className="module-table-wrap"><table className="module-table"><thead><tr>{columns.map(col=><th key={col} scope="col">{isHindi ? (colHi[col] || col) : col}</th>)}<th scope="col">{isHindi?"एक्शन":"Actions"}</th></tr></thead><tbody>{indexed.map(([row,idx])=><tr key={`${page}-${idx}`}>{columns.map((_,j)=><td key={`${page}-${idx}-${j}`}>{row[j] ?? "—"}</td>)}<td><div className="master-row-actions">{confirmRow===idx ? <><span className="master-confirm-text">{isHindi?"हटाएं?":"Delete?"}</span><button onClick={()=>removeRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Check size={15}/></button><button onClick={()=>setConfirmRow(null)} aria-label={isHindi?"रद्द करें":"Cancel"}><X size={15}/></button></> : <><button onClick={()=>openEdit(idx)} aria-label={(isHindi?"संपादित करें":"Edit")+": "+(row[0] ?? idx)}><Pencil size={15}/></button><button onClick={()=>setConfirmRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Trash2 size={15}/></button></>}</div></td></tr>)}{indexed.length===0&&<tr><td colSpan={columns.length+1} className="module-no-results">{isHindi?"कोई रिकॉर्ड नहीं मिला।":"No records found."}</td></tr>}</tbody></table></div>
+      <div className="module-records-foot"><span>{isHindi?"यह सूची केवल UI डेमो डेटा है।":"This list contains UI demo data only."}</span><span>{isHindi?`कुल: ${rows.length}`:`Total: ${rows.length}`}</span></div>
+    {formOpen && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setFormOpen(false);}}><form className="master-modal" role="dialog" aria-modal="true" aria-label={isHindi?"रिकॉर्ड फॉर्म":"Record form"} onSubmit={saveForm} onKeyDown={trapTab}><div className="master-modal-head"><div><h2>{editIdx===null ? (isHindi?"नया रिकॉर्ड जोड़ें":"Add new record") : (isHindi?"रिकॉर्ड संपादित करें":"Edit record")}</h2><p>{title}</p></div><button type="button" className="icon-btn" aria-label={isHindi?"बंद करें":"Close"} onClick={()=>setFormOpen(false)}><X size={18}/></button></div><div className="master-form-grid">{columns.map((col,j)=><label key={col}>{isHindi ? (colHi[col] || col) : col}<input autoFocus={j===0} value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required/></label>)}</div><div className="master-modal-actions"><button type="button" className="secondary-btn" onClick={()=>setFormOpen(false)}>{isHindi?"रद्द करें":"Cancel"}</button><button type="submit" className="primary-btn"><Check size={15}/>{isHindi?"सेव करें":"Save record"}</button></div><small>{isHindi?"डेमो डेटा इस ब्राउज़र में सेव होता है; अभी सर्वर से कनेक्ट नहीं है।":"Demo records are stored in this browser only; no server connection yet."}</small></form></div>}
+    </section>
+  </div>;
+}

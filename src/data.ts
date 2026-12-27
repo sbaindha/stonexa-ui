@@ -1,0 +1,96 @@
+import { Activity, Boxes, ChartNoAxesCombined, ClipboardCheck, ClipboardList, Factory, Gauge, LayoutDashboard, Package, Settings, ShieldCheck, ShoppingCart, Sparkles, Users, Warehouse } from "lucide-react";
+import type { Page, Role } from "./types";
+import type { T } from "./copy";
+
+export type NavItem = { id: Page; icon: typeof LayoutDashboard; label: keyof T; roles: Role[] };
+export type NavGroup = { title: string; items: NavItem[] };
+export const navGroups: NavGroup[] = [
+  { title: "WORKSPACE", items: [
+    { id: "dashboard", icon: LayoutDashboard, label: "dashboard", roles: ["owner", "supervisor"] },
+    { id: "worker", icon: ClipboardList, label: "worker", roles: ["owner", "supervisor", "worker"] },
+    { id: "production", icon: Factory, label: "production", roles: ["owner", "supervisor", "worker"] }
+  ]},
+  { title: "FACTORY OPERATIONS", items: [
+    { id: "masters", icon: Boxes, label: "masters", roles: ["owner"] },
+    { id: "purchase", icon: ShoppingCart, label: "purchase", roles: ["owner"] },
+    { id: "blockYard", icon: Warehouse, label: "blockYard", roles: ["owner", "supervisor"] },
+    { id: "polishing", icon: Sparkles, label: "polishing", roles: ["owner", "supervisor", "worker"] },
+    { id: "slabInventory", icon: Package, label: "slabInventory", roles: ["owner", "supervisor"] },
+    { id: "quality", icon: ShieldCheck, label: "quality", roles: ["owner", "supervisor"] },
+    { id: "maintenance", icon: Gauge, label: "maintenance", roles: ["owner", "supervisor"] }
+  ]},
+  { title: "BUSINESS", items: [
+    { id: "sales", icon: ClipboardCheck, label: "sales", roles: ["owner"] },
+    { id: "accounting", icon: Activity, label: "accounting", roles: ["owner"] },
+    { id: "reports", icon: ChartNoAxesCombined, label: "reports", roles: ["owner", "supervisor"] }
+  ]},
+  { title: "ADMINISTRATION", items: [
+    { id: "users", icon: Users, label: "users", roles: ["owner"] },
+    { id: "settings", icon: Settings, label: "settingsPage", roles: ["owner"] }
+  ]}
+];
+
+export type MasterKind = "granite" | "parties" | "machines" | "units" | "employees";
+export type MasterRecord = { id: number; [key: string]: string | number };
+export const masterConfig: Record<MasterKind, { en: string; hi: string; fields: { key: string; en: string; hi: string; placeholder: string }[]; seed: MasterRecord[] }> = {
+  granite: { en: "Granite Varieties", hi: "ग्रेनाइट वैरायटी", fields: [{key:"name",en:"Granite name",hi:"ग्रेनाइट का नाम",placeholder:"e.g. Black Galaxy"},{key:"color",en:"Base colour",hi:"मुख्य रंग",placeholder:"Black"},{key:"origin",en:"Origin / quarry",hi:"उत्पत्ति / खदान",placeholder:"Andhra Pradesh"},{key:"thickness",en:"Available thickness",hi:"उपलब्ध मोटाई",placeholder:"18, 20, 30 mm"}], seed:[{id:1,name:"Black Galaxy",color:"Black",origin:"Andhra Pradesh",thickness:"18, 20, 30 mm"},{id:2,name:"Absolute Black",color:"Black",origin:"Karnataka",thickness:"18, 20 mm"},{id:3,name:"Tan Brown",color:"Brown",origin:"Telangana",thickness:"20, 30 mm"}] },
+  parties: { en: "Parties", hi: "पार्टी मास्टर", fields: [{key:"name",en:"Party / company name",hi:"पार्टी / कंपनी का नाम",placeholder:"Company name"},{key:"type",en:"Party type",hi:"पार्टी का प्रकार",placeholder:"Supplier / Customer / Both"},{key:"mobile",en:"Mobile number",hi:"मोबाइल नंबर",placeholder:"10 digit mobile"},{key:"gst",en:"GSTIN",hi:"जीएसटी नंबर",placeholder:"Optional GSTIN"}], seed:[{id:1,name:"Shree Stone Suppliers",type:"Supplier",mobile:"9876543210",gst:"08ABCDE1234F1Z5"},{id:2,name:"Marble House",type:"Customer",mobile:"9876501234",gst:"08PQRSX1234A1Z2"}] },
+  machines: { en: "Machines", hi: "मशीन मास्टर", fields: [{key:"name",en:"Machine name",hi:"मशीन का नाम",placeholder:"Multi Blade Cutter 01"},{key:"type",en:"Machine type",hi:"मशीन का प्रकार",placeholder:"Single Blade / Multi Blade"},{key:"blades",en:"Blade count",hi:"ब्लेड की संख्या",placeholder:"e.g. 1 or 12"},{key:"capacity",en:"Capacity / shift",hi:"क्षमता / शिफ्ट",placeholder:"e.g. 10 slabs"},{key:"status",en:"Status",hi:"स्थिति",placeholder:"Active / Maintenance"}], seed:[{id:1,name:"Single Blade Cutter 01",type:"Single Blade",blades:"1",capacity:"8 slabs",status:"Active"},{id:2,name:"Multi Blade Cutter 01",type:"Multi Blade",blades:"12",capacity:"24 slabs",status:"Active"},{id:3,name:"Auto Polishing Line 01",type:"Automatic Polishing",blades:"—",capacity:"500 sq.ft",status:"Active"}] },
+  units: { en: "Units of Measurement", hi: "माप की इकाइयाँ", fields: [{key:"name",en:"Unit name",hi:"इकाई का नाम",placeholder:"Square feet"},{key:"symbol",en:"Symbol",hi:"चिह्न",placeholder:"sq.ft"},{key:"category",en:"Category",hi:"श्रेणी",placeholder:"Area / Length / Weight"}], seed:[{id:1,name:"Square Feet",symbol:"sq.ft",category:"Area"},{id:2,name:"Millimetre",symbol:"mm",category:"Thickness"},{id:3,name:"Foot",symbol:"ft",category:"Length"},{id:4,name:"Inch",symbol:"in",category:"Length"},{id:5,name:"Kilogram",symbol:"kg",category:"Weight"}] },
+  employees: { en: "Employees", hi: "कर्मचारी मास्टर", fields: [{key:"name",en:"Employee name",hi:"कर्मचारी का नाम",placeholder:"Full name"},{key:"role",en:"Work role",hi:"कार्य भूमिका",placeholder:"Operator / Supervisor / QC"},{key:"mobile",en:"Mobile number",hi:"मोबाइल नंबर",placeholder:"10 digit mobile"},{key:"shift",en:"Shift",hi:"शिफ्ट",placeholder:"A / B / General"}], seed:[{id:1,name:"Ramesh Kumar",role:"Operator",mobile:"9876500001",shift:"A"},{id:2,name:"Mohan Lal",role:"Operator",mobile:"9876500002",shift:"A"},{id:3,name:"Suresh Sharma",role:"Supervisor",mobile:"9876500003",shift:"General"}] }
+};
+
+export type DemoModule = { metrics: [string,string,string]; columns: string[]; rows: string[][]; action: string };
+export const moduleDemo: Partial<Record<Page,DemoModule>> = {
+  purchase:{metrics:["Purchase orders","Blocks received","Pending inward"],columns:["PO NUMBER","SUPPLIER","MATERIAL","QUANTITY","STATUS","DATE"],rows:[["PO-0261","Shree Granite Suppliers","Black Galaxy blocks","2 Blocks","Received","27 Dec 2026"],["PO-0262","Rajasthan Stone Co.","Tan Brown blocks","3 Blocks","In Transit","26 Dec 2026"],["PO-0263","Marble House","Steel & consumables","12 Items","Pending","26 Dec 2026"]],action:"New purchase order"},
+  blockYard:{metrics:["Available blocks","Reserved blocks","Usable remnants"],columns:["BLOCK ID","GRANITE","DIMENSIONS (FT)","WEIGHT","YARD LOCATION","STATUS"],rows:[["BLK-0012","Black Galaxy","10 × 6 × 5","8.4 MT","Yard A · Bay 02","Available"],["BLK-0015","Absolute Black","9 × 5 × 4.5","6.1 MT","Yard A · Bay 04","Reserved"],["BLK-0018","Tan Brown","8 × 5 × 4","5.2 MT","Yard B · Bay 01","Available"]],action:"Add block"},
+  polishing:{metrics:["Jobs in queue","Manual jobs","Automatic jobs"],columns:["JOB ID","SLAB / BATCH","POLISHING TYPE","MACHINE","ASSIGNED TO","STATUS"],rows:[["POL-0108","BATCH-024 · 8 slabs","Automatic","Auto Polish 01","Ramesh","Running"],["POL-0109","SLB-0421","Manual","Manual Line 02","Mohan","Queued"],["POL-0110","BATCH-025 · 6 slabs","Automatic","Auto Polish 02","Suresh","Completed"]],action:"Create polishing job"},
+  slabInventory:{metrics:["Available slabs","Reserved slabs","Total area (sq.ft)"],columns:["SLAB ID","GRANITE","FINISH / LOCATION","DIMENSIONS","THICKNESS","STATUS"],rows:[["SLB-0421","Black Galaxy","Polished · Rack A1","10.2 × 5.4 ft","18 mm","Available"],["SLB-0422","Black Galaxy","Flamed · Rack A2","10.0 × 5.1 ft","20 mm","Reserved"],["SLB-0423","Tan Brown","Polished · Rack B1","9.8 × 5.0 ft","18 mm","Available"]],action:"Add slab"},
+  quality:{metrics:["Inspections today","Approved slabs","QC pending"],columns:["QC ID","SLAB ID","INSPECTION","INSPECTOR","RESULT","DATE"],rows:[["QC-0181","SLB-0421","Surface & dimensions","Amit","Approved","27 Dec 2026"],["QC-0182","SLB-0422","Surface finish","Vijay","Rework","27 Dec 2026"],["QC-0183","SLB-0423","Dimension check","Amit","Pending","27 Dec 2026"]],action:"Start inspection"},
+  sales:{metrics:["Open orders","Dispatched orders","Order value"],columns:["ORDER ID","CUSTOMER","ORDER DETAILS","ORDER QTY","STATUS","DATE"],rows:[["SO-0108","Shree Marbles","Black Galaxy · 18 mm polished","420 sq.ft","Confirmed","27 Dec 2026"],["SO-0109","Arihant Stones","Tan Brown · 20 mm flamed","260 sq.ft","Processing","26 Dec 2026"],["SO-0110","Royal Buildmart","Absolute Black slabs","180 sq.ft","Pending","26 Dec 2026"]],action:"New sales order"},
+  accounting:{metrics:["Receipts this month","Payments this month","Pending reconciliation"],columns:["VOUCHER","PARTY / HEAD","TRANSACTION","AMOUNT","PAYMENT MODE","DATE"],rows:[["RC-0081","Shree Marbles","Customer receipt","₹ 2,45,000","Bank transfer","27 Dec 2026"],["PY-0064","Shree Granite Suppliers","Block purchase payment","₹ 1,80,000","NEFT","26 Dec 2026"],["EX-0032","Electricity","Factory utility expense","₹ 32,500","UPI","26 Dec 2026"]],action:"New voucher"},
+  reports:{metrics:["Available reports","Generated this month","Scheduled reports"],columns:["REPORT ID","REPORT NAME","PERIOD","KEY METRIC","GENERATED BY","DATE"],rows:[["RPT-001","Production performance","Dec 2026","Slabs produced","Stonexa Admin","27 Dec 2026"],["RPT-002","Block & slab stock","As of today","Stock area","Stonexa Admin","27 Dec 2026"],["RPT-003","Production costing","Dec 2026","Cost per sq.ft","Stonexa Admin","26 Dec 2026"]],action:"Generate report"},
+  users:{metrics:["Active users","Roles configured","Invitations pending"],columns:["USER ID","USER","EMAIL","ACCESS ROLE","STATUS","LAST ACTIVE"],rows:[["USR-001","Stonexa Admin","admin@stonexa.in","Owner","Active","Today, 10:20 AM"],["USR-002","Ramesh Kumar","ramesh@stonexa.in","Operator","Active","Today, 09:45 AM"],["USR-003","Mohan Singh","mohan@stonexa.in","Supervisor","Invitation pending","—"]],action:"Add user"},
+  maintenance:{metrics:["Registered machines","Preventive due","Open breakdowns"],columns:["TICKET ID","MACHINE","MAINTENANCE TASK","PRIORITY","ASSIGNED TO","STATUS"],rows:[["MNT-0041","Multi Blade Cutter 01","Blade alignment check","Medium","Mahesh","Scheduled"],["MNT-0042","Auto Polish 01","Belt inspection","High","Raju","In Progress"],["MNT-0043","Single Blade Cutter 02","Hydraulic leak","Urgent","Service team","Open"]],action:"Create maintenance ticket"},
+  settings:{metrics:["Factory preferences","Workflow rules","Pending configuration"],columns:["SETTING","PREFERENCE","CURRENT VALUE","SCOPE","STATUS","UPDATED"],rows:[["SET-001","Measurement units","Feet / Inches · mm","Factory-wide","Configured","27 Dec 2026"],["SET-002","Slab numbering","SLB-{YYYY}-{####}","Production","Configured","27 Dec 2026"],["SET-003","QC approval required","Enabled","Slab dispatch","Configured","26 Dec 2026"]],action:"Edit preferences"}
+};
+
+export function metricValueFor(label:string, allRows:string[][]) {
+  const countWhere = (re: RegExp) => allRows.filter(r => re.test(r.join(" "))).length;
+  const l = label.toLowerCase();
+  if (/approved/.test(l)) return String(countWhere(/approved/i));
+  if (/pending|queue|invitation|open/.test(l)) return String(countWhere(/pending|queued|in transit|rework|open|urgent|invitation/i));
+  if (/received/.test(l)) return String(countWhere(/received/i));
+  if (/dispatched/.test(l)) return String(countWhere(/dispatched/i));
+  if (/automatic/.test(l)) return String(countWhere(/automatic/i));
+  if (/manual/.test(l)) return String(countWhere(/manual/i));
+  if (/available/.test(l)) return String(countWhere(/available/i));
+  if (/reserved/.test(l)) return String(countWhere(/reserved/i));
+  if (/active/.test(l)) return String(countWhere(/active/i));
+  if (/generated|today/.test(l)) return String(countWhere(/27 Dec|today/i));
+  if (/total area/.test(l)) return allRows.reduce((s,r)=>{const c=r.find(x=>x.includes("×")); if(!c) return s; const nums=c.match(/\d+(?:\.\d+)?/g)?.map(Number)||[]; return s+(nums[0]&&nums[1]?nums[0]*nums[1]:0);},0).toFixed(2);
+  if (/order value/.test(l)) return "—";
+  if (/receipt/.test(l)) return String(countWhere(/receipt/i));
+  if (/payment/.test(l)) return String(countWhere(/payment|expense/i));
+  if (/scheduled/.test(l)) return String(countWhere(/scheduled/i));
+  if (/remnant/.test(l)) return String(countWhere(/remnant/i));
+  if (/preventive/.test(l)) return String(countWhere(/scheduled/i));
+  return String(allRows.length);
+}
+
+export const TREND_TARGET = 3000;
+
+export function buildTrend(values: number[]) {
+  const scaleMax = Math.max(TREND_TARGET, Math.ceil(Math.max(...values) / 1000) * 1000);
+  const points = values.map((v, i) => [Math.round((i * 700) / Math.max(1, values.length - 1)), Math.round(210 - (v / scaleMax) * 180)] as const);
+  const targetY = Math.round(210 - (TREND_TARGET / scaleMax) * 180);
+  const yLabels = [1, 0.8, 0.6, 0.4, 0.2, 0].map(f => { const v = scaleMax * f; return v === 0 ? "0" : `${Number.isInteger(v / 1000) ? v / 1000 : (v / 1000).toFixed(1)}K`; });
+  const line = points.map(([x, y], i) => {
+    if (i === 0) return `M${x} ${y}`;
+    const [px, py] = points[i - 1];
+    const [ox, oy] = points[i - 2] ?? points[i - 1];
+    const [nx, ny] = points[i + 1] ?? [x, y];
+    return `C${Math.round(px + (x - ox) / 6)} ${Math.round(py + (y - oy) / 6)} ${Math.round(x - (nx - px) / 6)} ${Math.round(y - (ny - py) / 6)} ${x} ${y}`;
+  }).join(" ");
+  return { points, line, area: `${line} L700 230 L0 230 Z`, scaleMax, targetY, yLabels };
+}

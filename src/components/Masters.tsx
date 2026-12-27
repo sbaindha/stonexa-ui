@@ -1,0 +1,53 @@
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Boxes, Check, X, Plus, Pencil, Trash2, SearchIcon, Save } from "lucide-react";
+import type { Language } from "../types";
+import { masterConfig, type MasterKind, type MasterRecord } from "../data";
+
+export function MastersWorkspace({language}:{language:Language}) {
+  const hi = language === "hi";
+  const kinds: MasterKind[] = ["granite","parties","machines","units","employees"];
+  const [kind,setKind] = useState<MasterKind>("granite");
+  const [records,setRecords] = useState<Record<MasterKind,MasterRecord[]>>(()=>{
+    const fallback = () => Object.fromEntries(kinds.map(k=>[k,masterConfig[k].seed])) as Record<MasterKind,MasterRecord[]>;
+    try {
+      const raw = localStorage.getItem("stonexa-master-records-v1");
+      if (!raw) return fallback();
+      const parsed = JSON.parse(raw) as Partial<Record<MasterKind,unknown>>;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return fallback();
+      const restored = fallback();
+      kinds.forEach(k => {
+        const v = parsed[k];
+        if (Array.isArray(v)) restored[k] = v.filter(r => r && typeof r === "object" && "id" in r) as MasterRecord[];
+      });
+      return restored;
+    } catch { return fallback(); }
+  });
+  const [query,setQuery] = useState("");
+  const [editing,setEditing] = useState<MasterRecord|null>(null);
+  const [form,setForm] = useState<Record<string,string>>({});
+  const [notice,setNotice] = useState("");
+  const [confirmDelete,setConfirmDelete] = useState<number|null>(null);
+  useEffect(()=>{ try { localStorage.setItem("stonexa-master-records-v1",JSON.stringify(records)); } catch { /* storage unavailable (private mode/quota): demo data stays in memory */ } },[records]);
+  useEffect(()=>{
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setEditing(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  },[editing]);
+  const config = masterConfig[kind];
+  const visible = useMemo(()=>records[kind].filter(row=>Object.values(row).join(" ").toLowerCase().includes(query.toLowerCase())),[records,kind,query]);
+  const startAdd = () => { setEditing({id:0}); setForm(Object.fromEntries(config.fields.map(f=>[f.key,""]))); setNotice(""); };
+  const startEdit = (row:MasterRecord) => { setEditing(row); setForm(Object.fromEntries(config.fields.map(f=>[f.key,String(row[f.key]??"")]))); setNotice(""); };
+  const save = (e:FormEvent) => { e.preventDefault(); if(!form.name?.trim()){setNotice(hi?"नाम भरना जरूरी है।":"Name is required.");return;} if(form.mobile!==undefined&&form.mobile.trim()!==""&&!/^\d{10}$/.test(form.mobile.trim())){setNotice(hi?"मोबाइल नंबर 10 अंकों का होना चाहिए।":"Mobile number must be 10 digits.");return;} if(records[kind].some(r => r.id !== editing?.id && String(r.name ?? "").trim().toLowerCase() === form.name.trim().toLowerCase())){ setNotice(hi ? "यह रिकॉर्ड पहले से मौजूद है।" : "This record already exists."); return; } const cleaned=Object.fromEntries(Object.entries(form).map(([k,v])=>[k,v.trim()])); setRecords(old=>({...old,[kind]: editing?.id ? old[kind].map(r=>r.id===editing.id?{...r,...cleaned}:r) : [...old[kind],{id:Math.max(0,...old[kind].map(r=>r.id))+1,...cleaned}]})); setEditing(null); setNotice(hi?"रिकॉर्ड सेव हो गया।":"Record saved."); };
+  const remove = (row:MasterRecord) => { setRecords(old=>({...old,[kind]:old[kind].filter(r=>r.id!==row.id)})); setConfirmDelete(null); setNotice(hi?"रिकॉर्ड हटा दिया गया।":"Record deleted."); };
+  const trapTab = (e:{key:string;shiftKey:boolean;preventDefault:()=>void;currentTarget:HTMLFormElement}) => { if(e.key!=="Tab") return; const els=[...e.currentTarget.querySelectorAll<HTMLElement>("input,button")].filter(el=>!el.hasAttribute("disabled")); if(!els.length) return; const first=els[0], last=els[els.length-1]; if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); } else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); } };
+  return <div className="masters-page">
+    <div className="page-heading"><div><div className="eyebrow"><Boxes size={14}/> STONEXA / MASTER DATA</div><h1>{hi?"मास्टर डेटा":"Master Data"}</h1><p>{hi?"फैक्ट्री के जरूरी बेसिक रिकॉर्ड एक जगह प्रबंधित करें।":"Manage the core reference data used across factory operations."}</p></div><button className="primary-btn" onClick={startAdd}><Plus size={16}/>{hi?"नया रिकॉर्ड":"Add record"}</button></div>
+    <div className="master-tabs">{kinds.map(k=><button key={k} aria-pressed={kind===k} className={kind===k?"selected":""} onClick={()=>{setKind(k);setQuery("");setEditing(null);setNotice("");setConfirmDelete(null);}}>{hi?masterConfig[k].hi:masterConfig[k].en}<span>{records[k].length}</span></button>)}</div>
+    <section className="panel master-list-panel"><div className="master-toolbar"><div><h2>{hi?config.hi:config.en}</h2><p>{hi?`${visible.length} रिकॉर्ड`:`${visible.length} records`}</p></div><label className="master-search"><SearchIcon size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={hi?"नाम या विवरण खोजें...":"Search name or details..."}/></label></div>
+      {notice && <div className="master-notice" role="status"><Check size={15}/>{notice}</div>}
+      <div className="master-table-wrap"><table className="master-table"><thead><tr>{config.fields.map(f=><th key={f.key} scope="col">{hi?f.hi:f.en}</th>)}<th scope="col">{hi?"एक्शन":"Actions"}</th></tr></thead><tbody>{visible.map(row=><tr key={row.id}>{config.fields.map(f=><td key={f.key}>{String(row[f.key]??"—")}</td>)}<td><div className="master-row-actions">{confirmDelete===row.id ? <><span className="master-confirm-text">{hi?"हटाएं?":"Delete?"}</span><button onClick={()=>remove(row)} aria-label={`${hi?"हटाएं":"Delete"}: ${String(row.name??row.id)}`}><Check size={15}/></button><button onClick={()=>setConfirmDelete(null)} aria-label={hi?"रद्द करें":"Cancel"}><X size={15}/></button></> : <><button onClick={()=>startEdit(row)} aria-label={`${hi?"संपादित करें":"Edit"}: ${String(row.name??row.id)}`}><Pencil size={15}/></button><button onClick={()=>setConfirmDelete(row.id)} aria-label={`${hi?"हटाएं":"Delete"}: ${String(row.name??row.id)}`}><Trash2 size={15}/></button></>}</div></td></tr>)}{visible.length===0&&<tr><td colSpan={config.fields.length+1} className="master-empty">{hi?"कोई रिकॉर्ड नहीं मिला।":"No records found."}</td></tr>}</tbody></table></div>
+    </section>
+    {editing && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setEditing(null);}}><form className="master-modal" role="dialog" aria-modal="true" aria-label={hi?"रिकॉर्ड फॉर्म":"Record form"} onSubmit={save} onKeyDown={trapTab}><div className="master-modal-head"><div><h2>{editing.id? (hi?"रिकॉर्ड संपादित करें":"Edit record"):(hi?"नया रिकॉर्ड जोड़ें":"Add new record")}</h2><p>{hi?config.hi:config.en}</p></div><button type="button" className="icon-btn" aria-label={hi?"बंद करें":"Close"} onClick={()=>setEditing(null)}><X size={18}/></button></div><div className="master-form-grid">{config.fields.map(f=><label key={f.key}>{hi?f.hi:f.en}<input autoFocus={f.key===config.fields[0].key} value={form[f.key]??""} placeholder={f.placeholder} onChange={e=>setForm(old=>({...old,[f.key]:e.target.value}))} required={f.key==="name"}/></label>)}</div>{notice&&<p className="master-form-error">{notice}</p>}<div className="master-modal-actions"><button type="button" className="secondary-btn" onClick={()=>setEditing(null)}>{hi?"रद्द करें":"Cancel"}</button><button type="submit" className="primary-btn"><Save size={15}/>{hi?"सेव करें":"Save record"}</button></div><small>{hi?"डेमो डेटा इस ब्राउज़र में सेव होता है; अभी सर्वर से कनेक्ट नहीं है।":"Demo records are stored in this browser only; no server connection yet."}</small></form></div>}
+  </div>;
+}
