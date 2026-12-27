@@ -356,3 +356,46 @@ describe("production architecture Part 8 (v0.15)", () => {
     expect(row[10]).toBe("Row-A · Rack A1");
   });
 });
+
+describe("polishing + QC detail Part 9 (v0.16)", () => {
+  it("polishing order lifecycle incl. separate rework row", () => {
+    const p = moduleDemo.polishing!;
+    expect(p.columns).toContain("FINISH");
+    expect(p.columns).toContain("LABOUR COST (₹)");
+    expect(p.columns).toContain("MACHINE COST (₹)");
+    expect(p.columns).toContain("REMARKS");
+    for (const r of p.rows) expect(r.length).toBe(p.columns.length);
+    const si = p.columns.indexOf("STATUS");
+    const statuses = p.rows.map(r => r[si]);
+    expect(statuses).toContain("Pending");
+    expect(statuses).toContain("In Progress");
+    expect(statuses).toContain("Passed");
+    expect(statuses).toContain("Rework Required");
+  });
+  it("manual polishing costs labour only, automatic costs machine time", () => {
+    const p = moduleDemo.polishing!;
+    const num = (s: string) => parseFloat(s.replace(/[^0-9.]/g, "")) || 0;
+    const ti = p.columns.indexOf("POLISHING TYPE");
+    const li = p.columns.indexOf("LABOUR COST (₹)");
+    const mi = p.columns.indexOf("MACHINE COST (₹)");
+    for (const r of p.rows) {
+      if (r[ti] === "Manual") { expect(num(r[li])).toBeGreaterThan(0); expect(num(r[mi])).toBe(0); }
+      if (r[ti] === "Automatic") { expect(num(r[mi])).toBeGreaterThan(0); }
+    }
+  });
+  it("QC parameters recorded per slab, final decision counts", () => {
+    const q = moduleDemo.quality!;
+    expect(q.columns).toContain("SURFACE QUALITY");
+    expect(q.columns).toContain("CRACK");
+    expect(q.columns).toContain("POLISH QUALITY");
+    expect(q.columns).toContain("EDGE CONDITION");
+    expect(q.columns).toContain("ACTUAL THICKNESS");
+    for (const r of q.rows) expect(r.length).toBe(q.columns.length);
+    const ri = q.columns.indexOf("RESULT");
+    const results = q.rows.map(r => r[ri]);
+    expect(results).toContain("Passed");
+    expect(results).toContain("Rework");
+    expect(results).toContain("Pending");
+    expect(metricValueFor("Passed slabs", q.rows)).toBe("2");
+  });
+});
