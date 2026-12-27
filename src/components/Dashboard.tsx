@@ -1,10 +1,45 @@
 import { useState, type CSSProperties } from "react";
 import { ArrowUpRight, Blocks, Boxes, Check, CalendarDays, ClipboardCheck, ClipboardList, Factory, Gauge, Warehouse, Network, Play, Settings, ShieldCheck, ChartNoAxesCombined, Users } from "lucide-react";
-import type { Language } from "../types";
+import type { Language, Role } from "../types";
 import type { T } from "../copy";
-import { buildTrend, TREND_TARGET } from "../data";
+import { blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, setApprovalStatus, TREND_TARGET } from "../data";
 
-export function SupervisorDashboard({onOpenWorker,onOpenProduction,language}:{onOpenWorker:()=>void;onOpenProduction:()=>void;language:Language}) {
+function ApprovalPanel({role, language}:{role:Role; language:Language}) {
+  const isHindi = language === "hi";
+  const [, setTick] = useState(0);
+  if (!canDo(role, "dashboard", "approve")) return null;
+  const pending = readApprovals().filter(a => a.status === "Pending");
+  return <section className="panel" style={{marginBottom:16}}><div className="panel-heading"><div><h2>{isHindi ? "लंबित अनुमोदन" : "Pending approvals"}</h2><p>{pending.length} {isHindi ? "बाकी" : "pending"}</p></div></div>
+    {pending.length === 0 ? <p style={{color:"var(--muted)", fontSize:13}}>{isHindi ? "कोई लंबित अनुमोदन नहीं है।" : "No pending approvals."}</p> : pending.map(a => <div className="wf-row" key={a.id}><b>{a.entity}</b><span>{a.type} · {a.detail}</span><button type="button" className="wf-mini" onClick={()=>{setApprovalStatus(a.id, "Approved"); logActivity(a.entity, `approval approved: ${a.type}`); setTick(t => t + 1);}}>{isHindi ? "अनुमोदित करें" : "Approve"}</button><button type="button" className="wf-mini" onClick={()=>{setApprovalStatus(a.id, "Rejected"); logActivity(a.entity, `approval rejected: ${a.type}`); setTick(t => t + 1);}}>{isHindi ? "अस्वीकार करें" : "Reject"}</button></div>)}
+  </section>;
+}
+
+function IntelPanel({language}:{language:Language}) {
+  const isHindi = language === "hi";
+  const [job] = useState(() => { try { return JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "{}") as { slabs?: { length?: unknown; width?: unknown; polishing?: unknown }[]; leftovers?: { size?: unknown }[]; waste?: { qty?: unknown }[]; machine?: unknown; blockCode?: unknown }; } catch { return {}; } });
+  const slabs = Array.isArray(job.slabs) ? job.slabs : [];
+  const areaOf = (l: unknown, w: unknown) => (parseFloat(String(l ?? "")) || 0) * (parseFloat(String(w ?? "")) || 0);
+  const totalArea = slabs.reduce((s, x) => s + areaOf(x.length, x.width), 0);
+  const polishedArea = slabs.filter(x => x.polishing === "Done").reduce((s, x) => s + areaOf(x.length, x.width), 0);
+  const wasteKg = (Array.isArray(job.waste) ? job.waste : []).reduce((s, w) => s + (parseFloat(String(w?.qty ?? "")) || 0), 0);
+  const leftoverArea = (Array.isArray(job.leftovers) ? job.leftovers : []).reduce((s, l) => { const n = String(l?.size ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? []; return s + (n.length >= 2 ? n[0] * n[1] : 0); }, 0);
+  const blockCode = typeof job.blockCode === "string" ? job.blockCode : "BLK-2026-0012";
+  const blockCost = blockCostFromPurchase(readStoredRows("stonexa-module-purchase-v1"), blockCode) || FALLBACK_BLOCK_COSTS[blockCode] || 0;
+  const machine = typeof job.machine === "string" ? job.machine : "multi";
+  const cost = computeJobCost({ blockCost, machine, totalArea, polishedArea, polishingAuto: false, wasteKg });
+  const yld = computeYield(totalArea, leftoverArea, wasteKg);
+  const cells: [string, string][] = [
+    [isHindi ? "लागत प्रति वर्ग फुट" : "Cost per sq.ft", `₹${Math.round(cost.perSqFt).toLocaleString("en-IN")}`],
+    [isHindi ? "स्लैब यील्ड" : "Slab yield", `${yld}%`],
+    [isHindi ? "वेस्टेज" : "Wastage", `${wasteKg} kg`],
+    [isHindi ? "बने स्लैब" : "Slabs produced", String(slabs.length)],
+    [isHindi ? "ब्लॉक" : "Block", blockCode],
+    [isHindi ? "मशीन" : "Machine", machine === "single" ? (isHindi ? "सिंगल ब्लेड" : "Single Blade") : (isHindi ? "मल्टी ब्लेड" : "Multi Blade")],
+  ];
+  return <section className="ref-panel" style={{marginBottom:16}}><div className="ref-panel-head"><h2><Gauge size={20}/> {isHindi ? "फैक्ट्री इंटेलिजेंस" : "Factory Intelligence"}</h2></div><div className="wf-summary">{cells.map(([l, v]) => <div key={l}><small>{l}</small><b>{v}</b></div>)}</div></section>;
+}
+
+export function SupervisorDashboard({onOpenWorker,onOpenProduction,language,role}:{onOpenWorker:()=>void;onOpenProduction:()=>void;language:Language;role:Role}) {
   const isHindi = language === "hi";
   return <div>
     <div className="page-heading"><div><div className="eyebrow"><ClipboardCheck size={14}/> {isHindi ? "शिफ्ट कंट्रोल" : "SHIFT CONTROL"}</div><h1>{isHindi ? "सुपरवाइजर डैशबोर्ड" : "Supervisor Dashboard"}</h1><p>{isHindi ? "आज की शिफ्ट, मशीनों और कर्मचारियों की निगरानी करें।" : "Monitor today's shift, machines and assigned workforce."}</p></div><button className="primary-btn" onClick={onOpenProduction}><Play size={16}/>{isHindi ? "प्रोडक्शन खोलें" : "Open production"}</button></div>
@@ -27,11 +62,11 @@ export function SupervisorDashboard({onOpenWorker,onOpenProduction,language}:{on
     <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "सुपरवाइजर के जरूरी काम" : "Supervisor action queue"}</h2><p>{isHindi ? "जिन पर ध्यान देना आवश्यक है" : "Items requiring your attention"}</p></div></div>
       <div className="task-card"><div className="task-card-icon amber"><ClipboardCheck size={19}/></div><div className="task-card-content"><b>{isHindi ? "6 स्लैब की QC जाँच बाकी" : "6 slabs awaiting QC inspection"}</b><small>{isHindi ? "बैच BAT-2026-0142" : "Batch BAT-2026-0142"}</small></div><button className="secondary-btn" onClick={onOpenProduction}>{isHindi ? "जाँचें" : "Review"}</button></div>
       <div className="task-card"><div className="task-card-icon violet"><Gauge size={19}/></div><div className="task-card-content"><b>{isHindi ? "Polishing Line की मेंटेनेंस जाँच" : "Polishing Line maintenance check"}</b><small>{isHindi ? "शिफ्ट समाप्त होने से पहले" : "Before shift ends"}</small></div><span className="status-pill pending">{isHindi ? "लंबित" : "Pending"}</span></div>
-    </section>
+    </section><ApprovalPanel role={role} language={language}/>
   </div>;
 }
 
-export function Dashboard({ t, onOpenProduction, language }: {t:T; onOpenProduction:()=>void; language:Language}) {
+export function Dashboard({ t, onOpenProduction, language, role }: {t:T; onOpenProduction:()=>void; language:Language; role:Role}) {
   const [period, setPeriod] = useState("30D");
   const [last7, setLast7] = useState(false);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
@@ -87,6 +122,7 @@ export function Dashboard({ t, onOpenProduction, language }: {t:T; onOpenProduct
         <svg className="kpi-spark" viewBox="0 0 120 55" preserveAspectRatio="none"><path d={`${item.spark} L120 55 L0 55Z`}/><path d={item.spark} /></svg>
       </div>})}
     </div>
+    <IntelPanel language={language}/><ApprovalPanel role={role} language={language}/>
     <div className="ref-middle-grid">
       <section className="ref-panel">
         <div className="ref-panel-head"><div><h2><ChartNoAxesCombined size={21}/> {isHindi?"प्रोडक्शन ट्रेंड":"Production Trend"}</h2></div><div className="period-tabs">{["7D","30D","3M","6M","1Y"].map(p=><button key={p} aria-pressed={period===p} className={period===p?"selected":""} onClick={()=>{setPeriod(p); setHoverIdx(null); setLast7(p === "7D");}}>{p}</button>)}</div></div>

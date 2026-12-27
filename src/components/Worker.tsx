@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromPurchase, logActivity, moduleDemo, readStoredRows, upsertRowById, writeStoredRows } from "../data";
+import { blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, logActivity, moduleDemo, readStoredRows, upsertRowById, writeStoredRows } from "../data";
 
 export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpenTask:()=>void;onOpenModule:(p:Page)=>void;language:Language;role:Role}) {
   const [notice, setNotice] = useState("");
@@ -59,7 +59,6 @@ const BLOCKS = [
   { code: "BLK-2026-0018", granite: "Tan Brown" },
 ];
 type Leftover = { id: string; size: string; note: string; block: string };
-const FALLBACK_COSTS: Record<string, number> = { "BLK-2026-0012": 480000, "BLK-2026-0015": 420000, "BLK-2026-0018": 360000 };
 type WasteEntry = { qty: string; reason: string };
 
 export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language:Language}) {
@@ -137,7 +136,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     } catch { /* storage unavailable */ }
   },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,blockOptions]);
   const locked = !started || paused || completed;
-  const blockCost = blockCostFromPurchase(purchaseRows, blockCode) || FALLBACK_COSTS[blockCode] || 0;
+  const blockCost = blockCostFromPurchase(purchaseRows, blockCode) || FALLBACK_BLOCK_COSTS[blockCode] || 0;
   const blockGranite = blockOptions.find(b => b.code === blockCode)?.granite ?? BLOCKS[0].granite;
   const setBlockStatus = (code: string, status: string) => {
     const key = "stonexa-module-blockYard-v1";
@@ -147,6 +146,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const slabArea = (s: Slab) => ((parseFloat(s.length) || 0) * (parseFloat(s.width) || 0)).toFixed(2);
   const totalArea = slabs.reduce((sum,s) => sum + (parseFloat(s.length) || 0) * (parseFloat(s.width) || 0), 0);
   const totalWasteKg = waste.reduce((sum,w) => sum + (parseFloat(w.qty) || 0), 0);
+  const polishedArea = slabs.filter(s => s.polishing === "Done").reduce((sum,s) => sum + (parseFloat(s.length) || 0) * (parseFloat(s.width) || 0), 0);
+  const jobCost = computeJobCost({ blockCost, machine, totalArea, polishedArea, polishingAuto: false, wasteKg: totalWasteKg });
   const nextSlabCode = () => {
     const max = slabs.reduce((m,s) => { const n = parseInt(s.code.slice(-3), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
     return `SLB-2026-${String(max + 1).padStart(3, "0")}`;
@@ -188,9 +189,9 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         <form className="wf-form" onSubmit={addWaste}><label>{hi ? "मात्रा (kg)" : "Qty (kg)"}<input value={wasteQty} disabled={locked} placeholder="25" onChange={e=>setWasteQty(e.target.value)} required/></label><label>{hi ? "कारण" : "Reason"}<select value={wasteReason} disabled={locked} onChange={e=>setWasteReason(e.target.value)}><option value="Trimming">{hi ? "कटाई अपशिष्ट" : "Trimming"}</option><option value="Damage">{hi ? "क्षति" : "Damage"}</option><option value="Off-size">{hi ? "छोटा टुकड़ा" : "Off-size"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "जोड़ें" : "Add"}</button></form>
         {waste.length > 0 && <div className="wf-list">{waste.map((w,i)=><div className="wf-row" key={i}><b>{w.qty} kg</b><span>{w.reason}</span>{delBtn(w.qty, ()=>setWaste(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
       </div>
-      <div className="wf-summary"><div><small>{t.producedSlabs}</small><b>{slabs.length}</b></div><div><small>{hi ? "कुल क्षेत्र (sq.ft)" : "Total area (sq.ft)"}</small><b>{totalArea.toFixed(2)}</b></div><div><small>{hi ? "बचा हिस्सा" : "Leftover entries"}</small><b>{leftovers.length}</b></div><div><small>{hi ? "वेस्ट (kg)" : "Waste (kg)"}</small><b>{totalWasteKg}</b></div><div><small>{hi ? "ब्लॉक लागत" : "Block cost"}</small><b>₹{blockCost.toLocaleString("en-IN")}</b></div><div><small>{hi ? "प्रति स्लैब लागत (औसत)" : "Cost per slab (avg)"}</small><b>₹{(slabs.length ? Math.round(blockCost / slabs.length) : 0).toLocaleString("en-IN")}</b></div></div>
+      <div className="wf-summary"><div><small>{t.producedSlabs}</small><b>{slabs.length}</b></div><div><small>{hi ? "कुल क्षेत्र (sq.ft)" : "Total area (sq.ft)"}</small><b>{totalArea.toFixed(2)}</b></div><div><small>{hi ? "बचा हिस्सा" : "Leftover entries"}</small><b>{leftovers.length}</b></div><div><small>{hi ? "वेस्ट (kg)" : "Waste (kg)"}</small><b>{totalWasteKg}</b></div><div><small>{hi ? "ब्लॉक लागत" : "Block cost"}</small><b>₹{blockCost.toLocaleString("en-IN")}</b></div><div><small>{hi ? "प्रति स्लैब लागत (औसत)" : "Cost per slab (avg)"}</small><b>₹{(slabs.length ? Math.round(jobCost.total / slabs.length) : 0).toLocaleString("en-IN")}</b></div><div><small>{hi ? "लागत प्रति वर्ग फुट" : "Cost per sq.ft"}</small><b>₹{Math.round(jobCost.perSqFt).toLocaleString("en-IN")}</b></div></div>
       {message && <div className="success-message" role="status"><Check size={16}/>{message}</div>}
-      <div className="task-actions"><button className="primary-btn large" onClick={()=>{setStarted(true); setBlockStatus(blockCode, "Reserved"); logActivity(blockCode, "cutting started"); setMessage(t.started);}} disabled={started || completed}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button>{started && !completed && (paused ? <button className="secondary-btn large" onClick={()=>{setPaused(false); logActivity(blockCode, "cutting resumed"); setMessage(hi ? "कटिंग फिर शुरू हुई।" : "Cutting resumed.");}}>{hi ? "फिर शुरू करें" : "Resume"}</button> : <button className="secondary-btn large" onClick={()=>{setPaused(true); logActivity(blockCode, "cutting paused"); setMessage(hi ? "कटिंग रोकी गई।" : "Cutting paused.");}}>{hi ? "रोकें" : "Pause"}</button>)}<button className="secondary-btn large" onClick={()=>{setCompleted(true); setBlockStatus(blockCode, "Completed"); logActivity(blockCode, "cutting completed"); setMessage(t.taskCompleted);}} disabled={!started || paused || completed || slabs.length===0}>{t.markComplete}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
+      <div className="task-actions"><button className="primary-btn large" onClick={()=>{setStarted(true); setBlockStatus(blockCode, "Reserved"); logActivity(blockCode, "cutting started"); setMessage(t.started);}} disabled={started || completed}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button>{started && !completed && (paused ? <button className="secondary-btn large" onClick={()=>{setPaused(false); logActivity(blockCode, "cutting resumed"); setMessage(hi ? "कटिंग फिर शुरू हुई।" : "Cutting resumed.");}}>{hi ? "फिर शुरू करें" : "Resume"}</button> : <button className="secondary-btn large" onClick={()=>{setPaused(true); logActivity(blockCode, "cutting paused"); setMessage(hi ? "कटिंग रोकी गई।" : "Cutting paused.");}}>{hi ? "रोकें" : "Pause"}</button>)}<button className="secondary-btn large" onClick={()=>{setCompleted(true); setBlockStatus(blockCode, "Completed"); createApproval("Production completion", blockCode, `${slabs.length} slabs · ${totalArea.toFixed(2)} sq.ft`); logActivity(blockCode, "cutting completed"); setMessage(t.taskCompleted);}} disabled={!started || paused || completed || slabs.length===0}>{t.markComplete}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
       <p className="demo-disclaimer">{t.demoDisclaimer}</p>
     </section>
   </div>;

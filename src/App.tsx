@@ -1,7 +1,7 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, ChevronsLeft, ChevronsRight, Globe2, LogOut, Menu, Search, ShieldCheck, X, CircleHelp } from "lucide-react";
 import { copy } from "./copy";
-import { navGroups } from "./data";
+import { navGroups, readApprovals } from "./data";
 import { SupervisorDashboard, Dashboard } from "./components/Dashboard";
 import { Login } from "./components/Login";
 const WorkerHome = lazy(() => import("./components/Worker").then(m => ({ default: m.WorkerHome })));
@@ -63,6 +63,7 @@ function App() {
   }, [helpOpen]);
 
   const roleName = role === "owner" ? t.owner : role === "supervisor" ? t.supervisor : t.operator;
+  const pendingCount = readApprovals().filter(a => a.status === "Pending").length;
   const visibleNavGroups = navGroups.map(group => ({ ...group, items: group.items.filter(item => item.roles.includes(role)) })).filter(group => group.items.length > 0);
 
   const handleRoleChange = (nextRole: Role) => {
@@ -112,7 +113,7 @@ function App() {
           <div className="top-actions">
             <div className="search-box"><Search size={16}/><input ref={searchRef} aria-label={t.search} placeholder={t.search} onKeyDown={e => { if (e.key !== "Enter") return; const q = e.currentTarget.value.trim().toLowerCase(); if (!q) return; const hit = visibleNavGroups.flatMap(g => g.items).find(it => t[it.label].toLowerCase().includes(q) || it.id.toLowerCase().includes(q)); if (hit) { setPage(hit.id); setMobileMenu(false); } }} /><kbd>⌘ K</kbd></div>
             <button className="language-btn" onClick={() => setLanguage(language === "en" ? "hi" : "en")}><Globe2 size={16}/>{language.toUpperCase()}</button>
-            <div className="notification-wrap"><button className="icon-btn notification-btn" aria-expanded={showNotifications} onClick={() => setShowNotifications(v => !v)} aria-label={t.notifications}><Bell size={18}/><i/></button>{showNotifications && <div className="notification-pop"><strong>{t.notifications}</strong><p>{t.notifBatch}</p><p>{t.notifPo}</p></div>}</div>
+            <div className="notification-wrap"><button className="icon-btn notification-btn" aria-expanded={showNotifications} onClick={() => setShowNotifications(v => !v)} aria-label={t.notifications}><Bell size={18}/><i/></button>{showNotifications && <div className="notification-pop"><strong>{t.notifications}</strong><p>{t.notifBatch}</p><p>{t.notifPo}</p>{pendingCount > 0 && <p>{language === "hi" ? `${pendingCount} लंबित अनुमोदन` : `${pendingCount} pending approvals`}</p>}</div>}</div>
             <div className="top-avatar">SA</div>
           </div>
         </header>
@@ -127,11 +128,11 @@ function App() {
           </div>
           {notice && <div className="demo-notice" role="status">{notice}</div>}
           <Suspense fallback={<div className="module-notice" role="status">{language === "hi" ? "लोड हो रहा है…" : "Loading…"}</div>}>
-          {page === "dashboard" && (role === "owner" ? <Dashboard t={t} language={language} onOpenProduction={() => setPage("production")}/> : <SupervisorDashboard language={language} onOpenWorker={() => setPage("worker")} onOpenProduction={() => setPage("production")}/>)}
+          {page === "dashboard" && (role === "owner" ? <Dashboard t={t} language={language} role={role} onOpenProduction={() => setPage("production")}/> : <SupervisorDashboard language={language} role={role} onOpenWorker={() => setPage("worker")} onOpenProduction={() => setPage("production")}/>)}
           {page === "worker" && <WorkerHome t={t} language={language} role={role} onOpenTask={() => setPage("production")} onOpenModule={(p) => setPage(p)}/>}
-          {page === "production" && <ProductionTask t={t} language={language} onBack={() => setPage(role === "worker" ? "worker" : "dashboard")}/>}{page === "masters" && <MastersWorkspace language={language}/>}{!( ["dashboard", "worker", "production", "masters"] as string[]).includes(page) && <ModuleWorkspace key={page} t={t} page={page} role={role} language={language}/>}
+          {page === "production" && <ProductionTask t={t} language={language} onBack={() => setPage(role === "worker" ? "worker" : "dashboard")}/>}{page === "masters" && <MastersWorkspace language={language} role={role}/>}{!( ["dashboard", "worker", "production", "masters"] as string[]).includes(page) && <ModuleWorkspace key={page} t={t} page={page} role={role} language={language}/>}
           </Suspense>
-          <footer className="footer"><span>© 2026 Stonexa ERP</span><span><span className="live-dot"/> {t.good}</span><span>v0.5 UI Preview</span></footer>
+          <footer className="footer"><span>© 2026 Stonexa ERP</span><span><span className="live-dot"/> {t.good}</span><span>v0.6 UI Preview</span></footer>
         </div>
       </main>
       {helpOpen && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setHelpOpen(false);}}><div className="master-modal" role="dialog" aria-modal="true" aria-label={t.help}><div className="master-modal-head"><div><h2>{t.help}</h2><p>{language === "hi" ? "Stonexa ERP डेमो के लिए मदद" : "Help for the Stonexa ERP demo"}</p></div><button type="button" className="icon-btn" aria-label={language === "hi" ? "बंद करें" : "Close"} onClick={()=>setHelpOpen(false)}><X size={18}/></button></div><div className="help-shortcuts"><p><kbd>Ctrl/⌘ K</kbd> {language === "hi" ? "मॉड्यूल खोजने के लिए — लिखकर Enter दबाएँ" : "Search modules — type and press Enter"}</p><p>{language === "hi" ? "ऊपर रोल बदलकर Owner / Supervisor / Worker व्यू देख सकते हैं (UI प्रीव्यू)।" : "Use the role selector above to preview Owner / Supervisor / Worker views (UI preview)."}</p><p>{language === "hi" ? "रिकॉर्ड इस ब्राउज़र में सेव होते हैं; सर्वर कनेक्शन अभी नहीं है।" : "Records are saved in this browser only; no server connection yet."}</p></div><div className="master-modal-actions"><button type="button" className="primary-btn" onClick={()=>setHelpOpen(false)}>{language === "hi" ? "ठीक है" : "Got it"}</button></div></div></div>}

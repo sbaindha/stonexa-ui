@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, compareCell, dispatchSlabsForQty, metricValueFor, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, metricValueFor, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -97,6 +97,38 @@ describe("v0.5 flow helpers", () => {
   it("upsert replaces by id or appends", () => {
     expect(upsertRowById([["A", "1"]], ["A", "2"])).toEqual([["A", "2"]]);
     expect(upsertRowById([["A", "1"]], ["B", "2"])).toEqual([["A", "1"], ["B", "2"]]);
+  });
+});
+
+describe("v0.6 costing + permissions", () => {
+  it("job cost sums components and derives per-sqft", () => {
+    const c = computeJobCost({ blockCost: 480000, machine: "multi", totalArea: 500, polishedArea: 200, polishingAuto: false, wasteKg: 100 });
+    expect(c.cutting).toBe(7000);
+    expect(c.labour).toBe(3000);
+    expect(c.polishing).toBe(3600);
+    expect(c.consumable).toBe(2000);
+    expect(c.wastage).toBe(3500);
+    expect(c.total).toBe(499100);
+    expect(c.perSqFt).toBeCloseTo(998.2, 1);
+    expect(computeJobCost({ blockCost: 100, machine: "single", totalArea: 0, polishedArea: 0, polishingAuto: true, wasteKg: 0 }).perSqFt).toBe(0);
+  });
+  it("yield is produced share of produced+leftover+waste", () => {
+    expect(computeYield(400, 50, 2500)).toBe(80); // waste area = 50
+    expect(computeYield(0, 0, 0)).toBe(0);
+  });
+  it("stock valuation counts available slab area only", () => {
+    const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available"], ["SLB-2", "G", "F", "10 × 4 ft", "18 mm", "Dispatched"]];
+    expect(stockValuation(rows)).toBe(6000);
+    expect(stockValuation(rows, 100)).toBe(5000);
+  });
+  it("permissions: delete owner-only, approve owner/supervisor, operator limited", () => {
+    expect(canDo("owner", "accounting", "delete")).toBe(true);
+    expect(canDo("supervisor", "purchase", "delete")).toBe(false);
+    expect(canDo("supervisor", "purchase", "approve")).toBe(true);
+    expect(canDo("worker", "polishing", "edit")).toBe(true);
+    expect(canDo("worker", "sales", "view")).toBe(false);
+    expect(canDo("supervisor", "accounting", "view")).toBe(true);
+    expect(canDo("supervisor", "accounting", "edit")).toBe(false);
   });
 });
 
