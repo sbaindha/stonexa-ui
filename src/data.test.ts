@@ -399,3 +399,46 @@ describe("polishing + QC detail Part 9 (v0.16)", () => {
     expect(metricValueFor("Passed slabs", q.rows)).toBe("2");
   });
 });
+describe("inventory + block costing Part 10 (v0.17)", () => {
+  it("block costing components add to total cost", () => {
+    const b = moduleDemo.blockCosting!;
+    expect(b.columns).toContain("FREIGHT (₹)");
+    expect(b.columns).toContain("TOTAL COST (₹)");
+    const n = (v: string) => parseInt(v.replace(/[^0-9]/g, ""), 10);
+    for (const r of b.rows) {
+      expect(r.length).toBe(b.columns.length);
+      let sum = 0; for (let i = 1; i <= 7; i++) sum += n(r[i]);
+      expect(sum).toBe(n(r[8]));
+    }
+    expect(metricValueFor("Total cost (₹)", b.rows)).toBe("₹3,94,800");
+    expect(metricValueFor("Avg block cost/sq.ft", b.rows)).toBe("₹346");
+  });
+  it("stock transfer locations and approval counts", () => {
+    const s = moduleDemo.stockTransfer!;
+    expect(s.columns).toContain("FROM LOCATION");
+    expect(s.columns).toContain("TO LOCATION");
+    for (const r of s.rows) expect(r.length).toBe(s.columns.length);
+    expect(metricValueFor("Pending transfers", s.rows)).toBe("1");
+    expect(metricValueFor("Approved transfers", s.rows)).toBe("2");
+    expect(metricValueFor("Total transfers", s.rows)).toBe("3");
+  });
+  it("cost head master covers all Part 10 cost heads", () => {
+    const seed = masterConfig.costHeads.seed;
+    expect(seed).toHaveLength(13);
+    const names = seed.map(r => String(r.name));
+    expect(names).toContain("Freight");
+    expect(names).toContain("Water");
+    expect(names).toContain("Rework");
+    expect(String(seed[12].code)).toBe("CH-013");
+  });
+  it("cut-to-size future products and slab lifecycle statuses", () => {
+    const c = moduleDemo.cutToSize!;
+    for (const r of c.rows) { expect(r.length).toBe(c.columns.length); expect(r[6]).toBe("Future"); }
+    expect(metricValueFor("Future products", c.rows)).toBe("3");
+    const fin = (moduleDemo.finishedSlabs?.rows ?? []).map(r => r[6]);
+    expect(fin).toContain("Available for Sale");
+    const unp = (moduleDemo.unpolishedStock?.rows ?? []).map(r => r[6]);
+    expect(unp).toContain("Pending Polishing");
+  });
+});
+
