@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, thicknessTolerance, thicknessWarning, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -241,5 +241,72 @@ describe("slab + job costing (v0.13)", () => {
     for (const r of moduleDemo.costing?.rows ?? []) {
       expect(num(r[2]) + num(r[3]) + num(r[4])).toBe(num(r[5]));
     }
+  });
+});
+
+describe("acceptance criteria Part 7 (v0.14)", () => {
+  it("single blade sequential vs multi blade multiple outputs", () => {
+    expect(machineProfile("single").method).toBe("sequential");
+    expect(machineProfile("multi").method).toBe("multiple");
+    const plans = (moduleDemo.productionOrders?.rows ?? []).map(r => r[6]);
+    expect(plans).toContain("Sequential");
+    expect(plans).toContain("Multiple");
+  });
+  it("single and multiple slab entry get unique ids", () => {
+    expect(nextSlabCodeFrom([])).toBe("SLB-2026-001");
+    const codes = ["SLB-2026-001", "SLB-2026-003"];
+    const next = nextSlabCodeFrom(codes);
+    expect(next).toBe("SLB-2026-004");
+    expect(codes).not.toContain(next);
+  });
+  it("configured thickness accepted, out-of-tolerance warned", () => {
+    expect(masterConfig.thicknesses.seed.filter(r => r.status === "Active").map(r => String(r.nominal))).toContain("20");
+    expect(machineProfile("multi").thicknesses).toContain("20");
+    expect(thicknessWarning(20, 20.4, thicknessTolerance("20"))).toBe(false);
+    expect(thicknessWarning(20, 21.5, thicknessTolerance("20"))).toBe(true);
+  });
+  it("manual polishing costs labour, automatic costs machine time", () => {
+    const base = { blockCost: 0, machine: "single", totalArea: 100, polishedArea: 100, wasteKg: 0 };
+    expect(computeJobCost({ ...base, polishingAuto: false }).polishing).toBe(100 * COST_RATES.polishingManual);
+    expect(computeJobCost({ ...base, polishingAuto: true }).polishing).toBe(100 * COST_RATES.polishingAuto);
+    const types = (moduleDemo.polishing?.rows ?? []).map(r => r[2]);
+    expect(types).toContain("Manual");
+    expect(types).toContain("Automatic");
+  });
+  it("each slab area and cost rate match its measurement", () => {
+    for (const r of moduleDemo.slabInventory?.rows ?? []) {
+      const nums = (r[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+      const area = nums[0] * nums[1];
+      const cost = parseInt((r[11] ?? "").replace(/[^0-9]/g, ""), 10);
+      const rate = parseInt((r[12] ?? "").replace(/[^0-9]/g, ""), 10);
+      expect(Math.round(cost / area)).toBe(rate);
+    }
+  });
+  it("rework and rejection stay out of saleable stock; sales reduce stock", () => {
+    const rows = [["SLB-1","G","F","10 × 5 ft","18 mm","Available","BLK-1","B1"],["SLB-2","G","F","10 × 5 ft","18 mm","Available","BLK-1","B1"],["SLB-3","G","F","10 × 5 ft","18 mm","Available","BLK-1","B1"]];
+    expect(applyQcResult(rows, "SLB-1", "Rework")[0][5]).toBe("QC Hold");
+    expect(applyQcResult(rows, "SLB-2", "Rejected")[1][5]).toBe("Rejected");
+    expect(stockValuation(applyQcResult(rows, "SLB-1", "Rework"))).toBe(100 * 120);
+    expect(dispatchSlabsForQty(rows, 50).filter(r => r[5] === "Dispatched")).toHaveLength(1);
+  });
+  it("partial consumption leaves remnant stock of the same block", () => {
+    const rem = moduleDemo.remnants?.rows ?? [];
+    expect(rem.some(r => r[1] === "BLK-0012" && r[5] === "Remnant")).toBe(true);
+    expect(metricValueFor("Scrap entries", rem)).toBe("1");
+  });
+  it("cost reconciliation matches allocated cost", () => {
+    const n = (v: string) => parseInt(v.replace(/[^0-9]/g, ""), 10);
+    for (const r of moduleDemo.costReconciliation?.rows ?? []) {
+      if (r[5] === "Reconciled") { expect(n(r[2])).toBe(n(r[3])); expect(n(r[4])).toBe(0); }
+    }
+    expect(metricValueFor("Variance (₹)", moduleDemo.costReconciliation?.rows ?? [])).toBe("—");
+  });
+  it("rate master seeds match COST_RATES used in costing", () => {
+    const rate = (name: string) => parseInt(String(masterConfig.rates.seed.find(r => r.name === name)?.rate ?? "").replace(/[^0-9]/g, ""), 10);
+    expect(rate("Single Blade Cutting")).toBe(COST_RATES.cuttingSingle);
+    expect(rate("Multi Blade Cutting")).toBe(COST_RATES.cuttingMulti);
+    expect(rate("Labour")).toBe(COST_RATES.labour);
+    expect(rate("Manual Polishing")).toBe(COST_RATES.polishingManual);
+    expect(rate("Automatic Polishing")).toBe(COST_RATES.polishingAuto);
   });
 });

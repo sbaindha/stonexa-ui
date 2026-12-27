@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, ftInToFt, logActivity, machineProfile, thicknessTolerance, thicknessWarning, masterConfig, moduleDemo, readStoredRows, upsertRowById, writeStoredRows } from "../data";
+import { blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, ftInToFt, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, masterConfig, moduleDemo, readStoredRows, upsertRowById, writeStoredRows } from "../data";
 
 export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpenTask:()=>void;onOpenModule:(p:Page)=>void;language:Language;role:Role}) {
   const [notice, setNotice] = useState("");
@@ -17,7 +17,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [modal]);
-  const knownCodes: [string, string][] = [["BLK-2026-0012", t.cutting], ["BAT-2026-0138", t.polishing], ["QC-2026-0092", t.quality]];
+  const knownCodes: [string, string][] = [["BLK-2026-0012", t.cutting], ["BAT-2026-0138", t.polishing], ["QC-2026-0092", t.quality], ["SLB-0421", t.slabInventory]];
   const checkScan = () => {
     const code = scanCode.trim().toUpperCase();
     const hit = knownCodes.find(([c]) => c === code);
@@ -46,7 +46,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
       <div className="task-card"><div className="task-card-icon green"><ShieldCheck size={20}/></div><div className="task-card-content"><div className="task-card-title"><b>{t.quality}</b><span className="status-pill pending">{t.due}</span></div><p>QC-2026-0092 · {isHindi ? "अंतिम निरीक्षण" : "Final inspection"}</p><small>{isHindi ? "6 स्लैब निरीक्षण की प्रतीक्षा में" : "6 slabs awaiting inspection"}</small></div><button className="round-arrow" onClick={() => role === "worker" ? setNotice(t.qualityRestricted) : onOpenModule("quality")} aria-label={t.open}>›</button></div>
     </section>
     {modal && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeModal();}}>{modal === "scan"
-      ? <form className="master-modal" role="dialog" aria-modal="true" aria-label={t.scan} onSubmit={e=>{e.preventDefault();checkScan();}}><div className="master-modal-head"><div><h2>{t.scan}</h2><p>{isHindi ? "ब्लॉक/बैच कोड डालकर चेक करें।" : "Enter a block/batch code to check."}</p></div><button type="button" className="icon-btn" aria-label={isHindi ? "बंद करें" : "Close"} onClick={closeModal}><X size={18}/></button></div><div className="master-form-grid"><label>{isHindi ? "कोड" : "Code"}<input autoFocus value={scanCode} placeholder="BLK-2026-0012" onChange={e=>setScanCode(e.target.value)} required/></label></div>{scanResult && <p className="master-form-error" role="status">{scanResult}</p>}<div className="master-modal-actions"><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ScanLine size={15}/>{isHindi ? "चेक करें" : "Check"}</button></div><small>{isHindi ? "डेमो: असाइन किए गए टास्क के कोड यहाँ चेक होते हैं।" : "Demo: checks codes of your assigned tasks."}</small></form>
+      ? <form className="master-modal" role="dialog" aria-modal="true" aria-label={t.scan} onSubmit={e=>{e.preventDefault();checkScan();}}><div className="master-modal-head"><div><h2>{t.scan}</h2><p>{isHindi ? "ब्लॉक/बैच/स्लैब कोड डालकर चेक करें।" : "Enter a block, batch or slab code to check."}</p></div><button type="button" className="icon-btn" aria-label={isHindi ? "बंद करें" : "Close"} onClick={closeModal}><X size={18}/></button></div><div className="master-form-grid"><label>{isHindi ? "कोड" : "Code"}<input autoFocus value={scanCode} placeholder="BLK-2026-0012" onChange={e=>setScanCode(e.target.value)} required/></label></div>{scanResult && <p className="master-form-error" role="status">{scanResult}</p>}<div className="master-modal-actions"><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ScanLine size={15}/>{isHindi ? "चेक करें" : "Check"}</button></div><small>{isHindi ? "डेमो: असाइन किए गए टास्क के कोड यहाँ चेक होते हैं।" : "Demo: checks codes of your assigned tasks."}</small></form>
       : <form className="master-modal" role="dialog" aria-modal="true" aria-label={t.report} onSubmit={e=>{e.preventDefault();saveReport();}}><div className="master-modal-head"><div><h2>{t.report}</h2><p>{isHindi ? "समस्या लिखें, यह ब्राउज़र में सेव होगी।" : "Describe the issue; it is saved in this browser."}</p></div><button type="button" className="icon-btn" aria-label={isHindi ? "बंद करें" : "Close"} onClick={closeModal}><X size={18}/></button></div><div className="master-form-grid"><label>{isHindi ? "समस्या" : "Issue"}<textarea autoFocus rows={4} value={reportText} onChange={e=>setReportText(e.target.value)} required/></label></div><div className="master-modal-actions"><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ClipboardCheck size={15}/>{isHindi ? "सेव करें" : "Save report"}</button></div></form>}
     </div>}
   </div>;
@@ -156,10 +156,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const profile = machineProfile(machine);
   const THICKNESS_OPTIONS = (() => { const supported: string[] = profile.thicknesses.match(/\d+/g) ?? []; const active = masterConfig.thicknesses.seed.filter(r => r.status === "Active").map(r => String(r.nominal)); const both = active.filter(n => supported.includes(n)); return both.length ? both : (supported.length ? supported : ["18"]); })();
   const outOfTol = actualThickness.trim() !== "" && thicknessWarning(parseFloat(slabThickness), parseFloat(actualThickness), thicknessTolerance(slabThickness));
-  const nextSlabCode = () => {
-    const max = slabs.reduce((m,s) => { const n = parseInt(s.code.slice(-3), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
-    return `SLB-2026-${String(max + 1).padStart(3, "0")}`;
-  };
+  const nextSlabCode = () => nextSlabCodeFrom(slabs.map(s => s.code));
   const addSlab = (e: { preventDefault: () => void }) => { e.preventDefault(); const code = nextSlabCode(); setSlabs(old => [...old, { code, length: String(ftInToFt(parseFloat(lenFt), parseFloat(lenIn))), width: String(ftInToFt(parseFloat(widFt), parseFloat(widIn))), saleable: saleableArea.trim(), thickness: actualThickness.trim() || slabThickness, nominal: slabThickness, actual: actualThickness.trim(), grade: slabGrade, polishing: "Pending", qc: slabGrade === "Reject" ? "Rejected" : "Pending", stock: "Available", block: blockCode, batch: "BAT-2026-0048" }]); logActivity(code, "slab created"); setLenFt(""); setLenIn(""); setWidFt(""); setWidIn(""); setSaleableArea(""); setActualThickness(""); };
   const nextRemId = () => {
     const maxOf = (ids: string[]) => ids.reduce((m, id) => { const n = parseInt(id.replace(/^REM-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
