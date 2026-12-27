@@ -5,7 +5,7 @@ import { canDo, compareCell, downloadCsv, logActivity, masterConfig, readActivit
 
 export function MastersWorkspace({language,role}:{language:Language;role:Role}) {
   const hi = language === "hi";
-  const kinds: MasterKind[] = ["granite","parties","machines","units","employees"];
+  const kinds: MasterKind[] = ["granite","parties","machines","units","employees","products","processes"];
   const [kind,setKind] = useState<MasterKind>("granite");
   const [records,setRecords] = useState<Record<MasterKind,MasterRecord[]>>(()=>{
     const fallback = () => Object.fromEntries(kinds.map(k=>[k,masterConfig[k].seed])) as Record<MasterKind,MasterRecord[]>;

@@ -1,6 +1,6 @@
-# Stonexa UI v0.8 — Testing Report
+# Stonexa UI v0.9 — Testing Report
 
-Date: 27 Dec 2026 · Version: 0.8.0 · Stack: React 18 + TypeScript (strict) + Vite 6 · No backend/API (demo)
+Date: 27 Dec 2026 · Version: 0.9.0 · Stack: React 18 + TypeScript (strict) + Vite 6 · No backend/API (demo)
 
 ## Automated checks (all passing)
 
@@ -8,8 +8,8 @@ Date: 27 Dec 2026 · Version: 0.8.0 · Stack: React 18 + TypeScript (strict) + V
 |---|---|---|
 | TypeScript strict | `npm run typecheck` | Pass (noUnusedLocals/Parameters on) |
 | Lint | `npm run lint` (ESLint flat config) | Pass, 0 problems |
-| Unit tests | `npm test` (Vitest) | **25 passed** — metricValueFor (6), buildTrend chart helpers (4), compareCell sorting (2), v0.5 flow helpers (6), v0.6 costing + permissions (4), v0.7 UI pages (2), en/hi copy parity (1) |
-| Production build | `npm run build` | Pass — main chunk 87.73 kB (gzip 25.82), react vendor 141.74 kB (gzip 45.48, cacheable), lazy page chunks: Worker 23.26, Modules 23.95, Masters 11.42 kB; CSS 41.55 kB (gzip 9.21) |
+| Unit tests | `npm test` (Vitest) | **27 passed** — metricValueFor (6), buildTrend chart helpers (4), compareCell sorting (2), v0.5 flow helpers (6), v0.6 costing + permissions (4), v0.7 UI pages (2), v0.9 trace/masters (2), en/hi copy parity (1) |
+| Production build | `npm run build` | Pass — main chunk 94.15 kB (gzip 27.40), react vendor 141.74 kB (gzip 45.48, cacheable), lazy page chunks: Worker 23.27, Modules 25.76, Masters 11.44 kB; CSS 41.55 kB (gzip 9.21) |
 
 ## Browser checks performed
 
@@ -24,6 +24,7 @@ Date: 27 Dec 2026 · Version: 0.8.0 · Stack: React 18 + TypeScript (strict) + V
 - QC result / polishing completion / sales dispatch sync to Slab Inventory (unit-tested helpers); activity timeline entries are recorded on create/edit/delete and shown in View dialogs.
 - v0.7 UI/UX screens (frontend only, backend deferred): Edge Cutting, Tile Inventory, Quotations, Invoices, Dispatch & Transport, Enquiries, Attendance, Payroll, Ledger, GST Reports, Roles & Permissions, Audit Log — 27 nav items total. Dispatch and Payroll pages screenshot-verified in browser (metrics, records, status filters render correctly); nav completeness + new metric keywords unit-tested.
 - v0.8 P0-gap screens (UI only): Company & Branches, Raw Material, Production Planning, Costing & Profit — 31 nav items total. Company page browser-verified (renders, zero console errors); running/low-stock metric keywords unit-tested.
+- v0.9 production-model masters (UI only): Product Master + Process Master tabs in Masters (Phase-2 hooks: Granite Tile / Cut-to-Size as Future status), Slab Inventory SOURCE BLOCK + BATCH trace columns, Production Planning OPERATIONS column. Browser-verified (Product Master rows incl. Future, slab trace tail renders, zero console errors); trace-tail helper + master seeds unit-tested.
 - No horizontal overflow at 912px viewport width (tablet-size check via DOM measurement; CSS breakpoints at 760/900/1100px present).
 
 ## Feature checklist vs v0.4 scope

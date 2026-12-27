@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, metricValueFor, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -147,6 +147,17 @@ describe("v0.7 UI pages", () => {
     expect(metricValueFor("Running jobs", [["J1", "Running"], ["J2", "Queued"]])).toBe("1");
     expect(metricValueFor("Low stock items", [["A", "Low Stock"], ["B", "Available"]])).toBe("1");
     expect(metricValueFor("Quotation value", [["QT-1"]])).toBe("—");
+  });
+  it("slab trace tail survives QC/polish/dispatch helpers", () => {
+    const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available", "BLK-0012", "CUT-1"]];
+    expect(applyQcResult(rows, "SLB-1", "Approved")[0]).toEqual(["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available", "BLK-0012", "CUT-1"]);
+    expect(applyPolishingDone(rows, "SLB-1")[0].slice(6)).toEqual(["BLK-0012", "CUT-1"]);
+    expect(dispatchSlabsForQty(rows, 10)[0].slice(6)).toEqual(["BLK-0012", "CUT-1"]);
+  });
+  it("product and process masters exist with Phase-2 Future hooks", () => {
+    expect(masterConfig.products.seed.length).toBeGreaterThan(0);
+    expect(masterConfig.products.seed.some(r => r.status === "Future")).toBe(true);
+    expect(masterConfig.processes.seed.map(r => r.name)).toContain("Block Cutting");
   });
 });
 
