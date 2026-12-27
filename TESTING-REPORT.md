@@ -1,6 +1,6 @@
-# Stonexa UI v0.6 — Testing Report
+# Stonexa UI v0.7 — Testing Report
 
-Date: 27 Dec 2026 · Version: 0.6.0 · Stack: React 18 + TypeScript (strict) + Vite 6 · No backend/API (demo)
+Date: 27 Dec 2026 · Version: 0.7.0 · Stack: React 18 + TypeScript (strict) + Vite 6 · No backend/API (demo)
 
 ## Automated checks (all passing)
 
@@ -8,8 +8,8 @@ Date: 27 Dec 2026 · Version: 0.6.0 · Stack: React 18 + TypeScript (strict) + V
 |---|---|---|
 | TypeScript strict | `npm run typecheck` | Pass (noUnusedLocals/Parameters on) |
 | Lint | `npm run lint` (ESLint flat config) | Pass, 0 problems |
-| Unit tests | `npm test` (Vitest) | **23 passed** — metricValueFor (6), buildTrend chart helpers (4), compareCell sorting (2), v0.5 flow helpers (6), v0.6 costing + permissions (4), en/hi copy parity (1) |
-| Production build | `npm run build` | Pass — main chunk 75.37 kB (gzip 22.90), react vendor 141.74 kB (gzip 45.48, cacheable), lazy page chunks: Worker 23.26, Modules 18.96, Masters 11.42 kB; CSS 41.55 kB (gzip 9.21) |
+| Unit tests | `npm test` (Vitest) | **25 passed** — metricValueFor (6), buildTrend chart helpers (4), compareCell sorting (2), v0.5 flow helpers (6), v0.6 costing + permissions (4), v0.7 UI pages (2), en/hi copy parity (1) |
+| Production build | `npm run build` | Pass — main chunk 87.73 kB (gzip 25.82), react vendor 141.74 kB (gzip 45.48, cacheable), lazy page chunks: Worker 23.26, Modules 23.95, Masters 11.42 kB; CSS 41.55 kB (gzip 9.21) |
 
 ## Browser checks performed
 
@@ -22,6 +22,7 @@ Date: 27 Dec 2026 · Version: 0.6.0 · Stack: React 18 + TypeScript (strict) + V
 - Cross-module flows verified end-to-end in browser: (1) Purchase order received (PO-0277) auto-creates Block Yard row `BLK-0277`; (2) that block appears in Production's block selection, and Start sets its yard status to `Reserved`; (3) adding a slab in Production creates the Slab Inventory row (`SLB-2026-001 · Black Galaxy · 10 × 5 ft · 18 mm · Available`), Mark Polished updates its finish to `Polished · Rack A1`, deleting removes it; (4) leftover entry returns to Block Yard stock as a `REM-…` remnant row.
 - v0.6 verified in browser: Purchase with status Pending creates an approval; Dashboard shows Factory Intelligence panel (cost/sq.ft, yield, wastage, slabs, block, machine) and Pending approvals panel; notification bell shows the pending count; Approve sets the approval status to Approved (all screenshot/DOM-verified). Permissions (delete owner-only, approve owner/supervisor, operator limited) and costing math are unit-tested; CSV export buttons are present on Masters/Modules tables.
 - QC result / polishing completion / sales dispatch sync to Slab Inventory (unit-tested helpers); activity timeline entries are recorded on create/edit/delete and shown in View dialogs.
+- v0.7 UI/UX screens (frontend only, backend deferred): Edge Cutting, Tile Inventory, Quotations, Invoices, Dispatch & Transport, Enquiries, Attendance, Payroll, Ledger, GST Reports, Roles & Permissions, Audit Log — 27 nav items total. Dispatch and Payroll pages screenshot-verified in browser (metrics, records, status filters render correctly); nav completeness + new metric keywords unit-tested.
 - No horizontal overflow at 912px viewport width (tablet-size check via DOM measurement; CSS breakpoints at 760/900/1100px present).
 
 ## Feature checklist vs v0.4 scope

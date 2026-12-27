@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, metricValueFor, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, metricValueFor, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -129,6 +129,22 @@ describe("v0.6 costing + permissions", () => {
     expect(canDo("worker", "sales", "view")).toBe(false);
     expect(canDo("supervisor", "accounting", "view")).toBe(true);
     expect(canDo("supervisor", "accounting", "edit")).toBe(false);
+  });
+});
+
+describe("v0.7 UI pages", () => {
+  it("every nav page has a copy label and a demo or special screen", () => {
+    const special = ["dashboard", "worker", "production", "masters"];
+    for (const g of navGroups) for (const item of g.items) {
+      expect(copy.en[item.label], item.id).toBeTruthy();
+      expect(special.includes(item.id) || moduleDemo[item.id], item.id).toBeTruthy();
+    }
+  });
+  it("new metric keywords count correctly", () => {
+    expect(metricValueFor("Delivered today", [["LR-1", "Delivered", "27 Dec 2026"], ["LR-2", "Pending", "27 Dec 2026"]])).toBe("1");
+    expect(metricValueFor("Present today", [["A", "Present"], ["B", "On Leave"]])).toBe("1");
+    expect(metricValueFor("GST payable (₹)", [["GSTR-1"]])).toBe("—");
+    expect(metricValueFor("Quotation value", [["QT-1"]])).toBe("—");
   });
 });
 
