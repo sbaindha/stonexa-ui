@@ -51,7 +51,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   </div>;
 }
 
-type Slab = { code: string; length: string; width: string; thickness: string; grade: string; polishing: string; qc: string; stock: string };
+type Slab = { code: string; length: string; width: string; thickness: string; grade: string; polishing: string; qc: string; stock: string; block: string; batch: string };
 const BLOCKS = [
   { code: "BLK-2026-0012", granite: "Black Galaxy" },
   { code: "BLK-2026-0015", granite: "Absolute Black" },
@@ -71,8 +71,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
       return {
         slabs: Array.isArray(raw.slabs) ? raw.slabs.flatMap((r): Slab[] => {
           if (!isObj(r) || typeof r.code !== "string") return [];
-          if (typeof r.length === "string" && typeof r.width === "string" && typeof r.thickness === "string" && typeof r.grade === "string") return [{ code: r.code, length: r.length, width: r.width, thickness: r.thickness, grade: r.grade, polishing: typeof r.polishing === "string" ? r.polishing : "Pending", qc: typeof r.qc === "string" ? r.qc : "Pending", stock: typeof r.stock === "string" ? r.stock : "Available" }];
-          if (typeof r.size === "string" && typeof r.quality === "string") { const nums = r.size.match(/\d+(?:\.\d+)?/g) ?? []; return [{ code: r.code, length: nums[0] ?? "", width: nums[1] ?? "", thickness: "18", grade: r.quality, polishing: "Pending", qc: r.quality === "Reject" ? "Rejected" : "Pending", stock: "Available" }]; }
+          if (typeof r.length === "string" && typeof r.width === "string" && typeof r.thickness === "string" && typeof r.grade === "string") return [{ code: r.code, length: r.length, width: r.width, thickness: r.thickness, grade: r.grade, polishing: typeof r.polishing === "string" ? r.polishing : "Pending", qc: typeof r.qc === "string" ? r.qc : "Pending", stock: typeof r.stock === "string" ? r.stock : "Available", block: typeof r.block === "string" ? r.block : "BLK-2026-0012", batch: typeof r.batch === "string" ? r.batch : "BAT-2026-0048" }];
+          if (typeof r.size === "string" && typeof r.quality === "string") { const nums = r.size.match(/\d+(?:\.\d+)?/g) ?? []; return [{ code: r.code, length: nums[0] ?? "", width: nums[1] ?? "", thickness: "18", grade: r.quality, polishing: "Pending", qc: r.quality === "Reject" ? "Rejected" : "Pending", stock: "Available", block: "BLK-2026-0012", batch: "BAT-2026-0048" }]; }
           return [];
         }) : [],
         leftovers: Array.isArray(raw.leftovers) ? raw.leftovers.filter((r): r is Leftover => isObj(r) && typeof r.size === "string" && typeof r.note === "string") : [],
@@ -102,7 +102,20 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const [wasteQty,setWasteQty] = useState("");
   const [wasteReason,setWasteReason] = useState("Trimming");
   const [message,setMessage] = useState("");
-  useEffect(()=>{ try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode })); } catch { /* storage unavailable */ } },[slabs,leftovers,waste,started,paused,completed,machine,blockCode]);
+  useEffect(()=>{
+    try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode })); } catch { /* storage unavailable */ }
+    // Cross-module flow: mirror produced slabs into Slab Inventory storage (columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS)
+    try {
+      const key = "stonexa-module-slabInventory-v1";
+      const raw = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
+      let rows: string[][] = Array.isArray(raw) && raw.every(r => Array.isArray(r) && r.every(c => typeof c === "string")) ? raw as string[][] : [];
+      const codes = new Set(slabs.map(s => s.code));
+      rows = rows.filter(r => !(r[0]?.startsWith("SLB-2026-") && !codes.has(r[0])));
+      const ids = new Set(rows.map(r => r[0]));
+      for (const s of slabs) if (!ids.has(s.code)) rows.push([s.code, BLOCKS.find(b => b.code === s.block)?.granite ?? "Black Galaxy", s.polishing === "Done" ? "Polished · Rack A1" : "Cutting · WIP", `${s.length} × ${s.width} ft`, `${s.thickness} mm`, s.stock]);
+      localStorage.setItem(key, JSON.stringify(rows));
+    } catch { /* storage unavailable */ }
+  },[slabs,leftovers,waste,started,paused,completed,machine,blockCode]);
   const locked = !started || paused || completed;
   const blockGranite = BLOCKS.find(b => b.code === blockCode)?.granite ?? BLOCKS[0].granite;
   const slabArea = (s: Slab) => ((parseFloat(s.length) || 0) * (parseFloat(s.width) || 0)).toFixed(2);
@@ -112,7 +125,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     const max = slabs.reduce((m,s) => { const n = parseInt(s.code.slice(-3), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
     return `SLB-2026-${String(max + 1).padStart(3, "0")}`;
   };
-  const addSlab = (e: { preventDefault: () => void }) => { e.preventDefault(); setSlabs(old => [...old, { code: nextSlabCode(), length: slabLength.trim(), width: slabWidth.trim(), thickness: slabThickness, grade: slabGrade, polishing: "Pending", qc: slabGrade === "Reject" ? "Rejected" : "Pending", stock: "Available" }]); setSlabLength(""); setSlabWidth(""); };
+  const addSlab = (e: { preventDefault: () => void }) => { e.preventDefault(); setSlabs(old => [...old, { code: nextSlabCode(), length: slabLength.trim(), width: slabWidth.trim(), thickness: slabThickness, grade: slabGrade, polishing: "Pending", qc: slabGrade === "Reject" ? "Rejected" : "Pending", stock: "Available", block: blockCode, batch: "BAT-2026-0048" }]); setSlabLength(""); setSlabWidth(""); };
   const addLeftover = (e: { preventDefault: () => void }) => { e.preventDefault(); setLeftovers(old => [...old, { size: leftSize.trim(), note: leftNote.trim() }]); setLeftSize(""); setLeftNote(""); };
   const addWaste = (e: { preventDefault: () => void }) => { e.preventDefault(); setWaste(old => [...old, { qty: wasteQty.trim(), reason: wasteReason }]); setWasteQty(""); };
   const steps: { label: string; state: string }[] = [
@@ -133,7 +146,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
       <div className="wf-section"><h3>{t.producedSlabs} ({slabs.length} / 10)</h3>
         <div className="slab-progress"><i style={{width:`${Math.min(100, slabs.length * 10)}%`}}/></div>
         <form className="wf-form" onSubmit={addSlab}><label>{hi ? "लंबाई (ft)" : "Length (ft)"}<input type="number" min="0" step="any" value={slabLength} disabled={locked} placeholder="10" onChange={e=>setSlabLength(e.target.value)} required/></label><label>{hi ? "चौड़ाई (ft)" : "Width (ft)"}<input type="number" min="0" step="any" value={slabWidth} disabled={locked} placeholder="5" onChange={e=>setSlabWidth(e.target.value)} required/></label><label>{hi ? "मोटाई (mm)" : "Thickness (mm)"}<select value={slabThickness} disabled={locked} onChange={e=>setSlabThickness(e.target.value)}><option value="16">16 mm</option><option value="18">18 mm</option><option value="20">20 mm</option><option value="30">30 mm</option></select></label><label>{hi ? "ग्रेड" : "Grade"}<select value={slabGrade} disabled={locked} onChange={e=>setSlabGrade(e.target.value)}><option value="Good">{hi ? "अच्छी" : "Good"}</option><option value="Standard">{hi ? "ठीक" : "Standard"}</option><option value="Reject">{hi ? "खराब" : "Reject"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "स्लैब जोड़ें" : "Add slab"}</button></form>
-        {slabs.length > 0 && <div className="wf-list">{slabs.map((s,i)=><div className="wf-row" key={s.code}><b>{s.code}</b><span>{s.length} × {s.width} ft · {s.thickness} mm · {slabArea(s)} sq.ft</span><span className={`status-pill ${s.grade === "Good" ? "running" : s.grade === "Reject" ? "qc" : "pending"}`}>{s.grade}</span><span>{s.polishing} · QC: {s.qc} · {s.stock}</span>{delBtn(s.code, ()=>setSlabs(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
+        {slabs.length > 0 && <div className="wf-list">{slabs.map((s,i)=><div className="wf-row" key={s.code}><b>{s.code}</b><span>{s.length} × {s.width} ft · {s.thickness} mm · {slabArea(s)} sq.ft</span><span className={`status-pill ${s.grade === "Good" ? "running" : s.grade === "Reject" ? "qc" : "pending"}`}>{s.grade}</span><span>{s.polishing} · QC: {s.qc} · {s.stock} · {s.block}</span>{delBtn(s.code, ()=>setSlabs(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
         {started && slabs.length === 0 && <small className="wf-hint">{t.completeHint}</small>}
       </div>
       <div className="wf-section"><h3>{hi ? "बचा हिस्सा (Leftover)" : "Leftover"} ({leftovers.length})</h3>

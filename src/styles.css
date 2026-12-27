@@ -2865,6 +2865,7 @@ html {
 }
 .wf-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   background: #f7f9fc;

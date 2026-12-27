@@ -18,7 +18,9 @@ Date: 27 Dec 2026 · Version: 0.4.0 · Stack: React 18 + TypeScript (strict) + V
 - Dashboard Production Trend: period datasets (7D/30D/3M/6M/1Y), hover crosshair + callout with target difference, smooth curve, round dots. ✓
 - Machine Utilization donut fill matches the displayed overall % (data-driven). ✓
 - Help (?) opens a help dialog (shortcuts + demo notes), Esc/backdrop close. ✓
-- Worker Home renders; Scan QR / Report issue open working modals (scan checks assigned task codes; report saves to localStorage). Help modal click-verified via screenshot; Scan modal uses the identical modal pattern (code-reviewed, click test partially blocked by browser snapshot truncation).
+- Worker Home renders; Scan QR / Report issue open working modals. Scan modal click-verified end-to-end in browser (entered `BLK-2026-0012` → "Found: BLK-2026-0012 — Block cutting"); report saves to localStorage.
+- Cross-module flow verified end-to-end: starting the cutting job and adding a slab in Production automatically creates the matching row in Slab Inventory (`SLB-2026-001 · Black Galaxy · Cutting · WIP · 10 × 5 ft · 18 mm · Available`), and deleting the slab removes it.
+- No horizontal overflow at 912px viewport width (tablet-size check via DOM measurement; CSS breakpoints at 760/900/1100px present).
 
 ## Feature checklist vs v0.4 scope
 
@@ -34,7 +36,7 @@ Date: 27 Dec 2026 · Version: 0.4.0 · Stack: React 18 + TypeScript (strict) + V
 | Local Storage persistence | Done — Masters, each module, production job, session, reports |
 | Production workflow | Done — Block selection → Machine → Start/Pause/Resume/Complete → individual slabs (L×W ft, thickness mm, area auto, grade, polishing/QC/stock status) → Leftover → Waste → Production Summary totals |
 | Hindi/English, mobile responsive, role navigation | Done |
-| Cross-module automatic data flow | Limited (v0.4 scope) — production slabs do not auto-appear in Slab Inventory; both are local demo stores |
+| Cross-module automatic data flow | Done (basic) — slabs produced in Production auto-appear in Slab Inventory (add/delete synced via localStorage); other modules remain independent demo stores |
 | Advanced reports | Not in v0.4 (planned v0.5) |
 | Backend / API / PostgreSQL | Not included (demo, by design) |
 
@@ -43,7 +45,7 @@ Date: 27 Dec 2026 · Version: 0.4.0 · Stack: React 18 + TypeScript (strict) + V
 - All data is demo data stored only in the browser (localStorage); clearing site data resets it.
 - Login accepts any credentials (no real authentication without a backend).
 - Module metrics are keyword-derived from demo rows.
-- Tablet layout relies on existing CSS breakpoints; only desktop-width browser checks were screenshot-verified this round.
+- Responsive checks: no horizontal overflow measured at 912px width; dedicated phone-width screenshot testing was not performed (no viewport-resize tooling in this environment) — CSS breakpoints exist at 640/760/900/1100px.
 
 ## How to run
 
