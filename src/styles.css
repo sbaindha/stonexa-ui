@@ -2745,3 +2745,28 @@ html {
   font-weight: 700;
   cursor: pointer;
 }
+.help-shortcuts {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-body);
+}
+.help-shortcuts kbd {
+  background: #eef2f8;
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-family: inherit;
+}
+.master-modal textarea {
+  width: 100%;
+  border: 1px solid #dbe2ec;
+  border-radius: 9px;
+  padding: 9px 11px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--white);
+  resize: vertical;
+}

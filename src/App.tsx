@@ -31,6 +31,7 @@ function App() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [notice, setNotice] = useState("");
   const [collapsed, setCollapsed] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLElement>(null);
   const t = copy[language];
@@ -54,6 +55,12 @@ function App() {
     window.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
   }, [showNotifications]);
+  useEffect(() => {
+    if (!helpOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setHelpOpen(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [helpOpen]);
 
   const roleName = role === "owner" ? t.owner : role === "supervisor" ? t.supervisor : t.operator;
   const visibleNavGroups = navGroups.map(group => ({ ...group, items: group.items.filter(item => item.roles.includes(role)) })).filter(group => group.items.length > 0);
@@ -90,7 +97,7 @@ function App() {
           </section>)}
         </nav>
         <div className="sidebar-bottom">
-          <div className="user-mini"><div className="avatar">SA</div><div className="user-mini-text"><b>{language === "hi" ? "स्टोनएक्सा एडमिन" : "Stonexa Admin"}</b><small>{roleName}</small></div><button type="button" className="bottom-action" aria-label={t.help} title={t.help} onClick={() => setNotice(t.helpSoon)}><CircleHelp size={17}/></button><button type="button" className="bottom-action" aria-label={t.signOut} title={t.signOut} onClick={() => { setLoggedIn(false); setPage("dashboard"); setRole("owner"); setMobileMenu(false); setShowNotifications(false); }}><LogOut size={17}/></button></div>
+          <div className="user-mini"><div className="avatar">SA</div><div className="user-mini-text"><b>{language === "hi" ? "स्टोनएक्सा एडमिन" : "Stonexa Admin"}</b><small>{roleName}</small></div><button type="button" className="bottom-action" aria-label={t.help} title={t.help} onClick={() => setHelpOpen(true)}><CircleHelp size={17}/></button><button type="button" className="bottom-action" aria-label={t.signOut} title={t.signOut} onClick={() => { setLoggedIn(false); setPage("dashboard"); setRole("owner"); setMobileMenu(false); setShowNotifications(false); }}><LogOut size={17}/></button></div>
         </div>
       </aside>
 
@@ -127,6 +134,7 @@ function App() {
           <footer className="footer"><span>© 2026 Stonexa ERP</span><span><span className="live-dot"/> {t.good}</span><span>v0.3 UI Preview</span></footer>
         </div>
       </main>
+      {helpOpen && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setHelpOpen(false);}}><div className="master-modal" role="dialog" aria-modal="true" aria-label={t.help}><div className="master-modal-head"><div><h2>{t.help}</h2><p>{language === "hi" ? "Stonexa ERP डेमो के लिए मदद" : "Help for the Stonexa ERP demo"}</p></div><button type="button" className="icon-btn" aria-label={language === "hi" ? "बंद करें" : "Close"} onClick={()=>setHelpOpen(false)}><X size={18}/></button></div><div className="help-shortcuts"><p><kbd>Ctrl/⌘ K</kbd> {language === "hi" ? "मॉड्यूल खोजने के लिए — लिखकर Enter दबाएँ" : "Search modules — type and press Enter"}</p><p>{language === "hi" ? "ऊपर रोल बदलकर Owner / Supervisor / Worker व्यू देख सकते हैं (UI प्रीव्यू)।" : "Use the role selector above to preview Owner / Supervisor / Worker views (UI preview)."}</p><p>{language === "hi" ? "रिकॉर्ड इस ब्राउज़र में सेव होते हैं; सर्वर कनेक्शन अभी नहीं है।" : "Records are saved in this browser only; no server connection yet."}</p></div><div className="master-modal-actions"><button type="button" className="primary-btn" onClick={()=>setHelpOpen(false)}>{language === "hi" ? "ठीक है" : "Got it"}</button></div></div></div>}
     </div>
   );
 }
