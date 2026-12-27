@@ -15,7 +15,7 @@ function App() {
     try {
       const raw = JSON.parse(localStorage.getItem("stonexa-session-v1") ?? "null") as { loggedIn?: unknown; role?: unknown; language?: unknown; page?: unknown } | null;
       const role: Role = raw?.role === "supervisor" || raw?.role === "worker" ? raw.role : "owner";
-      const pages: Page[] = ["dashboard", "worker", "production", "masters", "purchase", "blockYard", "polishing", "slabInventory", "quality", "sales", "accounting", "reports", "users", "maintenance", "settings", "edgeCutting", "tileInventory", "quotations", "invoices", "dispatch", "enquiries", "attendance", "payroll", "ledger", "gst", "roles", "auditLog", "company", "rawMaterial", "planning", "costing", "productionOrders", "stockMovements", "productionDashboard", "unpolishedStock", "finishedSlabs", "warehouses", "stockAdjustment", "remnants", "costReconciliation"];
+      const pages: Page[] = ["dashboard", "worker", "production", "masters", "purchase", "blockYard", "polishing", "slabInventory", "quality", "sales", "accounting", "reports", "users", "maintenance", "settings", "edgeCutting", "tileInventory", "quotations", "invoices", "dispatch", "enquiries", "attendance", "payroll", "ledger", "gst", "roles", "auditLog", "company", "rawMaterial", "planning", "costing", "productionOrders", "stockMovements", "productionDashboard", "unpolishedStock", "finishedSlabs", "warehouses", "stockAdjustment", "remnants", "costReconciliation", "cuttingPlan", "cuttingEntry"];
       const rawPage = raw?.page;
       let page: Page = pages.includes(rawPage as Page) ? (rawPage as Page) : "dashboard";
       if (role === "worker" && page !== "worker" && page !== "production") page = "worker";

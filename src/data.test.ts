@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -199,7 +199,7 @@ describe("slab measurement ft/in (v0.11)", () => {
   it("production orders demo covers lifecycle statuses", () => {
     const rows = moduleDemo.productionOrders?.rows ?? [];
     expect(rows.length).toBeGreaterThan(0);
-    const statuses = rows.map(r => r[10]);
+    const statuses = rows.map(r => r[12]);
     expect(statuses).toContain("Draft");
     expect(statuses).toContain("In Progress");
     expect(statuses).toContain("Completed");
@@ -248,7 +248,7 @@ describe("acceptance criteria Part 7 (v0.14)", () => {
   it("single blade sequential vs multi blade multiple outputs", () => {
     expect(machineProfile("single").method).toBe("sequential");
     expect(machineProfile("multi").method).toBe("multiple");
-    const plans = (moduleDemo.productionOrders?.rows ?? []).map(r => r[6]);
+    const plans = (moduleDemo.productionOrders?.rows ?? []).map(r => r[7]);
     expect(plans).toContain("Sequential");
     expect(plans).toContain("Multiple");
   });
@@ -308,5 +308,51 @@ describe("acceptance criteria Part 7 (v0.14)", () => {
     expect(rate("Labour")).toBe(COST_RATES.labour);
     expect(rate("Manual Polishing")).toBe(COST_RATES.polishingManual);
     expect(rate("Automatic Polishing")).toBe(COST_RATES.polishingAuto);
+  });
+});
+
+describe("production architecture Part 8 (v0.15)", () => {
+  it("slab measurements: area, volume cft, weight", () => {
+    const m = slabMeasurements(10.17, 5.08, 20);
+    expect(m.area).toBe(51.66);
+    expect(m.volumeCft).toBe(3.39);
+    expect(m.weightKg).toBeCloseTo(259.2, 1);
+  });
+  it("thickness display mm and cm (recorded value stays mm)", () => {
+    expect(formatThickness(18, "mm")).toBe("18 mm");
+    expect(formatThickness(18, "cm")).toBe("1.8 cm");
+    expect(formatThickness(20, "cm")).toBe("2 cm");
+  });
+  it("slab inventory VOLUME/WEIGHT match measurements", () => {
+    const inv = moduleDemo.slabInventory!;
+    expect(inv.columns).toContain("VOLUME (CFT)");
+    expect(inv.columns).toContain("WEIGHT (KG)");
+    for (const r of inv.rows) {
+      const [l, w] = r[3].split("×").map(x => parseFloat(x));
+      const t = parseFloat(r[4]);
+      const m = slabMeasurements(l, w, t);
+      expect(m.volumeCft.toFixed(2)).toBe(r[13]);
+      expect(String(Math.round(m.weightKg)) + " kg").toBe(r[14]);
+    }
+  });
+  it("production orders supervisor+remarks; cutting plan/entry shapes and sums", () => {
+    const po = moduleDemo.productionOrders!;
+    expect(po.columns).toContain("SUPERVISOR");
+    expect(po.columns).toContain("REMARKS");
+    for (const r of po.rows) expect(r.length).toBe(po.columns.length);
+    const cp = moduleDemo.cuttingPlan!;
+    const ce = moduleDemo.cuttingEntry!;
+    for (const r of cp.rows) expect(r.length).toBe(cp.columns.length);
+    for (const r of ce.rows) expect(r.length).toBe(ce.columns.length);
+    expect(metricValueFor("Expected output (sq.ft)", cp.rows)).toBe("730");
+    expect(metricValueFor("Expected waste (kg)", cp.rows)).toBe("149");
+  });
+  it("QR trace fields present on SLB-0421 seed", () => {
+    const row = (moduleDemo.slabInventory?.rows ?? []).find(r => r[0] === "SLB-0421")!;
+    expect(row[6]).toBe("BLK-0012");
+    expect(row[7]).toBe("CUT-2026-0141");
+    expect(row[12]).toBe("₹111");
+    expect(row[9]).toBe("A");
+    expect(row[10]).toBe("Row-A · Rack A1");
   });
 });
