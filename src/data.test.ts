@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTrend, compareCell, metricValueFor, TREND_TARGET } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, compareCell, dispatchSlabsForQty, metricValueFor, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -65,6 +65,38 @@ describe("compareCell", () => {
   it("string compare for words and dates", () => {
     expect(compareCell("Active", "Pending")).toBeLessThan(0);
     expect(compareCell("27 Dec 2026", "26 Dec 2026")).toBeGreaterThan(0);
+  });
+});
+
+describe("v0.5 flow helpers", () => {
+  it("purchase received creates a yard row, other statuses do not", () => {
+    expect(yardRowFromPurchase(["PO-0261", "S", "Black Galaxy blocks", "2 Blocks", "Received", "27 Dec 2026", "₹ 100"])).toEqual(["BLK-0261", "Black Galaxy", "—", "—", "Yard A · Bay 01", "Available"]);
+    expect(yardRowFromPurchase(["PO-0262", "S", "Tan Brown blocks", "3 Blocks", "In Transit", "26 Dec 2026", "₹ 100"])).toBeNull();
+  });
+  it("block cost parsed from matching purchase row", () => {
+    expect(blockCostFromPurchase([["PO-0261", "S", "M", "1", "Received", "d", "₹ 4,80,000"]], "BLK-0261")).toBe(480000);
+    expect(blockCostFromPurchase([["PO-0261", "S", "M", "1", "Received", "d", "₹ 4,80,000"]], "BLK-9999")).toBe(0);
+  });
+  it("QC result maps to inventory stock status", () => {
+    const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available"]];
+    expect(applyQcResult(rows, "SLB-1", "Approved")[0][5]).toBe("Available");
+    expect(applyQcResult(rows, "SLB-1", "Rejected")[0][5]).toBe("Rejected");
+    expect(applyQcResult(rows, "SLB-1", "Rework")[0][5]).toBe("QC Hold");
+  });
+  it("polishing done only affects individual slabs", () => {
+    const rows = [["SLB-1", "G", "Cutting · WIP", "10 × 5 ft", "18 mm", "Available"]];
+    expect(applyPolishingDone(rows, "SLB-1")[0][2]).toBe("Polished · Rack A1");
+    expect(applyPolishingDone(rows, "BATCH-024")).toEqual(rows);
+  });
+  it("dispatch marks available slabs until qty covered", () => {
+    const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available"], ["SLB-2", "G", "F", "10 × 4 ft", "18 mm", "Available"], ["SLB-3", "G", "F", "8 × 4 ft", "18 mm", "Reserved"]];
+    const out = dispatchSlabsForQty(rows, 60);
+    expect(out.map(r => r[5])).toEqual(["Dispatched", "Dispatched", "Reserved"]);
+    expect(dispatchSlabsForQty(rows, 0)).toEqual(rows);
+  });
+  it("upsert replaces by id or appends", () => {
+    expect(upsertRowById([["A", "1"]], ["A", "2"])).toEqual([["A", "2"]]);
+    expect(upsertRowById([["A", "1"]], ["B", "2"])).toEqual([["A", "1"], ["B", "2"]]);
   });
 });
 

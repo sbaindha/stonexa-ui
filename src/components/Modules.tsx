@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { compareCell, moduleDemo, metricValueFor } from "../data";
+import { applyPolishingDone, applyQcResult, compareCell, dispatchSlabsForQty, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, upsertRowById, writeStoredRows, yardRowFromPurchase } from "../data";
 
 export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;language:Language}) {
   const isHindi = language === "hi";
@@ -49,7 +49,15 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const paged = indexed.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
   const rows = indexed.map(([r]) => r);
   const metrics = demo?.metrics || ["Total records","Updated today","Pending actions"];
-  const metricValue = (label:string) => metricValueFor(label, localRows);
+  const metricValue = (label:string) => {
+    if (page === "reports") {
+      // v0.5: aggregate across demo stores instead of counting report rows
+      if (label === "Available reports") { try { const j = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "{}") as { slabs?: unknown[] }; return String(Array.isArray(j.slabs) ? j.slabs.length : 0); } catch { return "0"; } }
+      if (label === "Generated this month") return String(readStoredRows("stonexa-module-slabInventory-v1").filter(r => r[5] === "Available").length);
+      if (label === "Scheduled reports") return String(readStoredRows("stonexa-module-sales-v1").filter(r => r[4] === "Dispatched").length);
+    }
+    return metricValueFor(label, localRows);
+  };
   const [formOpen,setFormOpen] = useState(false);
   const [editIdx,setEditIdx] = useState<number|null>(null);
   const [formValues,setFormValues] = useState<string[]>([]);
@@ -58,8 +66,31 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const trapTab = (e:{key:string;shiftKey:boolean;preventDefault:()=>void;currentTarget:HTMLFormElement}) => { if(e.key!=="Tab") return; const els=[...e.currentTarget.querySelectorAll<HTMLElement>("input,button")].filter(el=>!el.hasAttribute("disabled")); if(!els.length) return; const first=els[0], last=els[els.length-1]; if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); } else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); } };
   const openAdd = () => { setEditIdx(null); setFormValues(columns.map(() => "")); setFormOpen(true); };
   const openEdit = (idx:number) => { setEditIdx(idx); setFormValues(columns.map((_,j) => localRows[idx]?.[j] ?? "")); setFormOpen(true); };
-  const saveForm = (e:FormEvent) => { e.preventDefault(); const vals = formValues.map(v => v.trim()); setLocalRows(old => editIdx === null ? [...old, vals] : old.map((r,i) => i === editIdx ? vals : r)); setFormOpen(false); setNotice(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved."); };
-  const removeRow = (idx:number) => { setLocalRows(old => old.filter((_,i) => i !== idx)); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
+  const saveForm = (e:FormEvent) => {
+    e.preventDefault();
+    const vals = formValues.map(v => v.trim());
+    setLocalRows(old => editIdx === null ? [...old, vals] : old.map((r,i) => i === editIdx ? vals : r));
+    // v0.5 cross-module flows (localStorage demo stores)
+    const invKey = "stonexa-module-slabInventory-v1";
+    if (page === "purchase") {
+      const yr = yardRowFromPurchase(vals);
+      if (yr) {
+        const yard = readStoredRows("stonexa-module-blockYard-v1");
+        const existing = yard.find(r => r[0] === yr[0]);
+        writeStoredRows("stonexa-module-blockYard-v1", upsertRowById(yard, existing && existing[5] !== "Available" ? [...yr.slice(0, 5), existing[5]] : yr));
+      }
+    } else if (page === "quality") {
+      writeStoredRows(invKey, applyQcResult(readStoredRows(invKey), vals[1] ?? "", vals[4] ?? ""));
+    } else if (page === "polishing" && vals[5] === "Completed") {
+      writeStoredRows(invKey, applyPolishingDone(readStoredRows(invKey), vals[1] ?? ""));
+    } else if (page === "sales" && vals[4] === "Dispatched") {
+      const qty = parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+      writeStoredRows(invKey, dispatchSlabsForQty(readStoredRows(invKey), qty));
+    }
+    logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
+    setFormOpen(false); setNotice(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
+  };
+  const removeRow = (idx:number) => { logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
   const metricHi: Record<string,string> = {
     "Purchase orders":"खरीद ऑर्डर","Blocks received":"प्राप्त ब्लॉक","Pending inward":"लंबित आवक",
     "Available blocks":"उपलब्ध ब्लॉक","Reserved blocks":"आरक्षित ब्लॉक","Usable remnants":"उपयोगी बचे हिस्से",
@@ -94,7 +125,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       <div className="module-table-wrap"><table className="module-table"><thead><tr>{columns.map((col,j)=><th key={col} scope="col" onClick={()=>toggleSort(j)} title={isHindi?"सॉर्ट करें":"Sort"}>{isHindi ? (colHi[col] || col) : col}{sortCol === j ? (sortDir === 1 ? " ▲" : " ▼") : ""}</th>)}<th scope="col">{isHindi?"एक्शन":"Actions"}</th></tr></thead><tbody>{paged.map(([row,idx])=><tr key={`${page}-${idx}`}>{columns.map((_,j)=><td key={`${page}-${idx}-${j}`}>{row[j] ?? "—"}</td>)}<td><div className="master-row-actions">{confirmRow===idx ? <><span className="master-confirm-text">{isHindi?"हटाएं?":"Delete?"}</span><button onClick={()=>removeRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Check size={15}/></button><button onClick={()=>setConfirmRow(null)} aria-label={isHindi?"रद्द करें":"Cancel"}><X size={15}/></button></> : <><button onClick={()=>setViewIdx(idx)} aria-label={(isHindi?"देखें":"View")+": "+(row[0] ?? idx)}><Eye size={15}/></button><button onClick={()=>openEdit(idx)} aria-label={(isHindi?"संपादित करें":"Edit")+": "+(row[0] ?? idx)}><Pencil size={15}/></button><button onClick={()=>setConfirmRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Trash2 size={15}/></button></>}</div></td></tr>)}{paged.length===0&&<tr><td colSpan={columns.length+1} className="module-no-results">{isHindi?"कोई रिकॉर्ड नहीं मिला।":"No records found."}</td></tr>}</tbody></table></div>
       <div className="module-records-foot"><span>{isHindi?"यह सूची केवल UI डेमो डेटा है।":"This list contains UI demo data only."}</span><span className="page-controls"><button type="button" className="text-link" disabled={safePage <= 1} onClick={()=>setPageNum(safePage - 1)}>{isHindi?"पिछला":"Prev"}</button><span>{isHindi?`पृष्ठ ${safePage}/${totalPages}`:`Page ${safePage}/${totalPages}`}</span><button type="button" className="text-link" disabled={safePage >= totalPages} onClick={()=>setPageNum(safePage + 1)}>{isHindi?"अगला":"Next"}</button><span>{isHindi?`कुल: ${rows.length}`:`Total: ${rows.length}`}</span></span></div>
     {formOpen && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setFormOpen(false);}}><form className="master-modal" role="dialog" aria-modal="true" aria-label={isHindi?"रिकॉर्ड फॉर्म":"Record form"} onSubmit={saveForm} onKeyDown={trapTab}><div className="master-modal-head"><div><h2>{editIdx===null ? (isHindi?"नया रिकॉर्ड जोड़ें":"Add new record") : (isHindi?"रिकॉर्ड संपादित करें":"Edit record")}</h2><p>{title}</p></div><button type="button" className="icon-btn" aria-label={isHindi?"बंद करें":"Close"} onClick={()=>setFormOpen(false)}><X size={18}/></button></div><div className="master-form-grid">{columns.map((col,j)=>{ const opts = editIdx !== null ? colOptions(j) : null; return <label key={col}>{isHindi ? (colHi[col] || col) : col}{opts ? <select value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required>{[...new Set([formValues[j] ?? "", ...opts])].filter(Boolean).map(o=><option key={o} value={o}>{o}</option>)}</select> : <input autoFocus={j===0} value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required/>}</label>; })}</div><div className="master-modal-actions"><button type="button" className="secondary-btn" onClick={()=>setFormOpen(false)}>{isHindi?"रद्द करें":"Cancel"}</button><button type="submit" className="primary-btn"><Check size={15}/>{isHindi?"सेव करें":"Save record"}</button></div><small>{isHindi?"डेमो डेटा इस ब्राउज़र में सेव होता है; अभी सर्वर से कनेक्ट नहीं है।":"Demo records are stored in this browser only; no server connection yet."}</small></form></div>}
-    {viewIdx !== null && localRows[viewIdx] && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setViewIdx(null);}}><div className="master-modal" role="dialog" aria-modal="true" aria-label={isHindi?"रिकॉर्ड विवरण":"Record details"}><div className="master-modal-head"><div><h2>{localRows[viewIdx][0] ?? "—"}</h2><p>{title}</p></div><button type="button" className="icon-btn" aria-label={isHindi?"बंद करें":"Close"} onClick={()=>setViewIdx(null)}><X size={18}/></button></div><div className="detail-list">{columns.map((col,j)=><div key={col}><span>{isHindi ? (colHi[col] || col) : col}</span><b>{localRows[viewIdx][j] ?? "—"}</b></div>)}</div><div className="master-modal-actions"><button type="button" className="primary-btn" onClick={()=>setViewIdx(null)}>{isHindi ? "ठीक है" : "Got it"}</button></div></div></div>}
+    {viewIdx !== null && localRows[viewIdx] && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setViewIdx(null);}}><div className="master-modal" role="dialog" aria-modal="true" aria-label={isHindi?"रिकॉर्ड विवरण":"Record details"}><div className="master-modal-head"><div><h2>{localRows[viewIdx][0] ?? "—"}</h2><p>{title}</p></div><button type="button" className="icon-btn" aria-label={isHindi?"बंद करें":"Close"} onClick={()=>setViewIdx(null)}><X size={18}/></button></div><div className="detail-list">{columns.map((col,j)=><div key={col}><span>{isHindi ? (colHi[col] || col) : col}</span><b>{localRows[viewIdx][j] ?? "—"}</b></div>)}</div>{readActivity(localRows[viewIdx][0] ?? "").length > 0 && <div className="activity-box"><h3>{isHindi ? "गतिविधि" : "Activity"}</h3>{readActivity(localRows[viewIdx][0] ?? "").map((a,i)=><p key={i}>{a.action} · {new Date(a.at).toLocaleString()}</p>)}</div>}<div className="master-modal-actions"><button type="button" className="primary-btn" onClick={()=>setViewIdx(null)}>{isHindi ? "ठीक है" : "Got it"}</button></div></div></div>}
     </section>
   </div>;
 }

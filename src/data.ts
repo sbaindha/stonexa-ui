@@ -42,7 +42,7 @@ export const masterConfig: Record<MasterKind, { en: string; hi: string; fields: 
 
 export type DemoModule = { metrics: [string,string,string]; columns: string[]; rows: string[][]; action: string };
 export const moduleDemo: Partial<Record<Page,DemoModule>> = {
-  purchase:{metrics:["Purchase orders","Blocks received","Pending inward"],columns:["PO NUMBER","SUPPLIER","MATERIAL","QUANTITY","STATUS","DATE"],rows:[["PO-0261","Shree Granite Suppliers","Black Galaxy blocks","2 Blocks","Received","27 Dec 2026"],["PO-0262","Rajasthan Stone Co.","Tan Brown blocks","3 Blocks","In Transit","26 Dec 2026"],["PO-0263","Marble House","Steel & consumables","12 Items","Pending","26 Dec 2026"]],action:"New purchase order"},
+  purchase:{metrics:["Purchase orders","Blocks received","Pending inward"],columns:["PO NUMBER","SUPPLIER","MATERIAL","QUANTITY","STATUS","DATE","LANDED COST"],rows:[["PO-0261","Shree Granite Suppliers","Black Galaxy blocks","2 Blocks","Received","27 Dec 2026","₹ 4,80,000"],["PO-0262","Rajasthan Stone Co.","Tan Brown blocks","3 Blocks","In Transit","26 Dec 2026","₹ 3,60,000"],["PO-0263","Marble House","Steel & consumables","12 Items","Pending","26 Dec 2026","₹ 45,000"]],action:"New purchase order"},
   blockYard:{metrics:["Available blocks","Reserved blocks","Usable remnants"],columns:["BLOCK ID","GRANITE","DIMENSIONS (FT)","WEIGHT","YARD LOCATION","STATUS"],rows:[["BLK-0012","Black Galaxy","10 × 6 × 5","8.4 MT","Yard A · Bay 02","Available"],["BLK-0015","Absolute Black","9 × 5 × 4.5","6.1 MT","Yard A · Bay 04","Reserved"],["BLK-0018","Tan Brown","8 × 5 × 4","5.2 MT","Yard B · Bay 01","Available"]],action:"Add block"},
   polishing:{metrics:["Jobs in queue","Manual jobs","Automatic jobs"],columns:["JOB ID","SLAB / BATCH","POLISHING TYPE","MACHINE","ASSIGNED TO","STATUS"],rows:[["POL-0108","BATCH-024 · 8 slabs","Automatic","Auto Polish 01","Ramesh","Running"],["POL-0109","SLB-0421","Manual","Manual Line 02","Mohan","Queued"],["POL-0110","BATCH-025 · 6 slabs","Automatic","Auto Polish 02","Suresh","Completed"]],action:"Create polishing job"},
   slabInventory:{metrics:["Available slabs","Reserved slabs","Total area (sq.ft)"],columns:["SLAB ID","GRANITE","FINISH / LOCATION","DIMENSIONS","THICKNESS","STATUS"],rows:[["SLB-0421","Black Galaxy","Polished · Rack A1","10.2 × 5.4 ft","18 mm","Available"],["SLB-0422","Black Galaxy","Flamed · Rack A2","10.0 × 5.1 ft","20 mm","Reserved"],["SLB-0423","Tan Brown","Polished · Rack B1","9.8 × 5.0 ft","18 mm","Available"]],action:"Add slab"},
@@ -84,6 +84,80 @@ export function compareCell(a: string, b: string): number {
   const nb = parseFloat(clean(b));
   if (/^\d/.test(a.trim()) && !Number.isNaN(na) && !Number.isNaN(nb) && /^\d/.test(b.trim())) return na - nb;
   return a.localeCompare(b);
+}
+
+export function readStoredRows(key: string): string[][] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) && parsed.every(r => Array.isArray(r) && r.every(c => typeof c === "string")) ? parsed as string[][] : [];
+  } catch { return []; }
+}
+
+export function writeStoredRows(key: string, rows: string[][]): void {
+  try { localStorage.setItem(key, JSON.stringify(rows)); } catch { /* storage unavailable */ }
+}
+
+export function upsertRowById(rows: string[][], row: string[]): string[][] {
+  const i = rows.findIndex(r => r[0] === row[0]);
+  return i < 0 ? [...rows, row] : rows.map((r, k) => k === i ? row : r);
+}
+
+// Purchase columns: PO NUMBER, SUPPLIER, MATERIAL, QUANTITY, STATUS, DATE, LANDED COST
+export function yardRowFromPurchase(po: string[]): string[] | null {
+  if (po[4] !== "Received") return null;
+  const id = "BLK-" + po[0].replace(/^PO-/, "");
+  const granite = po[2].replace(/\s*blocks?\s*$/i, "").trim() || po[2];
+  return [id, granite, "—", "—", "Yard A · Bay 01", "Available"];
+}
+
+export function blockCostFromPurchase(purchaseRows: string[][], blockCode: string): number {
+  const row = purchaseRows.find(r => "BLK-" + r[0].replace(/^PO-/, "") === blockCode);
+  if (!row) return 0;
+  const n = parseFloat((row[6] ?? "").replace(/[^0-9.-]/g, ""));
+  return Number.isNaN(n) ? 0 : n;
+}
+
+// Slab Inventory columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS
+export function applyQcResult(rows: string[][], slabId: string, result: string): string[][] {
+  const status = result === "Approved" ? "Available" : result === "Rejected" ? "Rejected" : "QC Hold";
+  return rows.map(r => r[0] === slabId ? [...r.slice(0, 5), status] : r);
+}
+
+export function applyPolishingDone(rows: string[][], slabRef: string): string[][] {
+  if (!slabRef.startsWith("SLB-")) return rows;
+  return rows.map(r => r[0] === slabRef ? [r[0], r[1], "Polished · Rack A1", r[3] ?? "—", r[4] ?? "—", r[5] ?? "Available"] : r);
+}
+
+export function dispatchSlabsForQty(rows: string[][], qtySqFt: number): string[][] {
+  let remaining = qtySqFt;
+  return rows.map(r => {
+    if (remaining <= 0 || r[5] !== "Available") return r;
+    const nums = (r[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    const area = nums.length >= 2 ? nums[0] * nums[1] : 0;
+    if (area <= 0) return r;
+    remaining -= area;
+    return [...r.slice(0, 5), "Dispatched"];
+  });
+}
+
+export type ActivityEntry = { entity: string; action: string; at: string };
+
+export function logActivity(entity: string, action: string): void {
+  try {
+    const raw = JSON.parse(localStorage.getItem("stonexa-activity-v1") ?? "[]") as unknown;
+    const list: ActivityEntry[] = Array.isArray(raw) ? raw.filter((r): r is ActivityEntry => typeof r === "object" && r !== null && "entity" in r && "action" in r && "at" in r) : [];
+    list.push({ entity, action, at: new Date().toISOString() });
+    localStorage.setItem("stonexa-activity-v1", JSON.stringify(list.slice(-200)));
+  } catch { /* storage unavailable */ }
+}
+
+export function readActivity(entity: string): ActivityEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem("stonexa-activity-v1") ?? "[]") as unknown;
+    return Array.isArray(raw) ? (raw.filter((r): r is ActivityEntry => typeof r === "object" && r !== null && "entity" in r && "action" in r && "at" in r) as ActivityEntry[]).filter(e => e.entity === entity).slice(-8).reverse() : [];
+  } catch { return []; }
 }
 
 export const TREND_TARGET = 3000;
