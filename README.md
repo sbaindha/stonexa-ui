@@ -1,4 +1,4 @@
-# Stonexa UI v0.3
+# Stonexa UI v0.4
 
 React + TypeScript + Vite UI preview. This version corrects module-specific demo records and columns for Purchase, Block Yard, Polishing, Slab Inventory, Quality Inspection, Sales, Accounting, Reports, Users & Roles, Maintenance, and Settings.
 

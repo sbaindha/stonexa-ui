@@ -2770,3 +2770,122 @@ html {
   background: var(--white);
   resize: vertical;
 }
+.filter-select {
+  border: 1px solid #dbe2ec;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--white);
+  color: var(--ink);
+}
+.detail-list {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+}
+.detail-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+.detail-list span {
+  color: var(--muted);
+}
+.detail-list b {
+  color: var(--ink);
+  text-align: right;
+}
+.wf-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 14px 0;
+}
+.wf-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  background: #eef2f8;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  padding: 4px 10px;
+}
+.wf-step.current {
+  color: var(--brand);
+  border-color: var(--brand);
+  background: #eaf2fe;
+}
+.wf-step.done {
+  color: #0c7a54;
+  background: #e7f7f0;
+  border-color: #bfe9d8;
+}
+.wf-section {
+  margin-top: 18px;
+}
+.wf-section h3 {
+  font-size: 13px;
+  color: var(--text-strong);
+  margin-bottom: 8px;
+}
+.wf-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin-top: 10px;
+}
+.wf-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-strong);
+}
+.wf-form input,
+.wf-form select {
+  border: 1px solid #dbe2ec;
+  border-radius: 9px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 13px;
+  background: var(--white);
+  color: var(--ink);
+}
+.wf-list {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+.wf-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f7f9fc;
+  border: 1px solid var(--border-soft);
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.wf-del {
+  margin-left: auto;
+  border: 0;
+  background: none;
+  color: #dc4652;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 4px;
+}
+.wf-hint {
+  display: block;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 11px;
+}
