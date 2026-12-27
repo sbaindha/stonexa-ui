@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, machineProfile, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -182,5 +182,26 @@ describe("machine profiles (v0.10)", () => {
   });
   it("machine master seeds include two Block Cutting machines", () => {
     expect(masterConfig.machines.seed.filter(r => r.category === "Block Cutting")).toHaveLength(2);
+  });
+});
+
+describe("slab measurement ft/in (v0.11)", () => {
+  it("converts feet+inches to decimal feet", () => {
+    expect(ftInToFt(10, 2)).toBe(10.17);
+    expect(ftInToFt(5, 0)).toBe(5);
+    expect(ftInToFt(9, 14)).toBe(10.17);
+  });
+  it("example slab areas match spec calculation", () => {
+    const area = (l: [number, number], w: [number, number]) => Math.round(ftInToFt(l[0], l[1]) * ftInToFt(w[0], w[1]) * 100) / 100;
+    expect(area([10, 2], [5, 1])).toBe(51.66);
+    expect(area([10, 1], [5, 0])).toBe(50.4);
+  });
+  it("production orders demo covers lifecycle statuses", () => {
+    const rows = moduleDemo.productionOrders?.rows ?? [];
+    expect(rows.length).toBeGreaterThan(0);
+    const statuses = rows.map(r => r[10]);
+    expect(statuses).toContain("Draft");
+    expect(statuses).toContain("In Progress");
+    expect(statuses).toContain("Completed");
   });
 });
