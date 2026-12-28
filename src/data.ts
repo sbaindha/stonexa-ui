@@ -155,6 +155,7 @@ export function metricValueFor(label:string, allRows:string[][]) {
   if (/delet/.test(l)) return String(countWhere(/delet/i));
   if (/avg block cost/.test(l)) { const lastRupee = (r: string[]) => { for (let i = r.length - 1; i >= 0; i--) { if (String(r[i] ?? "").includes("₹")) return r[i]; } return ""; }; const vals = allRows.map(r => parseFloat(String(lastRupee(r)).replace(/[^0-9.]/g, ""))).filter(v => Number.isFinite(v)); return vals.length ? "₹" + Math.round(vals.reduce((a, b) => a + b, 0) / vals.length).toLocaleString("en-IN") : "—"; }
   if (/total cost/.test(l)) return "₹" + allRows.reduce((s, r) => { let best = 0; for (const c of r) { const n = parseFloat((c || "").replace(/[^0-9.]/g, "")); if (/₹/.test(c) && Number.isFinite(n) && n > 1000) best = n; } return s + best; }, 0).toLocaleString("en-IN");
+  if (/gst payable/.test(l)) { const sum = allRows.filter(r => /pending/i.test(r[4] ?? "")).reduce((s, r) => s + (parseFloat((r[3] ?? "").replace(/[^0-9.]/g, "")) || 0), 0); return sum > 0 ? "₹" + sum.toLocaleString("en-IN") : "—"; }
   if (/quotation value|total payroll|gst|cost per|gross profit|wastage cost|stock valuation|variance/.test(l)) return "—";
   if (/running/.test(l)) return String(countWhere(/running/i));
   if (/complet/.test(l)) return String(countWhere(/complet/i));
@@ -301,6 +302,25 @@ export function orderRowForQuotation(rows: string[][], quote: string[], date: st
   if (rows.some(r => r[1] === customer && r[2] === details && r[3] === qty)) return null;
   const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^SO-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 110);
   return ["SO-" + String(max + 1).padStart(4, "0"), customer, details, qty, "Confirmed", date || "—"];
+}
+
+export function applyInvoiceToGst(rows: string[][], inv: string[]): string[][] {
+  const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  if (amount <= 0) return rows;
+  const m = (inv[4] ?? "").match(/([A-Za-z]{3}) (\d{4})/);
+  if (!m) return rows;
+  const period = m[1] + " " + m[2];
+  const fmt = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+  const idx = rows.findIndex(r => r[0] === "GSTR-1" && r[1] === period && r[4] === "Pending");
+  if (idx >= 0) {
+    const taxable = (parseFloat((rows[idx][2] ?? "").replace(/[^0-9.-]/g, "")) || 0) + amount;
+    return rows.map((r, i) => i === idx ? [r[0] ?? "", r[1] ?? "", fmt(taxable), fmt(taxable * 0.12), r[4] ?? "Pending", r[5] ?? "—"] : r);
+  }
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const mi = months.indexOf(m[1]);
+  const dueMon = mi === 11 ? "Jan" : months[mi + 1];
+  const dueYear = mi === 11 ? Number(m[2]) + 1 : Number(m[2]);
+  return [...rows, ["GSTR-1", period, fmt(amount), fmt(amount * 0.12), "Pending", "11 " + dueMon + " " + dueYear]];
 }
 
 export type ActivityEntry = { entity: string; action: string; at: string };

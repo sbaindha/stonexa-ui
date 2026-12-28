@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -738,5 +738,21 @@ describe('quotations deep-check (v0.36)', () => {
     const row = orderRowForQuotation(seeds, ['QT-0311', 'Shree Marbles', 'Black Galaxy polished slabs', '420 sq.ft', '10 Jan 2027', 'Accepted'], '27 Dec 2026');
     expect(row).not.toBeNull();
     expect(orderRowForQuotation([...seeds, row as string[]], ['QT-0311', 'Shree Marbles', 'Black Galaxy polished slabs', '420 sq.ft', '10 Jan 2027', 'Accepted'], '27 Dec 2026')).toBeNull();
+  });
+});
+
+describe('gst deep-check (v0.37)', () => {
+  const seedGst = () => (moduleDemo.gst?.rows ?? []).map(r => [...r]);
+  it('Issued invoice aggregates into Pending GSTR-1 period row at 12%', () => {
+    const out = applyInvoiceToGst(seedGst(), ['INV-5013', 'Royal Buildmart', '₹ 2,16,000', 'Issued', '26 Dec 2026', '08 Jan 2027']);
+    expect(out).toHaveLength(3);
+    expect(out[2][2]).toBe('₹11,76,000');
+    expect(out[2][3]).toBe('₹1,41,120');
+  });
+  it('creates new period row and GST payable metric sums Pending GST', () => {
+    const out = applyInvoiceToGst(seedGst(), ['INV-5099', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027']);
+    expect(out).toHaveLength(4);
+    expect(out[3]).toEqual(['GSTR-1', 'Jan 2027', '₹1,00,000', '₹12,000', 'Pending', '11 Feb 2027']);
+    expect(metricValueFor('GST payable (₹)', seedGst())).toBe('₹1,15,200');
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -188,11 +188,15 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const ledRows = storedLed.length ? storedLed : (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
       const lr = ledgerRowForVoucher(ledRows, vals);
       if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]);
-    } else if (page === "invoices" && vals[3] === "Paid") {
+    } else if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
+      const storedGst = readStoredRows("stonexa-module-gst-v1");
+      const gstRows = storedGst.length ? storedGst : (moduleDemo.gst?.rows ?? []).map(r => [...r]);
+      writeStoredRows("stonexa-module-gst-v1", applyInvoiceToGst(gstRows, vals));
+      if (vals[3] === "Paid") {
       const storedAcc = readStoredRows("stonexa-module-accounting-v1");
       const accRows = storedAcc.length ? storedAcc : (moduleDemo.accounting?.rows ?? []).map(r => [...r]);
       const vr = voucherRowForInvoice(accRows, vals);
-      if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const storedLed = readStoredRows("stonexa-module-ledger-v1"); const ledRows = storedLed.length ? storedLed : (moduleDemo.ledger?.rows ?? []).map(r => [...r]); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); }
+      if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const storedLed = readStoredRows("stonexa-module-ledger-v1"); const ledRows = storedLed.length ? storedLed : (moduleDemo.ledger?.rows ?? []).map(r => [...r]); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); } }
     } else if (page === "quotations" && vals[5] === "Accepted") {
       const storedSales = readStoredRows("stonexa-module-sales-v1");
       const salesRows = storedSales.length ? storedSales : (moduleDemo.sales?.rows ?? []).map(r => [...r]);
