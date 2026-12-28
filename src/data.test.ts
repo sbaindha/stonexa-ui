@@ -463,5 +463,34 @@ describe("role-wise navigation matrix (v0.18)", () => {
     expect(roles("settings")).toBe("owner");
   });
 });
+describe("module screen completeness (v0.19)", () => {
+  it("supplier bills shape and counts", () => {
+    const b = moduleDemo.supplierBills!;
+    expect(b.columns).toContain("GST (₹)");
+    for (const r of b.rows) expect(r.length).toBe(b.columns.length);
+    expect(metricValueFor("Pending bills", b.rows)).toBe("1");
+    expect(metricValueFor("Paid bills", b.rows)).toBe("2");
+  });
+  it("worker performance shift counts", () => {
+    const w = moduleDemo.workerPerformance!;
+    for (const r of w.rows) expect(r.length).toBe(w.columns.length);
+    expect(metricValueFor("Shift A workers", w.rows)).toBe("2");
+    expect(metricValueFor("Active workers", w.rows)).toBe("3");
+  });
+  it("branch setup counts", () => {
+    const b = moduleDemo.branches!;
+    for (const r of b.rows) expect(r.length).toBe(b.columns.length);
+    expect(metricValueFor("Pending setup", b.rows)).toBe("1");
+    expect(metricValueFor("Active branches", b.rows)).toBe("2");
+  });
+  it("production batches and sales report row", () => {
+    const b = moduleDemo.productionBatches!;
+    for (const r of b.rows) expect(r.length).toBe(b.columns.length);
+    expect(metricValueFor("Running batches", b.rows)).toBe("1");
+    expect(metricValueFor("Completed batches", b.rows)).toBe("1");
+    expect((moduleDemo.reports?.rows ?? []).some(r => r[1] === "Sales performance")).toBe(true);
+  });
+});
+
 
 
