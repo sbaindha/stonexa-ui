@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -754,5 +754,18 @@ describe('gst deep-check (v0.37)', () => {
     expect(out).toHaveLength(4);
     expect(out[3]).toEqual(['GSTR-1', 'Jan 2027', '₹1,00,000', '₹12,000', 'Pending', '11 Feb 2027']);
     expect(metricValueFor('GST payable (₹)', seedGst())).toBe('₹1,15,200');
+  });
+});
+
+describe('enquiries deep-check (v0.38)', () => {
+  const seedQuot = () => (moduleDemo.quotations?.rows ?? []).map(r => [...r]);
+  const enq201 = ['ENQ-201', 'Hotel Shree Palace', 'Black Galaxy counter slabs', '300 sq.ft', 'Converted', '27 Dec 2026'];
+  it('creates next QT Open row for a Converted enquiry', () => {
+    expect(quotationRowForEnquiry(seedQuot(), enq201, '10 Jan 2027')).toEqual(['QT-0314', 'Hotel Shree Palace', 'Black Galaxy counter slabs', '300 sq.ft', '10 Jan 2027', 'Open']);
+  });
+  it('dedupes same customer + details + qty', () => {
+    const seeds = seedQuot();
+    const row = quotationRowForEnquiry(seeds, enq201, '10 Jan 2027');
+    expect(quotationRowForEnquiry([...seeds, row as string[]], enq201, '11 Jan 2027')).toBeNull();
   });
 });

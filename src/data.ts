@@ -323,6 +323,16 @@ export function applyInvoiceToGst(rows: string[][], inv: string[]): string[][] {
   return [...rows, ["GSTR-1", period, fmt(amount), fmt(amount * 0.12), "Pending", "11 " + dueMon + " " + dueYear]];
 }
 
+export function quotationRowForEnquiry(rows: string[][], enq: string[], validTill: string): string[] | null {
+  const customer = enq[1] ?? "";
+  const details = enq[2] ?? "";
+  const qty = enq[3] ?? "";
+  if (!customer) return null;
+  if (rows.some(r => r[1] === customer && r[2] === details && r[3] === qty)) return null;
+  const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^QT-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 313);
+  return ["QT-" + String(max + 1).padStart(4, "0"), customer, details, qty, validTill || "—", "Open"];
+}
+
 export type ActivityEntry = { entity: string; action: string; at: string };
 
 export function logActivity(entity: string, action: string): void {
