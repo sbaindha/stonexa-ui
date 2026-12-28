@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -725,5 +725,18 @@ describe('invoices deep-check (v0.35)', () => {
   });
   it('dedupes same party + receipt + amount', () => {
     expect(voucherRowForInvoice(seedAcc(), ['INV-5099', 'Shree Marbles', '₹ 2,45,000', 'Paid', '27 Dec 2026', '30 Dec 2026'])).toBeNull();
+  });
+});
+
+describe('quotations deep-check (v0.36)', () => {
+  const seedSales = () => (moduleDemo.sales?.rows ?? []).map(r => [...r]);
+  it('creates next SO Confirmed order for an Accepted quotation', () => {
+    expect(orderRowForQuotation(seedSales(), ['QT-0311', 'Shree Marbles', 'Black Galaxy polished slabs', '420 sq.ft', '10 Jan 2027', 'Accepted'], '27 Dec 2026')).toEqual(['SO-0111', 'Shree Marbles', 'Black Galaxy polished slabs', '420 sq.ft', 'Confirmed', '27 Dec 2026']);
+  });
+  it('dedupes same customer + details + qty', () => {
+    const seeds = seedSales();
+    const row = orderRowForQuotation(seeds, ['QT-0311', 'Shree Marbles', 'Black Galaxy polished slabs', '420 sq.ft', '10 Jan 2027', 'Accepted'], '27 Dec 2026');
+    expect(row).not.toBeNull();
+    expect(orderRowForQuotation([...seeds, row as string[]], ['QT-0311', 'Shree Marbles', 'Black Galaxy polished slabs', '420 sq.ft', '10 Jan 2027', 'Accepted'], '27 Dec 2026')).toBeNull();
   });
 });

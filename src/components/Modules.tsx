@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -193,6 +193,12 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const accRows = storedAcc.length ? storedAcc : (moduleDemo.accounting?.rows ?? []).map(r => [...r]);
       const vr = voucherRowForInvoice(accRows, vals);
       if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const storedLed = readStoredRows("stonexa-module-ledger-v1"); const ledRows = storedLed.length ? storedLed : (moduleDemo.ledger?.rows ?? []).map(r => [...r]); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); }
+    } else if (page === "quotations" && vals[5] === "Accepted") {
+      const storedSales = readStoredRows("stonexa-module-sales-v1");
+      const salesRows = storedSales.length ? storedSales : (moduleDemo.sales?.rows ?? []).map(r => [...r]);
+      const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      const orow = orderRowForQuotation(salesRows, vals, today);
+      if (orow) writeStoredRows("stonexa-module-sales-v1", [...salesRows, orow]);
     } else if (page === "polishing" && (vals[5] === "Completed" || vals[5] === "Passed")) {
       const storedInv = readStoredRows(invKey);
       const invRows = storedInv.length ? storedInv : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);

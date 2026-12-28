@@ -293,6 +293,16 @@ export function voucherRowForInvoice(rows: string[][], inv: string[]): string[] 
   return ["RC-" + String(max + 1).padStart(4, "0"), party, "Customer receipt", "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted"];
 }
 
+export function orderRowForQuotation(rows: string[][], quote: string[], date: string): string[] | null {
+  const customer = quote[1] ?? "";
+  const details = quote[2] ?? "";
+  const qty = quote[3] ?? "";
+  if (!customer) return null;
+  if (rows.some(r => r[1] === customer && r[2] === details && r[3] === qty)) return null;
+  const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^SO-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 110);
+  return ["SO-" + String(max + 1).padStart(4, "0"), customer, details, qty, "Confirmed", date || "—"];
+}
+
 export type ActivityEntry = { entity: string; action: string; at: string };
 
 export function logActivity(entity: string, action: string): void {
