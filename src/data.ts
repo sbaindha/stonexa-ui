@@ -39,7 +39,7 @@ export const navGroups: NavGroup[] = [
     { id: "sales", icon: ClipboardCheck, label: "sales", roles: ["owner"] },
     { id: "quotations", icon: FileText, label: "quotations", roles: ["owner"] },
     { id: "invoices", icon: Receipt, label: "invoices", roles: ["owner"] },
-    { id: "dispatch", icon: Truck, label: "dispatch", roles: ["owner", "supervisor"] },
+    { id: "dispatch", icon: Truck, label: "dispatch", roles: ["owner"] },
     { id: "enquiries", icon: MessageCircle, label: "enquiries", roles: ["owner", "supervisor"] },
     { id: "accounting", icon: Activity, label: "accounting", roles: ["owner"] },
     { id: "ledger", icon: Landmark, label: "ledger", roles: ["owner"] },

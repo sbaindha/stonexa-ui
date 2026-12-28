@@ -441,4 +441,27 @@ describe("inventory + block costing Part 10 (v0.17)", () => {
     expect(unp).toContain("Pending Polishing");
   });
 });
+describe("role-wise navigation matrix (v0.18)", () => {
+  it("nav visibility matches Owner/Supervisor/Operator matrix", () => {
+    const flat = navGroups.flatMap(g => g.items);
+    const roles = (id: string) => [...(flat.find(i => i.id === id)?.roles ?? [])].sort().join(",");
+    expect(roles("dashboard")).toBe("owner,supervisor");
+    expect(roles("worker")).toBe("owner,supervisor,worker");
+    expect(roles("production")).toBe("owner,supervisor,worker");
+    expect(roles("masters")).toBe("owner");
+    expect(roles("purchase")).toBe("owner");
+    expect(roles("blockYard")).toBe("owner,supervisor");
+    expect(roles("polishing")).toBe("owner,supervisor,worker");
+    expect(roles("slabInventory")).toBe("owner,supervisor");
+    expect(roles("quality")).toBe("owner,supervisor");
+    expect(roles("sales")).toBe("owner");
+    expect(roles("dispatch")).toBe("owner");
+    expect(roles("accounting")).toBe("owner");
+    expect(roles("reports")).toBe("owner,supervisor");
+    expect(roles("maintenance")).toBe("owner,supervisor");
+    expect(roles("users")).toBe("owner");
+    expect(roles("settings")).toBe("owner");
+  });
+});
+
 
