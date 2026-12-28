@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -631,5 +631,18 @@ describe("hindi coverage (v0.27)", () => {
       if (!m) continue;
       for (const c of m.columns) expect(colHi[c], c).toBeTruthy();
     }
+  });
+});
+
+describe("purchase deep-check (v0.29)", () => {
+  const yr = ["BLK-0262", "Tan Brown", "—", "—", "Yard A · Bay 01", "Available", "Rajasthan Stone Co.", "₹ 3,60,000"];
+  it("preserves live yard status and keeps supplier+cost cells", () => {
+    const out = yardRowPreservingStatus(yr, ["BLK-0262", "Tan Brown", "9 × 5 × 4.5", "6.1 MT", "Yard A · Bay 04", "Reserved", "Old Supplier", "₹ 1"]);
+    expect(out).toEqual(["BLK-0262", "Tan Brown", "—", "—", "Yard A · Bay 01", "Reserved", "Rajasthan Stone Co.", "₹ 3,60,000"]);
+    expect(out.length).toBe(8);
+  });
+  it("replaces fully when existing block is Available or missing", () => {
+    expect(yardRowPreservingStatus(yr, ["BLK-0262", "Tan Brown", "9 × 5 × 4.5", "6.1 MT", "Yard A · Bay 04", "Available", "Old Supplier", "₹ 1"])).toEqual(yr);
+    expect(yardRowPreservingStatus(yr, undefined)).toEqual(yr);
   });
 });

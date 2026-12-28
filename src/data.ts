@@ -200,6 +200,11 @@ export function upsertRowById(rows: string[][], row: string[]): string[][] {
   return i < 0 ? [...rows, row] : rows.map((r, k) => k === i ? row : r);
 }
 
+// Re-saving a Received PO must not lose the block live yard status (e.g. Reserved) nor its supplier/cost cells.
+export function yardRowPreservingStatus(yr: string[], existing: string[] | undefined): string[] {
+  return existing && existing[5] && existing[5] !== "Available" ? [...yr.slice(0, 5), existing[5], yr[6] ?? "—", yr[7] ?? "—"] : yr;
+}
+
 // Purchase columns: PO NUMBER, SUPPLIER, MATERIAL, QUANTITY, STATUS, DATE, LANDED COST
 export function yardRowFromPurchase(po: string[]): string[] | null {
   if (po[4] !== "Received") return null;

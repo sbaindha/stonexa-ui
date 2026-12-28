@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -165,9 +165,10 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     if (page === "purchase") {
       const yr = yardRowFromPurchase(vals);
       if (yr) {
-        const yard = readStoredRows("stonexa-module-blockYard-v1");
+        const storedYard = readStoredRows("stonexa-module-blockYard-v1");
+        const yard = storedYard.length ? storedYard : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
         const existing = yard.find(r => r[0] === yr[0]);
-        writeStoredRows("stonexa-module-blockYard-v1", upsertRowById(yard, existing && existing[5] !== "Available" ? [...yr.slice(0, 5), existing[5]] : yr));
+        writeStoredRows("stonexa-module-blockYard-v1", upsertRowById(yard, yardRowPreservingStatus(yr, existing)));
       }
       if (vals[4] === "Pending") createApproval("Purchase approval", vals[0] || "", `${vals[2] ?? ""} · ${vals[3] ?? ""}`);
     } else if (page === "quality") {
