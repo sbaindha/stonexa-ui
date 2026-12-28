@@ -134,6 +134,7 @@ export function metricValueFor(label:string, allRows:string[][]) {
   if (/approved/.test(l)) return String(countWhere(/approved/i));
   if (/passed/.test(l)) return String(countWhere(/passed/i));
   if (/future products/.test(l)) return String(countWhere(/future/i));
+  if (/qc pending/.test(l)) return String(allRows.filter(r => /^(pending|rework)$/i.test(String(r[4] ?? "").trim())).length);
   if (/pending|queue|invitation|open/.test(l)) return String(countWhere(/pending|queued|in transit|rework|open|urgent|invitation/i));
   if (/received/.test(l)) return String(countWhere(/received/i));
   if (/dispatched/.test(l)) return String(countWhere(/dispatched/i));
@@ -230,9 +231,16 @@ export function normalizeSlabRow(row: string[]): string[] {
   return out;
 }
 // Slab Inventory columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS, SOURCE BLOCK, BATCH
-export function applyQcResult(rows: string[][], slabId: string, result: string): string[][] {
+export function applyQcResult(rows: string[][], slabId: string, result: string, grade?: string): string[][] {
+  // Pending = not yet inspected: inventory stock stays as it is. Dispatched slabs are never rewritten by a QC edit.
+  if (result !== "Approved" && result !== "Passed" && result !== "Rejected" && result !== "Rework") return rows;
   const status = result === "Approved" || result === "Passed" ? "Available" : result === "Rejected" ? "Rejected" : "QC Hold";
-  return rows.map(r => r[0] === slabId ? [...r.slice(0, 5), status, ...r.slice(6)] : r);
+  return rows.map(r => {
+    if (r[0] !== slabId || r[5] === "Dispatched") return r;
+    const base = [...r.slice(0, 5), status, ...r.slice(6)];
+    if (grade && status === "Available" && base.length > 9) base[9] = grade;
+    return base;
+  });
 }
 
 export function applyPolishingDone(rows: string[][], slabRef: string): string[][] {
@@ -287,6 +295,14 @@ export function thicknessTolerance(nominal: string): number {
   const t = masterConfig.thicknesses.seed.find(r => r.status === "Active" && String(r.nominal) === nominal);
   const v = parseFloat(String(t?.tolerance ?? "0.5"));
   return Number.isFinite(v) ? v : 0.5;
+}
+// Quality: actual thickness (QC idx10) vs the slab nominal thickness (inventory idx4) outside master tolerance.
+export function qcThicknessIssue(qcRow: string[], slabRows: string[][]): boolean {
+  const slab = slabRows.find(r => r[0] === qcRow[1]);
+  if (!slab) return false;
+  const nominal = parseFloat((slab[4] ?? "").replace(/[^0-9.]/g, ""));
+  const actual = parseFloat((qcRow[10] ?? "").replace(/[^0-9.]/g, ""));
+  return thicknessWarning(nominal, actual, thicknessTolerance(String(Math.round(nominal))));
 }
 export function nextSlabCodeFrom(codes: string[]): string {
   const max = codes.reduce((m, c) => { const n = parseInt(c.slice(-3), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { applyPolishingDone, applyQcResult, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase } from "../data";
 
 export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;language:Language}) {
   const isHindi = language === "hi";
@@ -109,6 +109,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
     // v0.5 cross-module flows (localStorage demo stores)
     const invKey = "stonexa-module-slabInventory-v1";
+    let extraNotice = "";
     if (page === "purchase") {
       const yr = yardRowFromPurchase(vals);
       if (yr) {
@@ -118,8 +119,11 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       }
       if (vals[4] === "Pending") createApproval("Purchase approval", vals[0] || "", `${vals[2] ?? ""} · ${vals[3] ?? ""}`);
     } else if (page === "quality") {
-      writeStoredRows(invKey, applyQcResult(readStoredRows(invKey), vals[1] ?? "", vals[4] ?? ""));
+      const storedInv = readStoredRows(invKey);
+      const invRows = storedInv.length ? storedInv : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
+      writeStoredRows(invKey, applyQcResult(invRows, vals[1] ?? "", vals[4] ?? "", vals[12] ?? ""));
       if (vals[4] === "Rejected") createApproval("QC rejection", vals[1] || "", vals[0] || "");
+      if (qcThicknessIssue(vals, invRows)) extraNotice = isHindi ? " चेतावनी: वास्तविक मोटाई सहनशीलता से बाहर है।" : " Warning: actual thickness is outside tolerance.";
     } else if (page === "accounting" && /payment/i.test(vals[2] ?? "") && (parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) > 100000) {
       createApproval("Payment approval", vals[0] || "", vals[3] || "");
     } else if (page === "polishing" && vals[5] === "Completed") {
@@ -133,7 +137,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       writeStoredRows(invKey, dispatchSlabsForQty(readStoredRows(invKey), qty));
     }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
-    setFormOpen(false); setNotice(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
+    setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice);
   };
   const removeRow = (idx:number) => { logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
   const metricHi: Record<string,string> = {

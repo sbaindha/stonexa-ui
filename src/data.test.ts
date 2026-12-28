@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -568,6 +568,35 @@ describe("slab inventory deep-check (v0.24)", () => {
     expect(out[11]).toBe("₹7,200");
     const short = normalizeSlabRow(["SLB-1","G","F","10 × 5 ft","18 mm","Available"]);
     expect(short.length).toBe(15);
+  });
+});
+
+describe("quality deep-check (v0.25)", () => {
+  const slabRow = (status: string) => ["SLB-0421", "Black Galaxy", "Polished · Rack A1", "10.2 × 5.4 ft", "18 mm", status, "BLK-0012", "CUT-2026-0141", "Manual", "B", "Row-A · Rack A1", "₹6,120", "₹111", "3.25", "249 kg"];
+  it("applyQcResult: Pending leaves stock unchanged, Dispatched is never rewritten", () => {
+    const rows = [slabRow("Available")];
+    expect(applyQcResult(rows, "SLB-0421", "Pending")).toEqual(rows);
+    const out = applyQcResult([slabRow("Dispatched")], "SLB-0421", "Passed");
+    expect(out[0][5]).toBe("Dispatched");
+  });
+  it("applyQcResult: Passed syncs grade into inventory GRADE", () => {
+    const out = applyQcResult([slabRow("QC Hold")], "SLB-0421", "Passed", "A");
+    expect(out[0][5]).toBe("Available");
+    expect(out[0][9]).toBe("A");
+    expect(out[0].length).toBe(15);
+  });
+  it("qcThicknessIssue flags out-of-tolerance actual vs slab nominal", () => {
+    const inv = [slabRow("Available")];
+    const qc = (actual: string) => ["QC-1", "SLB-0421", "x", "Amit", "Passed", "27 Dec 2026", "Pass", "No", "A", "No", actual, "10.2 × 5.4 ft", "A", "Pass"];
+    expect(qcThicknessIssue(qc("19.5 mm"), inv)).toBe(true);
+    expect(qcThicknessIssue(qc("18.2 mm"), inv)).toBe(false);
+    expect(qcThicknessIssue(qc("—"), inv)).toBe(false);
+  });
+  it("quality metrics count seeds (today 4, passed 2, pending incl rework 2)", () => {
+    const rows = moduleDemo.quality?.rows ?? [];
+    expect(metricValueFor("Inspections today", rows)).toBe("4");
+    expect(metricValueFor("Passed slabs", rows)).toBe("2");
+    expect(metricValueFor("QC pending", rows)).toBe("2");
   });
 });
 
