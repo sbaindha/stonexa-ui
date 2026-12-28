@@ -409,6 +409,23 @@ export function paymentApprovalFor(vals: string[]): { type: string; entity: stri
   return { type: "Payment approval", entity: vals[0] || "", detail: vals[3] || "" };
 }
 
+export function ledgerRowForVoucher(rows: string[][], voucher: string[]): string[] | null {
+  const party = voucher[1] ?? "";
+  const tx = voucher[2] ?? "";
+  const amount = parseFloat((voucher[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  if (!party || amount <= 0) return null;
+  const isReceipt = /receipt/i.test(tx);
+  const head = party + (isReceipt ? " (Debtor)" : /expense/i.test(tx) ? " (Expense)" : " (Creditor)");
+  const amt = "₹" + Math.round(amount).toLocaleString("en-IN");
+  const date = voucher[5] ?? "—";
+  if (rows.some(r => r[0] === date && r[1] === head && (r[2] === amt || r[3] === amt))) return null;
+  const prevRows = rows.filter(r => r[1] === head);
+  const prevBal = parseFloat((prevRows[prevRows.length - 1]?.[4] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const bal = isReceipt ? prevBal + amount : prevBal - amount;
+  const balStr = "₹" + Math.round(Math.abs(bal)).toLocaleString("en-IN");
+  return [date, head, isReceipt ? amt : "—", isReceipt ? "—" : amt, balStr, "Pending"];
+}
+
 export function canDo(role: Role, page: string, action: "view" | "add" | "edit" | "delete" | "approve"): boolean {
   if (action === "approve") return role === "owner" || role === "supervisor";
   if (page === "stockMovements") return action === "view";

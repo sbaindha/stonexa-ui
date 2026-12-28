@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -684,5 +684,26 @@ describe("accounting deep-check (v0.32)", () => {
     expect(paymentApprovalFor(["EX-9999", "Electricity", "Factory utility expense", "₹ 5,00,000", "UPI", "27 Dec 2026", "Posted"])?.entity).toBe("EX-9999");
     expect(paymentApprovalFor(["PY-9998", "Supplier", "Block purchase payment", "₹ 32,500", "NEFT", "27 Dec 2026", "Posted"])).toBeNull();
     expect(paymentApprovalFor(["PY-9997", "Supplier", "Block purchase payment", "₹ 1,00,000", "NEFT", "27 Dec 2026", "Posted"])).toBeNull();
+  });
+});
+
+describe("ledger deep-check (v0.33)", () => {
+  it("receipt voucher creates Debtor debit row chained on prev balance", () => {
+    const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
+    const row = ledgerRowForVoucher(seeds, ['RC-0081', 'Shree Marbles', 'Customer receipt', '₹ 2,45,000', 'Bank transfer', '27 Dec 2026', 'Posted']);
+    expect(row).toEqual(['27 Dec 2026', 'Shree Marbles (Debtor)', '₹2,45,000', '—', '₹7,49,000', 'Pending']);
+  });
+  it("payment voucher creates Creditor credit row reducing balance", () => {
+    const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
+    const row = ledgerRowForVoucher(seeds, ['PY-0064', 'Shree Granite Suppliers', 'Block purchase payment', '₹ 1,80,000', 'NEFT', '26 Dec 2026', 'Posted']);
+    expect(row).toEqual(['26 Dec 2026', 'Shree Granite Suppliers (Creditor)', '—', '₹1,80,000', '₹3,00,000', 'Pending']);
+  });
+  it("expense voucher creates Expense credit row; duplicate save dedupes", () => {
+    const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
+    const v = ['EX-0032', 'Electricity', 'Factory utility expense', '₹ 32,500', 'UPI', '26 Dec 2026', 'Posted'];
+    const row = ledgerRowForVoucher(seeds, v);
+    expect(row).toEqual(['26 Dec 2026', 'Electricity (Expense)', '—', '₹32,500', '₹32,500', 'Pending']);
+    expect(row).not.toBeNull();
+    expect(ledgerRowForVoucher([...seeds, row as string[]], v)).toBeNull();
   });
 });
