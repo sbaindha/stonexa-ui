@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, ledgerRowForVoucher, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -169,6 +169,10 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         const yard = storedYard.length ? storedYard : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
         const existing = yard.find(r => r[0] === yr[0]);
         writeStoredRows("stonexa-module-blockYard-v1", upsertRowById(yard, yardRowPreservingStatus(yr, existing)));
+        const storedBills = readStoredRows("stonexa-module-supplierBills-v1");
+        const billRows = storedBills.length ? storedBills : (moduleDemo.supplierBills?.rows ?? []).map(r => [...r]);
+        const br = billRowForPurchase(billRows, vals);
+        if (br) writeStoredRows("stonexa-module-supplierBills-v1", [...billRows, br]);
       }
       if (vals[4] === "Pending") createApproval("Purchase approval", vals[0] || "", `${vals[2] ?? ""} · ${vals[3] ?? ""}`);
     } else if (page === "quality") {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -705,5 +705,15 @@ describe("ledger deep-check (v0.33)", () => {
     expect(row).toEqual(['26 Dec 2026', 'Electricity (Expense)', '—', '₹32,500', '₹32,500', 'Pending']);
     expect(row).not.toBeNull();
     expect(ledgerRowForVoucher([...seeds, row as string[]], v)).toBeNull();
+  });
+});
+
+describe('supplier bills deep-check (v0.34)', () => {
+  const seedBills = () => (moduleDemo.supplierBills?.rows ?? []).map(r => [...r]);
+  it('creates next BILL row for a Received PO with 18% GST', () => {
+    expect(billRowForPurchase(seedBills(), ['PO-0269', 'New Supplier', 'Black Galaxy blocks', '1 Block', 'Received', '27 Dec 2026', '₹ 2,00,000'])).toEqual(['BILL-304', 'New Supplier', 'PO-0269', '27 Dec 2026', '₹2,00,000', '₹36,000', 'Pending']);
+  });
+  it('dedupes by PO NUMBER', () => {
+    expect(billRowForPurchase(seedBills(), ['PO-0261', 'Shree Granite Suppliers', 'Black Galaxy blocks', '2 Blocks', 'Received', '27 Dec 2026', '₹ 4,80,000'])).toBeNull();
   });
 });

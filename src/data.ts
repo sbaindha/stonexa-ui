@@ -276,6 +276,14 @@ export function dispatchRowForSale(rows: string[][], customer: string, date: str
   return [nextDispatchLr(rows), customer, "—", "—", "Pending", date || "—"];
 }
 
+export function billRowForPurchase(rows: string[][], po: string[]): string[] | null {
+  const poNo = po[0] ?? "";
+  if (!poNo || rows.some(r => r[2] === poNo)) return null;
+  const amount = parseFloat((po[6] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^BILL-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 300);
+  return ["BILL-" + (max + 1), po[1] ?? "", poNo, po[5] ?? "—", "₹" + Math.round(amount).toLocaleString("en-IN"), "₹" + Math.round(amount * 0.18).toLocaleString("en-IN"), "Pending"];
+}
+
 export type ActivityEntry = { entity: string; action: string; at: string };
 
 export function logActivity(entity: string, action: string): void {
