@@ -214,9 +214,24 @@ export function blockCostFromPurchase(purchaseRows: string[][], blockCode: strin
   return Number.isNaN(n) ? 0 : n;
 }
 
+// Keep derived slab cells consistent after manual edits: VOLUME/WEIGHT from dims+thickness, COST from area x rate.
+export function normalizeSlabRow(row: string[]): string[] {
+  const out = [...row];
+  while (out.length < 15) out.push("—");
+  const nums = (out[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+  const thick = parseFloat((out[4] ?? "").replace(/[^0-9.]/g, "")) || 0;
+  if (nums.length >= 2) {
+    const m = slabMeasurements(nums[0], nums[1], thick);
+    out[13] = m.volumeCft.toFixed(2);
+    out[14] = Math.round(m.weightKg) + " kg";
+    const rate = parseFloat((out[12] ?? "").replace(/[^0-9.]/g, "")) || 120;
+    out[11] = "₹" + slabCostInr(m.area, rate).toLocaleString("en-IN");
+  }
+  return out;
+}
 // Slab Inventory columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS, SOURCE BLOCK, BATCH
 export function applyQcResult(rows: string[][], slabId: string, result: string): string[][] {
-  const status = result === "Approved" ? "Available" : result === "Rejected" ? "Rejected" : "QC Hold";
+  const status = result === "Approved" || result === "Passed" ? "Available" : result === "Rejected" ? "Rejected" : "QC Hold";
   return rows.map(r => r[0] === slabId ? [...r.slice(0, 5), status, ...r.slice(6)] : r);
 }
 

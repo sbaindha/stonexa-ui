@@ -21,9 +21,27 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   const knownCodes: [string, string][] = [["BLK-2026-0012", t.cutting], ["BAT-2026-0138", t.polishing], ["QC-2026-0092", t.quality], ["SLB-0421", t.slabInventory]];
   const checkScan = () => {
     const code = scanCode.trim().toUpperCase();
-    const hit = knownCodes.find(([c]) => c === code);
+    const stored = code.startsWith("SLB-") ? readStoredRows("stonexa-module-slabInventory-v1") : [];
+    const invRows = stored.length ? stored : code.startsWith("SLB-") ? (moduleDemo.slabInventory?.rows ?? []) : [];
+    const slabRow = invRows.find(r => r[0] === code);
+    const hit = knownCodes.find(([c]) => c === code) ?? (slabRow ? [code, t.slabInventory] as [string, string] : undefined);
     setScanResult(!code ? "" : hit ? `${isHindi ? "मिला" : "Found"}: ${hit[0]} — ${hit[1]}` : isHindi ? "इस कोड का कोई रिकॉर्ड नहीं मिला।" : "No record found for this code.");
-    setScanDetail(code === "SLB-0421" ? [
+    if (slabRow) {
+      const thickVal = parseFloat((slabRow[4] ?? "").replace(/[^0-9.]/g, "")) || 0;
+      setScanDetail([
+        [isHindi ? "स्लैब ID" : "Slab ID", slabRow[0] ?? code],
+        [isHindi ? "मूल ब्लॉक" : "Original Block", slabRow[6] ?? "—"],
+        [isHindi ? "प्रोडक्शन बैच" : "Production Batch", slabRow[7] ?? "—"],
+        [isHindi ? "कटिंग मशीन" : "Cutting Machine", "Multi Blade Cutter 01"],
+        [isHindi ? "वास्तविक माप" : "Actual Dimensions", slabRow[3] ?? "—"],
+        [isHindi ? "मोटाई" : "Thickness", `${slabRow[4] ?? "—"} (${formatThickness(thickVal, "cm")})`],
+        [isHindi ? "पॉलिशिंग स्थिति" : "Polishing Status", (slabRow[2] ?? "").startsWith("Polished") ? (isHindi ? `${slabRow[8] ?? "मैन्युअल"} · पूर्ण` : `${slabRow[8] ?? "Manual"} · Done`) : slabRow[8] ?? "—"],
+        [isHindi ? "क्वालिटी ग्रेड" : "Quality Grade", slabRow[9] ?? "—"],
+        [isHindi ? "मौजूदा लोकेशन" : "Current Location", slabRow[10] ?? "—"],
+        [isHindi ? "लागत प्रति वर्ग फुट" : "Cost per Sq.ft", slabRow[12] ?? "—"],
+        [isHindi ? "बिक्री स्थिति" : "Sale / Reservation Status", (slabRow[5] ?? "") === "Available" ? (isHindi ? "उपलब्ध" : "Available") : slabRow[5] ?? "—"],
+      ]);
+    } else setScanDetail(code === "SLB-0421" ? [
       [isHindi ? "स्लैब ID" : "Slab ID", "SLB-0421"],
       [isHindi ? "मूल ब्लॉक" : "Original Block", "BLK-0012"],
       [isHindi ? "प्रोडक्शन बैच" : "Production Batch", "CUT-2026-0141"],

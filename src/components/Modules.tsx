@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { applyPolishingDone, applyQcResult, canDo, compareCell, createApproval, dispatchSlabsForQty, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase } from "../data";
+import { applyPolishingDone, applyQcResult, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase } from "../data";
 
 export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;language:Language}) {
   const isHindi = language === "hi";
@@ -105,7 +105,8 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const saveForm = (e:FormEvent) => {
     e.preventDefault();
     const vals = formValues.map(v => v.trim());
-    setLocalRows(old => editIdx === null ? [...old, vals] : old.map((r,i) => i === editIdx ? vals : r));
+    const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;
+    setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
     // v0.5 cross-module flows (localStorage demo stores)
     const invKey = "stonexa-module-slabInventory-v1";
     if (page === "purchase") {

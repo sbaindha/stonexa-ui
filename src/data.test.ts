@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -550,6 +550,24 @@ describe("slab edit helpers (v0.23)", () => {
     expect(splitFtIn(10.5)).toEqual([10, 6]);
     expect(splitFtIn(0)).toEqual([0, 0]);
     expect(splitFtIn(Number.NaN)).toEqual([0, 0]);
+  });
+});
+
+describe("slab inventory deep-check (v0.24)", () => {
+  it("applyQcResult maps Passed/Rework/Rejected to slab stock status", () => {
+    const row = ["SLB-0421","Black Galaxy","Cutting · WIP","10.2 × 5.4 ft","18 mm","QC Hold","BLK-0012","CUT-2026-0141","Manual","A","Row-A · Rack A1","₹6,120","₹111","3.25","249 kg"];
+    expect(applyQcResult([row], "SLB-0421", "Passed")[0][5]).toBe("Available");
+    expect(applyQcResult([row], "SLB-0421", "Rework")[0][5]).toBe("QC Hold");
+    expect(applyQcResult([row], "SLB-0421", "Rejected")[0][5]).toBe("Rejected");
+    expect(applyQcResult([row], "SLB-0421", "Passed")[0].length).toBe(15);
+  });
+  it("normalizeSlabRow recomputes volume/weight/cost and pads short rows", () => {
+    const out = normalizeSlabRow(["SLB-9999","Black Galaxy","Cutting · WIP","10 × 6 ft","20 mm","Available","BLK-0012","CUT-1","Manual","A","Row-A","₹0","₹120"]);
+    expect(out[13]).toBe("3.94");
+    expect(out[14]).toBe("301 kg");
+    expect(out[11]).toBe("₹7,200");
+    const short = normalizeSlabRow(["SLB-1","G","F","10 × 5 ft","18 mm","Available"]);
+    expect(short.length).toBe(15);
   });
 });
 
