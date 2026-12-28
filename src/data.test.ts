@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -489,6 +489,28 @@ describe("module screen completeness (v0.19)", () => {
     expect(metricValueFor("Running batches", b.rows)).toBe("1");
     expect(metricValueFor("Completed batches", b.rows)).toBe("1");
     expect((moduleDemo.reports?.rows ?? []).some(r => r[1] === "Sales performance")).toBe(true);
+  });
+});
+
+describe("per-slab cost (v0.20)", () => {
+  it("slabCostInr multiplies area by demo rate 120", () => {
+    expect(slabCostInr(51)).toBe(6120);
+    expect(slabCostInr(49)).toBe(5880);
+    expect(slabCostInr(55.08, 111)).toBe(6114);
+  });
+  it("slabCostInr guards invalid area", () => {
+    expect(slabCostInr(0)).toBe(0);
+    expect(slabCostInr(Number.NaN)).toBe(0);
+  });
+  it("inventory seed cost = area x rate for rate-120 rows", () => {
+    const num = (v: string) => parseInt(v.replace(/[^0-9]/g, ""), 10);
+    const rows = moduleDemo.slabInventory?.rows ?? [];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) {
+      if (r[12] !== "₹120") continue;
+      const [l, w] = r[3].split("×").map(x => parseFloat(x));
+      expect(slabCostInr(l * w, 120)).toBe(num(r[11]));
+    }
   });
 });
 

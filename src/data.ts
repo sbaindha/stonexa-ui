@@ -285,6 +285,10 @@ export function slabMeasurements(lengthFt:number, widthFt:number, thicknessMm:nu
   const weightKg = volumeCft * 76.46;
   return { area: Math.round(area * 100) / 100, volumeCft: Math.round(volumeCft * 100) / 100, weightKg: Math.round(weightKg * 10) / 10 };
 }
+// Per-slab cost: area x rate (demo rate 120/sq.ft unless the slab carries its own rate); shown on the Production Task slab row and stored in Slab Inventory.
+export function slabCostInr(areaSqFt:number, ratePerSqFt = 120): number {
+  return Math.round((Number.isFinite(areaSqFt) ? areaSqFt : 0) * ratePerSqFt);
+}
 // Thickness is recorded in mm (real value, not limited to 2/3 cm); screen display can switch mm/cm.
 export function formatThickness(mm:number, unit:"mm"|"cm"): string {
   return unit === "cm" ? (parseFloat((mm / 10).toFixed(2)) + " cm") : (mm + " mm");
