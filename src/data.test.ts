@@ -70,7 +70,7 @@ describe("compareCell", () => {
 
 describe("v0.5 flow helpers", () => {
   it("purchase received creates a yard row, other statuses do not", () => {
-    expect(yardRowFromPurchase(["PO-0261", "S", "Black Galaxy blocks", "2 Blocks", "Received", "27 Dec 2026", "₹ 100"])).toEqual(["BLK-0261", "Black Galaxy", "—", "—", "Yard A · Bay 01", "Available"]);
+    expect(yardRowFromPurchase(["PO-0261", "S", "Black Galaxy blocks", "2 Blocks", "Received", "27 Dec 2026", "₹ 100"])).toEqual(["BLK-0261", "Black Galaxy", "—", "—", "Yard A · Bay 01", "Available", "S", "₹ 100"]);
     expect(yardRowFromPurchase(["PO-0262", "S", "Tan Brown blocks", "3 Blocks", "In Transit", "26 Dec 2026", "₹ 100"])).toBeNull();
   });
   it("block cost parsed from matching purchase row", () => {
@@ -511,6 +511,22 @@ describe("per-slab cost (v0.20)", () => {
       const [l, w] = r[3].split("×").map(x => parseFloat(x));
       expect(slabCostInr(l * w, 120)).toBe(num(r[11]));
     }
+  });
+});
+
+describe("block yard pattern (v0.21)", () => {
+  it("blockYard has SUPPLIER + COST (₹) columns and full rows", () => {
+    const m = moduleDemo.blockYard;
+    expect(m?.columns).toContain("SUPPLIER");
+    expect(m?.columns).toContain("COST (₹)");
+    for (const r of m?.rows ?? []) expect(r.length).toBe(m?.columns.length);
+  });
+  it("block seeds carry supplier and landed cost", () => {
+    const num = (v: string) => parseInt(v.replace(/[^0-9]/g, ""), 10);
+    const rows = moduleDemo.blockYard?.rows ?? [];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const r of rows) { expect(r[6].length).toBeGreaterThan(0); expect(num(r[7])).toBeGreaterThan(0); }
+    expect(num(rows.find(r => r[0] === "BLK-0012")?.[7] ?? "")).toBe(480000);
   });
 });
 
