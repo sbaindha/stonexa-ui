@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
 
 describe("metricValueFor", () => {
@@ -540,6 +540,16 @@ describe("module pattern polish (v0.22)", () => {
   });
   it("avg block cost metric still reads last rupee cell with STATUS appended", () => {
     expect(metricValueFor("Avg block cost/sq.ft", moduleDemo.blockCosting?.rows ?? [])).toBe("₹346");
+  });
+});
+
+describe("slab edit helpers (v0.23)", () => {
+  it("splitFtIn converts decimal feet back to feet+inches", () => {
+    expect(splitFtIn(10.17)).toEqual([10, 2]);
+    expect(splitFtIn(5.08)).toEqual([5, 1]);
+    expect(splitFtIn(10.5)).toEqual([10, 6]);
+    expect(splitFtIn(0)).toEqual([0, 0]);
+    expect(splitFtIn(Number.NaN)).toEqual([0, 0]);
   });
 });
 

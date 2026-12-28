@@ -278,6 +278,12 @@ export function nextSlabCodeFrom(codes: string[]): string {
   return `SLB-2026-${String(max + 1).padStart(3, "0")}`;
 }
 
+// Split a decimal-feet value back into feet + inches (edit form).
+export function splitFtIn(decimalFt:number): [number, number] {
+  const v = Number.isFinite(decimalFt) && decimalFt > 0 ? decimalFt : 0;
+  const ft = Math.floor(v);
+  return [ft, Math.round((v - ft) * 120) / 10];
+}
 // Per-slab measurement record: area = L x W; volume from thickness (mm -> ft = /304.8); weight at granite density 76.46 kg/cft (demo constant).
 export function slabMeasurements(lengthFt:number, widthFt:number, thicknessMm:number) {
   const area = lengthFt * widthFt;
