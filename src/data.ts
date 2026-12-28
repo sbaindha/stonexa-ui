@@ -244,8 +244,9 @@ export function applyQcResult(rows: string[][], slabId: string, result: string, 
 }
 
 export function applyPolishingDone(rows: string[][], slabRef: string): string[][] {
-  if (!slabRef.startsWith("SLB-")) return rows;
-  return rows.map(r => r[0] === slabRef ? [r[0], r[1], "Polished · Rack A1", r[3] ?? "—", r[4] ?? "—", r[5] ?? "Available", ...r.slice(6)] : r);
+  const id = (slabRef.match(/SLB-[0-9]+/) ?? [])[0] ?? slabRef;
+  if (!id.startsWith("SLB-")) return rows;
+  return rows.map(r => r[0] === id ? [r[0], r[1], "Polished · Rack A1", r[3] ?? "—", r[4] ?? "—", r[5] ?? "Available", ...r.slice(6)] : r);
 }
 
 export function dispatchSlabsForQty(rows: string[][], qtySqFt: number): string[][] {

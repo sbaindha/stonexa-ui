@@ -126,8 +126,10 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       if (qcThicknessIssue(vals, invRows)) extraNotice = isHindi ? " चेतावनी: वास्तविक मोटाई सहनशीलता से बाहर है।" : " Warning: actual thickness is outside tolerance.";
     } else if (page === "accounting" && /payment/i.test(vals[2] ?? "") && (parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) > 100000) {
       createApproval("Payment approval", vals[0] || "", vals[3] || "");
-    } else if (page === "polishing" && vals[5] === "Completed") {
-      writeStoredRows(invKey, applyPolishingDone(readStoredRows(invKey), vals[1] ?? ""));
+    } else if (page === "polishing" && (vals[5] === "Completed" || vals[5] === "Passed")) {
+      const storedInv = readStoredRows(invKey);
+      const invRows = storedInv.length ? storedInv : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
+      writeStoredRows(invKey, applyPolishingDone(invRows, vals[1] ?? ""));
     } else if (page === "stockAdjustment") {
       createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""));
     } else if (page === "stockTransfer") {

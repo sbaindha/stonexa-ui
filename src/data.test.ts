@@ -600,5 +600,22 @@ describe("quality deep-check (v0.25)", () => {
   });
 });
 
+describe("polishing deep-check (v0.26)", () => {
+  const invRows = () => (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
+  it("marks FINISH Polished on exact SLB ref", () => {
+    const out = applyPolishingDone(invRows(), "SLB-0422");
+    expect(out.find(r => r[0] === "SLB-0422")?.[2]).toBe("Polished · Rack A1");
+  });
+  it("extracts SLB id from POL-0112 rework ref", () => {
+    const out = applyPolishingDone(invRows(), "BATCH-026 · 2 slabs (SLB-0422)");
+    expect(out.find(r => r[0] === "SLB-0422")?.[2]).toBe("Polished · Rack A1");
+    expect(out.find(r => r[0] === "SLB-0423")?.[2]).toBe("Polished · Rack B1");
+  });
+  it("batch-only ref without SLB id is a no-op", () => {
+    const rows = invRows();
+    expect(applyPolishingDone(rows, "BATCH-024 · 8 slabs")).toEqual(rows);
+  });
+});
+
 
 
