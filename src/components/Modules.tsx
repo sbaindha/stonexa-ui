@@ -4,10 +4,7 @@ import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase } from "../data";
 
-export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;language:Language}) {
-  const isHindi = language === "hi";
-  const title = page === "settings" ? t.settingsPage : t[page];
-  const descriptions: Partial<Record<Page,[string,string]>> = {
+export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
     blockYard:["Track each block, its dimensions, yard position and usable remnants. Partially used blocks are tracked by remaining dimensions. Block Details (View) show supplier + landed cost; history runs Purchase to Production via Stock Movements and the activity timeline.","हर ब्लॉक का माप, यार्ड लोकेशन और उपयोगी बचा हिस्सा ट्रैक करें। आंशिक उपयोग किए ब्लॉक शेष माप (Remaining Dimensions) से ट्रैक होते हैं। ब्लॉक विवरण (View) में सप्लायर + लैंडेड लागत दिखती है; इतिहास Purchase से Production तक Stock Movements और activity timeline से मिलता है।"],
     polishing:["Polish orders for a slab or slab group — Manual (labour-based) or Automatic (machine-based). Lifecycle: Pending → Issued → In Progress → Completed → QC Pending → Passed; rework is a separate expense with its own history.","स्लैब या स्लैब समूह के पॉलिशिंग ऑर्डर — Manual (श्रम आधारित) या Automatic (मशीन आधारित)। चरण: Pending → Issued → In Progress → Completed → QC Pending → Passed; रीवर्क अलग खर्च है और उसकी अलग हिस्ट्री रखी जाती है।"],
@@ -53,7 +50,62 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     branches:["Branch setup for the company — code, city, type and status per branch.","कंपनी की ब्रांच सेटअप — हर ब्रांच का कोड, शहर, प्रकार और स्थिति।"],
     productionBatches:["Production batches from orders — block, machine, process, slab count and batch status (the traceability level between production order and individual slabs).","ऑर्डर से प्रोडक्शन बैच — ब्लॉक, मशीन, प्रक्रिया, स्लैब संख्या और बैच स्थिति (प्रोडक्शन ऑर्डर और व्यक्तिगत स्लैब के बीच ट्रेसेबिलिटी स्तर)।"],
     workerPerformance:["Worker performance by shift — slabs produced vs target and efficiency.","शिफ्ट अनुसार वर्कर प्रदर्शन — लक्ष्य के विरुद्ध बने स्लैब और दक्षता।"]
-  };
+};
+
+export const metricHi: Record<string,string> = {
+    "Purchase orders":"खरीद ऑर्डर","Blocks received":"प्राप्त ब्लॉक","Pending inward":"लंबित आवक",
+    "Available blocks":"उपलब्ध ब्लॉक","Reserved blocks":"आरक्षित ब्लॉक","Usable remnants":"उपयोगी बचे हिस्से",
+    "Jobs in queue":"कतार में जॉब","Manual jobs":"मैनुअल जॉब","Automatic jobs":"ऑटोमैटिक जॉब",
+    "Available slabs":"उपलब्ध स्लैब","Reserved slabs":"आरक्षित स्लैब","Total area (sq.ft)":"कुल क्षेत्र (वर्ग फुट)",
+    "Inspections today":"आज की जाँच","Approved slabs":"स्वीकृत स्लैब","QC pending":"QC लंबित",
+    "Open orders":"खुले ऑर्डर","Dispatched orders":"डिस्पैच ऑर्डर","Order value":"ऑर्डर मूल्य",
+    "Receipts this month":"इस माह की रसीद","Payments this month":"इस माह के भुगतान","Pending reconciliation":"लंबित मिलान",
+    "Slabs produced":"बने हुए स्लैब","Stock valuation (₹)":"स्टॉक मूल्य (₹)","Waste & rejection":"वेस्ट व अस्वीकृति",
+    "Active users":"सक्रिय यूजर","Roles configured":"कॉन्फ़िगर भूमिकाएँ","Invitations pending":"लंबित आमंत्रण",
+    "Registered machines":"पंजीकृत मशीनें","Preventive due":"मेंटेनेंस बकाया","Open breakdowns":"खुले ब्रेकडाउन",
+    "Factory preferences":"फैक्ट्री प्राथमिकताएँ","Workflow rules":"वर्कफ़्लो नियम","Pending configuration":"लंबित कॉन्फ़िगरेशन",
+    "Accepted quotations":"स्वीकृत कोटेशन","Quotation value":"कोटेशन मूल्य","Invoices issued":"जारी इनवॉइस","Pending payments":"लंबित भुगतान","Vehicles in transit":"ट्रांज़िट में वाहन","Delivered today":"आज डिलीवर","Pending loading":"लंबित लोडिंग","Open enquiries":"खुली पूछताछ","Enquiries today":"आज की पूछताछ","Converted orders":"बदले हुए ऑर्डर","Present today":"आज उपस्थित","On leave today":"आज छुट्टी पर","Total employees":"कुल कर्मचारी","Salary paid":"भुगतान हुआ वेतन","Pending payroll":"लंबित वेतन","Total payroll (₹)":"कुल वेतन (₹)","Total entries":"कुल प्रविष्टियाँ","Reconciled entries":"मिलान प्रविष्टियाँ","Pending returns":"लंबित GST रिटर्न","Returns filed":"दाखिल रिटर्न","GST payable (₹)":"देय GST (₹)","Permissions pending":"लंबित अनुमतियाँ","Activities today":"आज की गतिविधियाँ","Deleted records":"हटाए गए रिकॉर्ड","Approved actions":"स्वीकृत कार्रवाइयाँ","Completed jobs":"पूरे जॉब","Registered companies":"पंजीकृत कंपनियाँ","Active branches":"सक्रिय शाखाएँ","Pending setup":"लंबित सेटअप","Low stock items":"कम स्टॉक आइटम","Running jobs":"चालू जॉब","Jobs costed":"लागत किए जॉब","Cost per sq.ft":"लागत प्रति वर्ग फुट","Gross profit (₹)":"सकल लाभ (₹)","Slabs produced today":"आज बने स्लैब","Unpolished slabs":"अनपॉलिश स्लैब","Total warehouses":"कुल वेयरहाउस","Active warehouses":"सक्रिय वेयरहाउस","Total locations":"कुल लोकेशन","Adjustments today":"आज के समायोजन","Approved adjustments":"स्वीकृत समायोजन","Pending adjustments":"लंबित समायोजन","Remnant pieces":"बचे हिस्से","Scrap entries":"स्क्रैप प्रविष्टियाँ","Reconciled jobs":"मिलान जॉब","Variance (₹)":"अंतर (₹)","Completed orders":"पूरे ऑर्डर","Total plans":"कुल प्लान","Expected output (sq.ft)":"अपेक्षित आउटपुट (वर्ग फुट)","Expected waste (kg)":"अपेक्षित वेस्ट (kg)","Completed entries":"पूरी एंट्री","Pending entries":"लंबित एंट्री","Passed slabs":"पास स्लैब","Total transfers":"कुल ट्रांसफर","Pending transfers":"लंबित ट्रांसफर","Approved transfers":"अनुमोदित ट्रांसफर","Total blocks":"कुल ब्लॉक","Total cost (₹)":"कुल लागत (₹)","Avg block cost/sq.ft":"औसत ब्लॉक लागत/वर्ग फुट","Future products":"भविष्य प्रोडक्ट","Active-ready products":"सक्रिय-तैयार प्रोडक्ट","Bills this month":"इस माह के बिल","Pending bills":"लंबित बिल","Paid bills":"भुगतान बिल","Registered branches":"पंजीकृत शाखाएँ","Total workers":"कुल वर्कर","Active workers":"सक्रिय वर्कर","Shift A workers":"शिफ्ट A वर्कर","Total batches":"कुल बैच","Running batches":"चालू बैच","Completed batches":"पूरे बैच",
+  "Available items":"उपलब्ध आइटम",
+  "Available tiles":"उपलब्ध टाइल",
+  "Dispatch movements":"डिस्पैच मूवमेंट",
+  "Open quotations":"ओपन कोटेशन",
+  "Rejected movements":"रिजेक्टेड मूवमेंट",
+  "Reserved items":"आरक्षित आइटम",
+  "Reserved tiles":"आरक्षित टाइल",
+  "Scheduled orders":"निर्धारित ऑर्डर",
+  "Total movements":"कुल मूवमेंट",
+  "Total orders":"कुल ऑर्डर",
+  "Total products":"कुल प्रोडक्ट",
+};
+
+export const colHi: Record<string,string> = {
+    "PO NUMBER":"PO नंबर","SUPPLIER":"सप्लायर","MATERIAL":"सामग्री","QUANTITY":"मात्रा","STATUS":"स्थिति","DATE":"तारीख",
+    "BLOCK ID":"ब्लॉक ID","GRANITE":"ग्रेनाइट","DIMENSIONS (FT)":"माप (फीट)","WEIGHT":"वजन","YARD LOCATION":"यार्ड लोकेशन",
+    "JOB ID":"जॉब ID","SLAB / BATCH":"स्लैब / बैच","POLISHING TYPE":"पॉलिशिंग प्रकार","MACHINE":"मशीन","ASSIGNED TO":"आवंटित",
+    "SLAB ID":"स्लैब ID","FINISH / LOCATION":"फिनिश / लोकेशन","DIMENSIONS":"माप","THICKNESS":"मोटाई","QC ID":"QC ID",
+    "INSPECTION":"जाँच","INSPECTOR":"निरीक्षक","RESULT":"परिणाम","ORDER ID":"ऑर्डर ID","CUSTOMER":"ग्राहक",
+    "ORDER DETAILS":"ऑर्डर विवरण","ORDER QTY":"ऑर्डर मात्रा","VOUCHER":"वाउचर","PARTY / HEAD":"पार्टी / हेड",
+    "TRANSACTION":"लेन-देन","AMOUNT":"राशि","PAYMENT MODE":"भुगतान तरीका","REPORT ID":"रिपोर्ट ID","REPORT NAME":"रिपोर्ट नाम",
+    "PERIOD":"अवधि","KEY METRIC":"मुख्य मेट्रिक","GENERATED BY":"द्वारा बनाया गया","USER ID":"यूजर ID","USER":"यूजर",
+    "EMAIL":"ईमेल","ACCESS ROLE":"एक्सेस भूमिका","LAST ACTIVE":"आखिरी सक्रिय","TICKET ID":"टिकट ID",
+    "MAINTENANCE TASK":"मेंटेनेंस कार्य","PRIORITY":"प्राथमिकता","SETTING":"सेटिंग","PREFERENCE":"पसंद",
+    "CURRENT VALUE":"वर्तमान मान","SCOPE":"दायरा","UPDATED":"अपडेट",
+    "REQUIRED SIZE":"ज़रूरी साइज़","SIZE":"साइज़","LOCATION":"लोकेशन","TILE ID":"टाइल ID","QUOTE ID":"कोट ID","ITEM DETAILS":"आइटम विवरण","QTY":"मात्रा","VALID TILL":"तक वैध","INVOICE ID":"इनवॉइस ID","ISSUE DATE":"जारी तिथि","DUE DATE":"देय तिथि","LR NUMBER":"LR नंबर","VEHICLE":"वाहन","DESTINATION":"गंतव्य","ENQUIRY ID":"पूछताछ ID","REQUIREMENT":"आवश्यकता","EMPLOYEE":"कर्मचारी","DEPARTMENT":"विभाग","SHIFT":"शिफ्ट","CHECK-IN":"चेक-इन","EARNINGS":"कमाई","DEDUCTIONS":"कटौती","NET PAY":"शुद्ध वेतन","ACCOUNT HEAD":"खाता हेड","DEBIT (₹)":"डेबिट (₹)","CREDIT (₹)":"क्रेडिट (₹)","BALANCE (₹)":"बैलेंस (₹)","RETURN":"रिटर्न","TAXABLE VALUE":"कर योग्य मूल्य","GST (₹)":"GST (₹)","ROLE":"भूमिका","ACCESS LEVEL":"एक्सेस स्तर","MODULES":"मॉड्यूल","USERS":"यूजर","TIME":"समय","ACTION":"कार्रवाई","COMPANY":"कंपनी","BRANCH":"शाखा","CITY":"शहर","TYPE":"प्रकार","ITEM":"आइटम","CATEGORY":"श्रेणी","UNIT":"इकाई","STOCK":"स्टॉक","REORDER LEVEL":"रीऑर्डर स्तर","BLOCK":"ब्लॉक","PLANNED OUTPUT":"आउटपुट योजना","SCHEDULED":"निर्धारित","PRODUCTION COST (₹)":"उत्पादन लागत (₹)","COST / SQ.FT":"लागत / वर्ग फुट","REVENUE (₹)":"आय (₹)","PROFIT (₹)":"लाभ (₹)","ORDER NO":"ऑर्डर नंबर","TARGET THICKNESS":"लक्षित मोटाई","PLANNED QTY":"योजित मात्रा","TXN ID":"लेन-देन आईडी","FROM":"से","TO":"तक","POLISH":"पॉलिश","COST (₹)":"लागत (₹)","RATE (₹/SQ.FT)":"दर (₹/वर्ग फुट)","BLOCK COST (₹)":"ब्लॉक लागत (₹)","CUTTING (₹)":"कटिंग (₹)","POLISHING (₹)":"पॉलिशिंग (₹)","SOURCE BLOCK":"मूल ब्लॉक","BATCH":"बैच","TRANSFER ID":"ट्रांसफर ID","SLAB / BLOCK":"स्लैब / ब्लॉक","FROM LOCATION":"से लोकेशन","TO LOCATION":"तक लोकेशन","APPROVAL":"अनुमोदन","PRODUCT":"प्रोडक्ट","PURCHASE (₹)":"खरीद (₹)","FREIGHT (₹)":"भाड़ा (₹)","LOADING (₹)":"लोडिंग (₹)","ELECTRICITY & CONSUMABLES (₹)":"बिजली व उपभोग (₹)","OTHER (₹)":"अन्य (₹)","TOTAL COST (₹)":"कुल लागत (₹)","AREA (SQ.FT)":"क्षेत्र (वर्ग फुट)","BILL NO":"बिल नंबर","BILL DATE":"बिल तारीख","WORKER":"वर्कर","SLABS TODAY":"आज के स्लैब","TARGET":"लक्ष्य","EFFICIENCY":"दक्षता","BRANCH CODE":"ब्रांच कोड","BRANCH NAME":"ब्रांच नाम","BATCH ID":"बैच ID","PROCESS":"प्रक्रिया","START DATE":"शुरू तारीख","SLABS":"स्लैब","OPERATIONS":"ऑपरेशन","PLAN ID":"प्लान ID","BLOCK DIMENSIONS":"ब्लॉक माप","KERF (MM)":"कर्फ़ (mm)","DIRECTION":"दिशा","PLANNED CUTS":"योजित कट","EXPECTED QTY":"अपेक्षित मात्रा","EXPECTED OUTPUT":"अपेक्षित आउटपुट","EXPECTED WASTE":"अपेक्षित वेस्ट","ENTRY ID":"एंट्री ID","START TIME":"शुरू समय","END TIME":"समाप्त समय","ACTUAL BLADES":"वास्तविक ब्लेड","SLABS MADE":"बने स्लैब","DOWNTIME":"डाउनटाइम","POWER (UNITS)":"बिजली (यूनिट)","SUPERVISOR":"सुपरवाइजर","REMARKS":"टिप्पणी","VOLUME (CFT)":"आयतन (घन फुट)","WEIGHT (KG)":"वजन (kg)","OUTPUT":"आउटपुट","FINISH":"फिनिश","LOCATION ID":"लोकेशन ID","NAME":"नाम","PARENT":"मूल स्थान","CAPACITY":"क्षमता","ADJ ID":"समायोजन ID","REASON":"कारण","QTY CHANGE":"मात्रा बदलाव","ALLOCATED (₹)":"आवंटित लागत (₹)","ACTUAL (₹)":"वास्तविक (₹)","VARIANCE (₹)":"अंतर (₹)","SURFACE QUALITY":"सतह गुणवत्ता","CRACK":"दरार","COLOUR VARIATION":"रंग विविधता","PATCH":"पैच","ACTUAL THICKNESS":"वास्तविक मोटाई","DIMENSION":"माप","POLISH QUALITY":"पॉलिश गुणवत्ता","EDGE CONDITION":"किनारा स्थिति","LABOUR COST (₹)":"श्रम लागत (₹)","MACHINE COST (₹)":"मशीन लागत (₹)","CONSUMABLES":"उपभोग सामग्री",
+  "AMOUNT (₹)":"राशि (₹)",
+  "GRADE":"ग्रेड",
+  "HOURS":"घंटे",
+  "ID":"ID",
+  "LANDED COST":"लैंडेड लागत",
+  "MODULE":"मॉड्यूल",
+  "OPERATOR":"ऑपरेटर",
+  "PLAN":"प्लान",
+  "REF":"संदर्भ",
+};
+
+export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;language:Language}) {
+  const isHindi = language === "hi";
+  const title = page === "settings" ? t.settingsPage : t[page];
+  
   const demo = moduleDemo[page];
   const desc = descriptions[page] || ["Manage this factory workspace module.","इस फैक्ट्री मॉड्यूल को प्रबंधित करें।"];
   const [savedFilters] = useState(() => { try { const r = JSON.parse(localStorage.getItem(`stonexa-filters-${page}-v1`) ?? "null") as { q?: unknown; s?: unknown; d?: unknown } | null; return { q: typeof r?.q === "string" ? r.q : "", s: typeof r?.s === "string" ? r.s : "", d: typeof r?.d === "string" ? r.d : "" }; } catch { return { q: "", s: "", d: "" }; } });
@@ -142,34 +194,8 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice);
   };
   const removeRow = (idx:number) => { logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
-  const metricHi: Record<string,string> = {
-    "Purchase orders":"खरीद ऑर्डर","Blocks received":"प्राप्त ब्लॉक","Pending inward":"लंबित आवक",
-    "Available blocks":"उपलब्ध ब्लॉक","Reserved blocks":"आरक्षित ब्लॉक","Usable remnants":"उपयोगी बचे हिस्से",
-    "Jobs in queue":"कतार में जॉब","Manual jobs":"मैनुअल जॉब","Automatic jobs":"ऑटोमैटिक जॉब",
-    "Available slabs":"उपलब्ध स्लैब","Reserved slabs":"आरक्षित स्लैब","Total area (sq.ft)":"कुल क्षेत्र (वर्ग फुट)",
-    "Inspections today":"आज की जाँच","Approved slabs":"स्वीकृत स्लैब","QC pending":"QC लंबित",
-    "Open orders":"खुले ऑर्डर","Dispatched orders":"डिस्पैच ऑर्डर","Order value":"ऑर्डर मूल्य",
-    "Receipts this month":"इस माह की रसीद","Payments this month":"इस माह के भुगतान","Pending reconciliation":"लंबित मिलान",
-    "Slabs produced":"बने हुए स्लैब","Stock valuation (₹)":"स्टॉक मूल्य (₹)","Waste & rejection":"वेस्ट व अस्वीकृति",
-    "Active users":"सक्रिय यूजर","Roles configured":"कॉन्फ़िगर भूमिकाएँ","Invitations pending":"लंबित आमंत्रण",
-    "Registered machines":"पंजीकृत मशीनें","Preventive due":"मेंटेनेंस बकाया","Open breakdowns":"खुले ब्रेकडाउन",
-    "Factory preferences":"फैक्ट्री प्राथमिकताएँ","Workflow rules":"वर्कफ़्लो नियम","Pending configuration":"लंबित कॉन्फ़िगरेशन",
-    "Accepted quotations":"स्वीकृत कोटेशन","Quotation value":"कोटेशन मूल्य","Invoices issued":"जारी इनवॉइस","Pending payments":"लंबित भुगतान","Vehicles in transit":"ट्रांज़िट में वाहन","Delivered today":"आज डिलीवर","Pending loading":"लंबित लोडिंग","Open enquiries":"खुली पूछताछ","Enquiries today":"आज की पूछताछ","Converted orders":"बदले हुए ऑर्डर","Present today":"आज उपस्थित","On leave today":"आज छुट्टी पर","Total employees":"कुल कर्मचारी","Salary paid":"भुगतान हुआ वेतन","Pending payroll":"लंबित वेतन","Total payroll (₹)":"कुल वेतन (₹)","Total entries":"कुल प्रविष्टियाँ","Reconciled entries":"मिलान प्रविष्टियाँ","Pending returns":"लंबित GST रिटर्न","Returns filed":"दाखिल रिटर्न","GST payable (₹)":"देय GST (₹)","Permissions pending":"लंबित अनुमतियाँ","Activities today":"आज की गतिविधियाँ","Deleted records":"हटाए गए रिकॉर्ड","Approved actions":"स्वीकृत कार्रवाइयाँ","Completed jobs":"पूरे जॉब","Registered companies":"पंजीकृत कंपनियाँ","Active branches":"सक्रिय शाखाएँ","Pending setup":"लंबित सेटअप","Low stock items":"कम स्टॉक आइटम","Running jobs":"चालू जॉब","Jobs costed":"लागत किए जॉब","Cost per sq.ft":"लागत प्रति वर्ग फुट","Gross profit (₹)":"सकल लाभ (₹)","Slabs produced today":"आज बने स्लैब","Unpolished slabs":"अनपॉलिश स्लैब","Total warehouses":"कुल वेयरहाउस","Active warehouses":"सक्रिय वेयरहाउस","Total locations":"कुल लोकेशन","Adjustments today":"आज के समायोजन","Approved adjustments":"स्वीकृत समायोजन","Pending adjustments":"लंबित समायोजन","Remnant pieces":"बचे हिस्से","Scrap entries":"स्क्रैप प्रविष्टियाँ","Reconciled jobs":"मिलान जॉब","Variance (₹)":"अंतर (₹)","Completed orders":"पूरे ऑर्डर","Total plans":"कुल प्लान","Expected output (sq.ft)":"अपेक्षित आउटपुट (वर्ग फुट)","Expected waste (kg)":"अपेक्षित वेस्ट (kg)","Completed entries":"पूरी एंट्री","Pending entries":"लंबित एंट्री","Passed slabs":"पास स्लैब","Total transfers":"कुल ट्रांसफर","Pending transfers":"लंबित ट्रांसफर","Approved transfers":"अनुमोदित ट्रांसफर","Total blocks":"कुल ब्लॉक","Total cost (₹)":"कुल लागत (₹)","Avg block cost/sq.ft":"औसत ब्लॉक लागत/वर्ग फुट","Future products":"भविष्य प्रोडक्ट","Active-ready products":"सक्रिय-तैयार प्रोडक्ट","Bills this month":"इस माह के बिल","Pending bills":"लंबित बिल","Paid bills":"भुगतान बिल","Registered branches":"पंजीकृत शाखाएँ","Total workers":"कुल वर्कर","Active workers":"सक्रिय वर्कर","Shift A workers":"शिफ्ट A वर्कर","Total batches":"कुल बैच","Running batches":"चालू बैच","Completed batches":"पूरे बैच"
-  };
-  const colHi: Record<string,string> = {
-    "PO NUMBER":"PO नंबर","SUPPLIER":"सप्लायर","MATERIAL":"सामग्री","QUANTITY":"मात्रा","STATUS":"स्थिति","DATE":"तारीख",
-    "BLOCK ID":"ब्लॉक ID","GRANITE":"ग्रेनाइट","DIMENSIONS (FT)":"माप (फीट)","WEIGHT":"वजन","YARD LOCATION":"यार्ड लोकेशन",
-    "JOB ID":"जॉब ID","SLAB / BATCH":"स्लैब / बैच","POLISHING TYPE":"पॉलिशिंग प्रकार","MACHINE":"मशीन","ASSIGNED TO":"आवंटित",
-    "SLAB ID":"स्लैब ID","FINISH / LOCATION":"फिनिश / लोकेशन","DIMENSIONS":"माप","THICKNESS":"मोटाई","QC ID":"QC ID",
-    "INSPECTION":"जाँच","INSPECTOR":"निरीक्षक","RESULT":"परिणाम","ORDER ID":"ऑर्डर ID","CUSTOMER":"ग्राहक",
-    "ORDER DETAILS":"ऑर्डर विवरण","ORDER QTY":"ऑर्डर मात्रा","VOUCHER":"वाउचर","PARTY / HEAD":"पार्टी / हेड",
-    "TRANSACTION":"लेन-देन","AMOUNT":"राशि","PAYMENT MODE":"भुगतान तरीका","REPORT ID":"रिपोर्ट ID","REPORT NAME":"रिपोर्ट नाम",
-    "PERIOD":"अवधि","KEY METRIC":"मुख्य मेट्रिक","GENERATED BY":"द्वारा बनाया गया","USER ID":"यूजर ID","USER":"यूजर",
-    "EMAIL":"ईमेल","ACCESS ROLE":"एक्सेस भूमिका","LAST ACTIVE":"आखिरी सक्रिय","TICKET ID":"टिकट ID",
-    "MAINTENANCE TASK":"मेंटेनेंस कार्य","PRIORITY":"प्राथमिकता","SETTING":"सेटिंग","PREFERENCE":"पसंद",
-    "CURRENT VALUE":"वर्तमान मान","SCOPE":"दायरा","UPDATED":"अपडेट",
-    "REQUIRED SIZE":"ज़रूरी साइज़","SIZE":"साइज़","LOCATION":"लोकेशन","TILE ID":"टाइल ID","QUOTE ID":"कोट ID","ITEM DETAILS":"आइटम विवरण","QTY":"मात्रा","VALID TILL":"तक वैध","INVOICE ID":"इनवॉइस ID","ISSUE DATE":"जारी तिथि","DUE DATE":"देय तिथि","LR NUMBER":"LR नंबर","VEHICLE":"वाहन","DESTINATION":"गंतव्य","ENQUIRY ID":"पूछताछ ID","REQUIREMENT":"आवश्यकता","EMPLOYEE":"कर्मचारी","DEPARTMENT":"विभाग","SHIFT":"शिफ्ट","CHECK-IN":"चेक-इन","EARNINGS":"कमाई","DEDUCTIONS":"कटौती","NET PAY":"शुद्ध वेतन","ACCOUNT HEAD":"खाता हेड","DEBIT (₹)":"डेबिट (₹)","CREDIT (₹)":"क्रेडिट (₹)","BALANCE (₹)":"बैलेंस (₹)","RETURN":"रिटर्न","TAXABLE VALUE":"कर योग्य मूल्य","GST (₹)":"GST (₹)","ROLE":"भूमिका","ACCESS LEVEL":"एक्सेस स्तर","MODULES":"मॉड्यूल","USERS":"यूजर","TIME":"समय","ACTION":"कार्रवाई","COMPANY":"कंपनी","BRANCH":"शाखा","CITY":"शहर","TYPE":"प्रकार","ITEM":"आइटम","CATEGORY":"श्रेणी","UNIT":"इकाई","STOCK":"स्टॉक","REORDER LEVEL":"रीऑर्डर स्तर","BLOCK":"ब्लॉक","PLANNED OUTPUT":"आउटपुट योजना","SCHEDULED":"निर्धारित","PRODUCTION COST (₹)":"उत्पादन लागत (₹)","COST / SQ.FT":"लागत / वर्ग फुट","REVENUE (₹)":"आय (₹)","PROFIT (₹)":"लाभ (₹)","ORDER NO":"ऑर्डर नंबर","TARGET THICKNESS":"लक्षित मोटाई","PLANNED QTY":"योजित मात्रा","TXN ID":"लेन-देन आईडी","FROM":"से","TO":"तक","POLISH":"पॉलिश","COST (₹)":"लागत (₹)","RATE (₹/SQ.FT)":"दर (₹/वर्ग फुट)","BLOCK COST (₹)":"ब्लॉक लागत (₹)","CUTTING (₹)":"कटिंग (₹)","POLISHING (₹)":"पॉलिशिंग (₹)","SOURCE BLOCK":"मूल ब्लॉक","BATCH":"बैच","TRANSFER ID":"ट्रांसफर ID","SLAB / BLOCK":"स्लैब / ब्लॉक","FROM LOCATION":"से लोकेशन","TO LOCATION":"तक लोकेशन","APPROVAL":"अनुमोदन","PRODUCT":"प्रोडक्ट","PURCHASE (₹)":"खरीद (₹)","FREIGHT (₹)":"भाड़ा (₹)","LOADING (₹)":"लोडिंग (₹)","ELECTRICITY & CONSUMABLES (₹)":"बिजली व उपभोग (₹)","OTHER (₹)":"अन्य (₹)","TOTAL COST (₹)":"कुल लागत (₹)","AREA (SQ.FT)":"क्षेत्र (वर्ग फुट)","BILL NO":"बिल नंबर","BILL DATE":"बिल तारीख","WORKER":"वर्कर","SLABS TODAY":"आज के स्लैब","TARGET":"लक्ष्य","EFFICIENCY":"दक्षता","BRANCH CODE":"ब्रांच कोड","BRANCH NAME":"ब्रांच नाम","BATCH ID":"बैच ID","PROCESS":"प्रक्रिया","START DATE":"शुरू तारीख","SLABS":"स्लैब","OPERATIONS":"ऑपरेशन","PLAN ID":"प्लान ID","BLOCK DIMENSIONS":"ब्लॉक माप","KERF (MM)":"कर्फ़ (mm)","DIRECTION":"दिशा","PLANNED CUTS":"योजित कट","EXPECTED QTY":"अपेक्षित मात्रा","EXPECTED OUTPUT":"अपेक्षित आउटपुट","EXPECTED WASTE":"अपेक्षित वेस्ट","ENTRY ID":"एंट्री ID","START TIME":"शुरू समय","END TIME":"समाप्त समय","ACTUAL BLADES":"वास्तविक ब्लेड","SLABS MADE":"बने स्लैब","DOWNTIME":"डाउनटाइम","POWER (UNITS)":"बिजली (यूनिट)","SUPERVISOR":"सुपरवाइजर","REMARKS":"टिप्पणी","VOLUME (CFT)":"आयतन (घन फुट)","WEIGHT (KG)":"वजन (kg)","OUTPUT":"आउटपुट","FINISH":"फिनिश","LOCATION ID":"लोकेशन ID","NAME":"नाम","PARENT":"मूल स्थान","CAPACITY":"क्षमता","ADJ ID":"समायोजन ID","REASON":"कारण","QTY CHANGE":"मात्रा बदलाव","ALLOCATED (₹)":"आवंटित लागत (₹)","ACTUAL (₹)":"वास्तविक (₹)","VARIANCE (₹)":"अंतर (₹)","SURFACE QUALITY":"सतह गुणवत्ता","CRACK":"दरार","COLOUR VARIATION":"रंग विविधता","PATCH":"पैच","ACTUAL THICKNESS":"वास्तविक मोटाई","DIMENSION":"माप","POLISH QUALITY":"पॉलिश गुणवत्ता","EDGE CONDITION":"किनारा स्थिति","LABOUR COST (₹)":"श्रम लागत (₹)","MACHINE COST (₹)":"मशीन लागत (₹)","CONSUMABLES":"उपभोग सामग्री"
-  };
+  
+  
   return <div className="module-workspace" key={page}>
     <div className="page-heading"><div><div className="eyebrow"><Factory size={14}/> STONEXA / {role.toUpperCase()}</div><h1>{title}</h1><p>{isHindi ? desc[1] : desc[0]}</p></div><button className="primary-btn" onClick={openAdd} disabled={!canDo(role, page, "add")}>＋ {isHindi ? "नया जोड़ें" : (demo?.action || "Add new")}</button></div>
     <div className="module-stat-grid">{metrics.map((label,i)=><div className="stat-card" key={`${page}-${label}`}><div className="stat-top"><span>{isHindi ? (metricHi[label] || label) : label}</span><div className={`stat-icon ${["blue","green","amber"][i]}`}><Activity size={17}/></div></div><div className="stat-value">{demo ? metricValue(label) : "—"}</div><div className="stat-foot">{isHindi?"डेमो डेटा · सर्वर से कनेक्ट नहीं":"Demo figures · not connected to server"}</div></div>)}</div>

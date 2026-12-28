@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase } from "./data";
 import { copy } from "./copy";
+import { colHi, descriptions, metricHi } from "./components/Modules";
 
 describe("metricValueFor", () => {
   const slabs = [
@@ -617,5 +618,18 @@ describe("polishing deep-check (v0.26)", () => {
   });
 });
 
-
-
+describe("hindi coverage (v0.27)", () => {
+  it("every moduleDemo metric has a Hindi label", () => {
+    for (const m of Object.values(moduleDemo)) {
+      if (!m) continue;
+      for (const label of m.metrics) expect(metricHi[label], label).toBeTruthy();
+    }
+  });
+  it("every column has a Hindi label and every page a description", () => {
+    for (const [page, m] of Object.entries(moduleDemo)) {
+      expect(Object.keys(descriptions), page).toContain(page);
+      if (!m) continue;
+      for (const c of m.columns) expect(colHi[c], c).toBeTruthy();
+    }
+  });
+});
