@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -672,5 +672,17 @@ describe("dispatch deep-check (v0.31)", () => {
     expect(dispatchRowForSale(seeds, "Shree Marbles", "27 Dec 2026")).toEqual(["LR-8114", "Shree Marbles", "—", "—", "Pending", "27 Dec 2026"]);
     expect(dispatchRowForSale(seeds, "Royal Buildmart", "27 Dec 2026")).toBeNull();
     expect(dispatchRowForSale(seeds, "Arihant Stones", "28 Dec 2026")).toEqual(["LR-8114", "Arihant Stones", "—", "—", "Pending", "28 Dec 2026"]);
+  });
+});
+
+describe("accounting deep-check (v0.32)", () => {
+  it("payment over 1L needs approval; receipt over 1L does not", () => {
+    expect(paymentApprovalFor(["PY-0064", "Shree Granite Suppliers", "Block purchase payment", "₹ 1,80,000", "NEFT", "26 Dec 2026", "Posted"])).toEqual({ type: "Payment approval", entity: "PY-0064", detail: "₹ 1,80,000" });
+    expect(paymentApprovalFor(["RC-0081", "Shree Marbles", "Customer receipt", "₹ 2,45,000", "Bank transfer", "27 Dec 2026", "Posted"])).toBeNull();
+  });
+  it("expense over 1L also needs approval; small payment and exact 1L do not", () => {
+    expect(paymentApprovalFor(["EX-9999", "Electricity", "Factory utility expense", "₹ 5,00,000", "UPI", "27 Dec 2026", "Posted"])?.entity).toBe("EX-9999");
+    expect(paymentApprovalFor(["PY-9998", "Supplier", "Block purchase payment", "₹ 32,500", "NEFT", "27 Dec 2026", "Posted"])).toBeNull();
+    expect(paymentApprovalFor(["PY-9997", "Supplier", "Block purchase payment", "₹ 1,00,000", "NEFT", "27 Dec 2026", "Posted"])).toBeNull();
   });
 });

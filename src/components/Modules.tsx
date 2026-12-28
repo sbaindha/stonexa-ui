@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -177,8 +177,9 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       writeStoredRows(invKey, applyQcResult(invRows, vals[1] ?? "", vals[4] ?? "", vals[12] ?? ""));
       if (vals[4] === "Rejected") createApproval("QC rejection", vals[1] || "", vals[0] || "");
       if (qcThicknessIssue(vals, invRows)) extraNotice = isHindi ? " चेतावनी: वास्तविक मोटाई सहनशीलता से बाहर है।" : " Warning: actual thickness is outside tolerance.";
-    } else if (page === "accounting" && /payment/i.test(vals[2] ?? "") && (parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) > 100000) {
-      createApproval("Payment approval", vals[0] || "", vals[3] || "");
+    } else if (page === "accounting") {
+      const pa = paymentApprovalFor(vals);
+      if (pa) createApproval(pa.type, pa.entity, pa.detail);
     } else if (page === "polishing" && (vals[5] === "Completed" || vals[5] === "Passed")) {
       const storedInv = readStoredRows(invKey);
       const invRows = storedInv.length ? storedInv : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);

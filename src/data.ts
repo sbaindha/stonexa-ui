@@ -403,6 +403,12 @@ export function setApprovalStatus(id: string, status: string): void {
   } catch { /* storage unavailable */ }
 }
 
+export function paymentApprovalFor(vals: string[]): { type: string; entity: string; detail: string } | null {
+  const amount = parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  if (!/payment|expense/i.test(vals[2] ?? "") || amount <= 100000) return null;
+  return { type: "Payment approval", entity: vals[0] || "", detail: vals[3] || "" };
+}
+
 export function canDo(role: Role, page: string, action: "view" | "add" | "edit" | "delete" | "approve"): boolean {
   if (action === "approve") return role === "owner" || role === "supervisor";
   if (page === "stockMovements") return action === "view";
