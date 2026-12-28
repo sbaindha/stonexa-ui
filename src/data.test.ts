@@ -646,3 +646,18 @@ describe("purchase deep-check (v0.29)", () => {
     expect(yardRowPreservingStatus(yr, undefined)).toEqual(yr);
   });
 });
+
+describe("sales deep-check (v0.30)", () => {
+  it("dispatchSlabsForQty flips Available slabs only, Reserved untouched", () => {
+    const rows = [["SLB-0421","Black Galaxy","C","10.2 × 5.4 ft","18 mm","Available","BLK-0012","CUT-1"],["SLB-0422","Black Galaxy","F","10.0 × 5.1 ft","20 mm","Reserved","BLK-0015","CUT-2"],["SLB-0423","Tan Brown","P","9.8 × 5.0 ft","18 mm","Available","BLK-0018","CUT-3"]];
+    const out = dispatchSlabsForQty(rows, 420);
+    expect(out[0][5]).toBe("Dispatched");
+    expect(out[1][5]).toBe("Reserved");
+    expect(out[2][5]).toBe("Dispatched");
+  });
+  it("re-dispatch is a no-op when no Available slabs remain", () => {
+    const rows = [["SLB-0421","Black Galaxy","C","10.2 × 5.4 ft","18 mm","Available","BLK-0012","CUT-1"],["SLB-0423","Tan Brown","P","9.8 × 5.0 ft","18 mm","Available","BLK-0018","CUT-3"]];
+    const once = dispatchSlabsForQty(rows, 420);
+    expect(dispatchSlabsForQty(once, 420)).toEqual(once);
+  });
+});
