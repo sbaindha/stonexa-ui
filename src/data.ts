@@ -266,6 +266,16 @@ export function dispatchSlabsForQty(rows: string[][], qtySqFt: number): string[]
   });
 }
 
+export function nextDispatchLr(rows: string[][]): string {
+  const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^LR-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 8110);
+  return "LR-" + (max + 1);
+}
+
+export function dispatchRowForSale(rows: string[][], customer: string, date: string): string[] | null {
+  if (!customer || rows.some(r => r[1] === customer && r[4] === "Pending")) return null;
+  return [nextDispatchLr(rows), customer, "—", "—", "Pending", date || "—"];
+}
+
 export type ActivityEntry = { entity: string; action: string; at: string };
 
 export function logActivity(entity: string, action: string): void {

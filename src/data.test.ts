@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -659,5 +659,18 @@ describe("sales deep-check (v0.30)", () => {
     const rows = [["SLB-0421","Black Galaxy","C","10.2 × 5.4 ft","18 mm","Available","BLK-0012","CUT-1"],["SLB-0423","Tan Brown","P","9.8 × 5.0 ft","18 mm","Available","BLK-0018","CUT-3"]];
     const once = dispatchSlabsForQty(rows, 420);
     expect(dispatchSlabsForQty(once, 420)).toEqual(once);
+  });
+});
+
+describe("dispatch deep-check (v0.31)", () => {
+  const seeds = moduleDemo.dispatch?.rows ?? [];
+  it("nextDispatchLr continues after seeds and defaults on empty", () => {
+    expect(nextDispatchLr(seeds)).toBe("LR-8114");
+    expect(nextDispatchLr([])).toBe("LR-8111");
+  });
+  it("dispatchRowForSale creates a Pending row and dedupes pending customers", () => {
+    expect(dispatchRowForSale(seeds, "Shree Marbles", "27 Dec 2026")).toEqual(["LR-8114", "Shree Marbles", "—", "—", "Pending", "27 Dec 2026"]);
+    expect(dispatchRowForSale(seeds, "Royal Buildmart", "27 Dec 2026")).toBeNull();
+    expect(dispatchRowForSale(seeds, "Arihant Stones", "28 Dec 2026")).toEqual(["LR-8114", "Arihant Stones", "—", "—", "Pending", "28 Dec 2026"]);
   });
 });

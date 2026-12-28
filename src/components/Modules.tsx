@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -192,6 +192,11 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const storedInv = readStoredRows(invKey);
       const invRows = storedInv.length ? storedInv : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
       writeStoredRows(invKey, dispatchSlabsForQty(invRows, qty));
+      const dispKey = "stonexa-module-dispatch-v1";
+      const storedDisp = readStoredRows(dispKey);
+      const dispRows = storedDisp.length ? storedDisp : (moduleDemo.dispatch?.rows ?? []).map(r => [...r]);
+      const dr = dispatchRowForSale(dispRows, vals[1] ?? "", vals[5] ?? "");
+      if (dr) writeStoredRows(dispKey, [...dispRows, dr]);
     }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice);
