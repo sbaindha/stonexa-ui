@@ -284,6 +284,15 @@ export function billRowForPurchase(rows: string[][], po: string[]): string[] | n
   return ["BILL-" + (max + 1), po[1] ?? "", poNo, po[5] ?? "—", "₹" + Math.round(amount).toLocaleString("en-IN"), "₹" + Math.round(amount * 0.18).toLocaleString("en-IN"), "Pending"];
 }
 
+export function voucherRowForInvoice(rows: string[][], inv: string[]): string[] | null {
+  const party = inv[1] ?? "";
+  const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  if (!party || amount <= 0) return null;
+  if (rows.some(r => r[1] === party && r[2] === "Customer receipt" && (parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === amount)) return null;
+  const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^RC-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 80);
+  return ["RC-" + String(max + 1).padStart(4, "0"), party, "Customer receipt", "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted"];
+}
+
 export type ActivityEntry = { entity: string; action: string; at: string };
 
 export function logActivity(entity: string, action: string): void {

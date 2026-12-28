@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -715,5 +715,15 @@ describe('supplier bills deep-check (v0.34)', () => {
   });
   it('dedupes by PO NUMBER', () => {
     expect(billRowForPurchase(seedBills(), ['PO-0261', 'Shree Granite Suppliers', 'Black Galaxy blocks', '2 Blocks', 'Received', '27 Dec 2026', '₹ 4,80,000'])).toBeNull();
+  });
+});
+
+describe('invoices deep-check (v0.35)', () => {
+  const seedAcc = () => (moduleDemo.accounting?.rows ?? []).map(r => [...r]);
+  it('creates next RC receipt voucher for a Paid invoice', () => {
+    expect(voucherRowForInvoice(seedAcc(), ['INV-5014', 'Royal Buildmart', '₹ 2,16,000', 'Paid', '27 Dec 2026', '08 Jan 2027'])).toEqual(['RC-0082', 'Royal Buildmart', 'Customer receipt', '₹2,16,000', 'Bank transfer', '27 Dec 2026', 'Posted']);
+  });
+  it('dedupes same party + receipt + amount', () => {
+    expect(voucherRowForInvoice(seedAcc(), ['INV-5099', 'Shree Marbles', '₹ 2,45,000', 'Paid', '27 Dec 2026', '30 Dec 2026'])).toBeNull();
   });
 });
