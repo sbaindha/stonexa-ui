@@ -44,7 +44,7 @@ export function MastersWorkspace({language,role}:{language:Language;role:Role}) 
     return () => window.removeEventListener("keydown", onKey);
   },[editing,viewing]);
   const config = masterConfig[kind];
-  const filterField = ["status","type","category","role","shift"].find(k => config.fields.some(f => f.key === k)) ?? null;
+  const filterField = ["status","type","category","role","shift","color"].find(k => config.fields.some(f => f.key === k)) ?? null;
   const statusOptions = useMemo(()=> filterField ? [...new Set(records[kind].map(r => String(r[filterField] ?? "")).filter(Boolean))].sort() : [],[records,kind,filterField]);
   const visible = useMemo(()=>{
     const filtered = records[kind].filter(row=>Object.values(row).join(" ").toLowerCase().includes(query.toLowerCase()) && (!statusFilter || !filterField || String(row[filterField] ?? "") === statusFilter));

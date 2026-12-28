@@ -71,7 +71,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const [pageNum,setPageNum] = useState(1);
   const PAGE_SIZE = 10;
   const toggleSort = (j:number) => { if (sortCol === j) setSortDir(d => -d); else { setSortCol(j); setSortDir(1); } };
-  const statusColIdx = columns.findIndex(c => c === "STATUS" || c === "RESULT");
+  const statusColIdx = (() => { const s = columns.findIndex(c => c === "STATUS" || c === "RESULT"); if (s >= 0) return s; const to = columns.indexOf("TO"); return to >= 0 ? to : columns.indexOf("FROM"); })();
   const statusOptions = statusColIdx >= 0 ? [...new Set(localRows.map(r => r[statusColIdx] ?? "").filter(Boolean))].sort() : [];
   const colOptions = (j:number) => { const vals = [...new Set(localRows.map(r => r[j] ?? "").filter(Boolean))]; return vals.length >= 1 && vals.length <= 6 ? vals : null; };
   const dateColIdx = columns.findIndex(c => c === "DATE");

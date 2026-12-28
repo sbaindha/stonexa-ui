@@ -530,5 +530,18 @@ describe("block yard pattern (v0.21)", () => {
   });
 });
 
+describe("module pattern polish (v0.22)", () => {
+  it("accounting/reports/costing/blockCosting have STATUS column with full rows", () => {
+    for (const key of ["accounting", "reports", "costing", "blockCosting"] as const) {
+      const m = moduleDemo[key];
+      expect(m?.columns).toContain("STATUS");
+      for (const r of m?.rows ?? []) expect(r.length).toBe(m?.columns.length);
+    }
+  });
+  it("avg block cost metric still reads last rupee cell with STATUS appended", () => {
+    expect(metricValueFor("Avg block cost/sq.ft", moduleDemo.blockCosting?.rows ?? [])).toBe("₹346");
+  });
+});
+
 
 
