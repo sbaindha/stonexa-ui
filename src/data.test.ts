@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -821,5 +821,19 @@ describe('costing deep-check (v0.44)', () => {
   it('gross profit metric sums profit column', () => {
     expect(metricValueFor('Gross profit (₹)', seedCosting())).toBe('₹2,39,500');
     expect(metricValueFor('Jobs costed', seedCosting())).toBe('3');
+  });
+});
+
+describe('worker performance deep-check (v0.45)', () => {
+  const seedWp = () => (moduleDemo.workerPerformance?.rows ?? []).map(r => [...r]);
+  it('efficiency is slabs divided by target', () => {
+    const zeroed = seedWp().map(r => r[0] === 'Ramesh Kumar' ? [...r.slice(0, 5), '0%', r[6]] : r);
+    expect(workerEfficiency(zeroed.find(r => r[0] === 'Ramesh Kumar') as string[])).toBe('80%');
+    expect(workerEfficiency(['X', 'Operator', 'A', '5', '0', '0%', 'Active'])).toBe('—');
+  });
+  it('worker metrics come from rows', () => {
+    expect(metricValueFor('Total workers', seedWp())).toBe('3');
+    expect(metricValueFor('Active workers', seedWp())).toBe('3');
+    expect(metricValueFor('Shift A workers', seedWp())).toBe('2');
   });
 });

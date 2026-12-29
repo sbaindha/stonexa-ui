@@ -367,6 +367,12 @@ export function costingComputed(row: string[]): { production: string; profit: st
   return { production: fmt(production), profit: fmt(profit) };
 }
 
+export function workerEfficiency(row: string[]): string {
+  const parse = (v: string | undefined) => parseFloat((v ?? "").replace(/[^0-9.]/g, "")) || 0;
+  const target = parse(row[4]);
+  return target > 0 ? String(Math.round((parse(row[3]) / target) * 100)) + "%" : "—";
+}
+
 export type ActivityEntry = { entity: string; action: string; at: string };
 
 export function logActivity(entity: string, action: string): void {
