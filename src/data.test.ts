@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -303,7 +303,7 @@ describe("acceptance criteria Part 7 (v0.14)", () => {
     for (const r of moduleDemo.costReconciliation?.rows ?? []) {
       if (r[5] === "Reconciled") { expect(n(r[2])).toBe(n(r[3])); expect(n(r[4])).toBe(0); }
     }
-    expect(metricValueFor("Variance (₹)", moduleDemo.costReconciliation?.rows ?? [])).toBe("—");
+    expect(metricValueFor("Variance (₹)", moduleDemo.costReconciliation?.rows ?? [])).toBe("₹2,300");
   });
   it("rate master seeds match COST_RATES used in costing", () => {
     const rate = (name: string) => parseInt(String(masterConfig.rates.seed.find(r => r.name === name)?.rate ?? "").replace(/[^0-9]/g, ""), 10);
@@ -795,5 +795,19 @@ describe('block costing deep-check (v0.42)', () => {
   it('total cost and avg block cost metrics read seed values', () => {
     expect(metricValueFor('Total cost (₹)', seedBc())).toBe('₹3,94,800');
     expect(metricValueFor('Avg block cost/sq.ft', seedBc())).toBe('₹346');
+  });
+});
+
+describe('cost reconciliation deep-check (v0.43)', () => {
+  const seedCr = () => (moduleDemo.costReconciliation?.rows ?? []).map(r => [...r]);
+  it('variance is allocated minus actual', () => {
+    const zeroed = seedCr().map(r => r[0] === 'JOB-3302' ? [...r.slice(0, 4), '₹0', r[5]] : r);
+    expect(costReconciliationVariance(zeroed.find(r => r[0] === 'JOB-3302') as string[])).toBe('₹2,300');
+    expect(costReconciliationVariance(seedCr().find(r => r[0] === 'JOB-3301') as string[])).toBe('₹0');
+  });
+  it('variance and pending metrics come from rows', () => {
+    expect(metricValueFor('Variance (₹)', seedCr())).toBe('₹2,300');
+    expect(metricValueFor('Pending reconciliation', seedCr())).toBe('1');
+    expect(metricValueFor('Reconciled jobs', seedCr())).toBe('2');
   });
 });

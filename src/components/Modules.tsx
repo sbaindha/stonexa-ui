@@ -6,7 +6,7 @@ import { BlockPurchaseWorkspace } from "./BlockPurchase";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
 import { CreditorLedger } from "./CreditorLedger";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -162,6 +162,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     e.preventDefault();
     const vals = formValues.map(v => v.trim());
     if (page === "blockCosting") { const computed = blockCostingComputed(vals); vals[8] = computed.total; vals[10] = computed.perSqFt; }
+    if (page === "costReconciliation") { vals[4] = costReconciliationVariance(vals); }
     if (!vals[0]) {
       setNotice(isHindi ? "पहला पहचान/नाम वाला फ़ील्ड भरना जरूरी है।" : "The first ID/name field is required.");
       return;
