@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -126,6 +126,9 @@ describe("v0.6 costing + permissions", () => {
     expect(canDo("owner", "accounting", "delete")).toBe(true);
     expect(canDo("supervisor", "purchase", "delete")).toBe(false);
     expect(canDo("supervisor", "purchase", "approve")).toBe(true);
+    expect(canDo("supervisor", "purchase", "add")).toBe(false);
+    expect(canDo("worker", "purchase", "add")).toBe(false);
+    expect(canDo("owner", "purchase", "add")).toBe(true);
     expect(canDo("worker", "polishing", "edit")).toBe(true);
     expect(canDo("worker", "sales", "view")).toBe(false);
     expect(canDo("supervisor", "accounting", "view")).toBe(true);
@@ -767,5 +770,30 @@ describe('enquiries deep-check (v0.38)', () => {
     const seeds = seedQuot();
     const row = quotationRowForEnquiry(seeds, enq201, '10 Jan 2027');
     expect(quotationRowForEnquiry([...seeds, row as string[]], enq201, '11 Jan 2027')).toBeNull();
+  });
+});
+
+describe('payroll deep-check (v0.40)', () => {
+  const seedAcc = () => (moduleDemo.accounting?.rows ?? []).map(r => [...r]);
+  const seedPay = () => (moduleDemo.payroll?.rows ?? []).map(r => [...r]);
+  it('creates next PY salary voucher for a Paid payroll row', () => {
+    const row = payrollVoucherRowForPayroll(seedAcc(), ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid'], '27 Dec 2026');
+    expect(row).toEqual(['PY-0065', 'Suresh Sharma', 'Salary payment', '₹28,800', 'Bank transfer', '27 Dec 2026', 'Posted']);
+    expect(payrollVoucherRowForPayroll([...seedAcc(), row as string[]], ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid'], '28 Dec 2026')).toBeNull();
+  });
+  it('total payroll metric sums NET PAY', () => {
+    expect(metricValueFor('Total payroll (₹)', seedPay())).toBe('₹60,300');
+  });
+});
+
+describe('block costing deep-check (v0.42)', () => {
+  const seedBc = () => (moduleDemo.blockCosting?.rows ?? []).map(r => [...r]);
+  it('recomputes TOTAL COST and COST / SQ.FT from component columns', () => {
+    const row = seedBc()[0].map((v, i) => (i === 8 || i === 10 ? '' : v));
+    expect(blockCostingComputed(row)).toEqual({ total: '₹1,40,000', perSqFt: '₹340' });
+  });
+  it('total cost and avg block cost metrics read seed values', () => {
+    expect(metricValueFor('Total cost (₹)', seedBc())).toBe('₹3,94,800');
+    expect(metricValueFor('Avg block cost/sq.ft', seedBc())).toBe('₹346');
   });
 });
