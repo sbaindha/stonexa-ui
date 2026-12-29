@@ -837,3 +837,11 @@ describe('worker performance deep-check (v0.45)', () => {
     expect(metricValueFor('Shift A workers', seedWp())).toBe('2');
   });
 });
+
+describe('reports deep-check (v0.46)', () => {
+  const seedSlabs = () => (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
+  it('seed slab rows give a non-zero stock valuation for the reports fallback', () => {
+    expect(stockValuation(seedSlabs())).toBeGreaterThan(0);
+    expect(stockValuation([])).toBe(0);
+  });
+});

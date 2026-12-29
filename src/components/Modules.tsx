@@ -5,7 +5,7 @@ import type { T } from "../copy";
 import { BlockPurchaseWorkspace } from "./BlockPurchase";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
-import { isBlank, hasDuplicateValue, isParseableDate, isValidMoney } from "./validation";
+import { isBlank, hasDuplicateValue, isParseableDate, isValidMoney } from "../validation";
 import { CreditorLedger } from "./CreditorLedger";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
@@ -144,10 +144,11 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const metrics = demo?.metrics || ["Total records","Updated today","Pending actions"];
   const metricValue = (label:string) => {
     if (page === "reports") {
+      const slabRows = (() => { const stored = readStoredRows("stonexa-module-slabInventory-v1"); return stored.length ? stored : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]); })();
       // v0.5: aggregate across demo stores instead of counting report rows
       if (label === "Slabs produced") { try { const j = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "{}") as { slabs?: unknown[] }; return String(Array.isArray(j.slabs) ? j.slabs.length : 0); } catch { return "0"; } }
-      if (label === "Stock valuation (₹)") return `₹${stockValuation(readStoredRows("stonexa-module-slabInventory-v1")).toLocaleString("en-IN")}`;
-      if (label === "Waste & rejection") { let kg = 0; try { const j = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "{}") as { waste?: { qty?: unknown }[] }; if (Array.isArray(j.waste)) kg = j.waste.reduce((s, w) => s + (parseFloat(String(w?.qty ?? "")) || 0), 0); } catch { /* ignore */ } const rej = readStoredRows("stonexa-module-slabInventory-v1").filter(r => r[5] === "Rejected").length; return `${kg} kg · ${rej}`; }
+      if (label === "Stock valuation (₹)") return `₹${stockValuation(slabRows).toLocaleString("en-IN")}`;
+      if (label === "Waste & rejection") { let kg = 0; try { const j = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "{}") as { waste?: { qty?: unknown }[] }; if (Array.isArray(j.waste)) kg = j.waste.reduce((s, w) => s + (parseFloat(String(w?.qty ?? "")) || 0), 0); } catch { /* ignore */ } const rej = slabRows.filter(r => r[5] === "Rejected").length; return `${kg} kg · ${rej}`; }
     }
     return metricValueFor(label, localRows);
   };
@@ -166,26 +167,26 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     if (page === "costReconciliation") { vals[4] = costReconciliationVariance(vals); }
     if (page === "costing") { const computed = costingComputed(vals); vals[5] = computed.production; vals[8] = computed.profit; }
     if (page === "workerPerformance") { vals[5] = workerEfficiency(vals); }
-    if (!vals[0]) {
+    if (isBlank(vals[0] ?? "")) {
       setNotice(isHindi ? "पहला पहचान/नाम वाला फ़ील्ड भरना जरूरी है।" : "The first ID/name field is required.");
       return;
     }
-    const duplicate = localRows.some((row, i) => i !== editIdx && String(row[0] ?? "").trim().toLowerCase() === vals[0].toLowerCase());
+    const duplicate = hasDuplicateValue(vals[0] ?? "", localRows.filter((_, i) => i !== editIdx).map(row => String(row[0] ?? "")));
     if (duplicate) {
       setNotice(isHindi ? "यह ID पहले से मौजूद है।" : "This ID already exists.");
       return;
     }
     for (let j = 0; j < columns.length; j++) {
       const value = vals[j] ?? "";
-      if (!value || value === "—") continue;
+      if (isBlank(value) || value === "—") continue;
       const header = columns[j] ?? "";
-      if (/DATE/i.test(header) && !Number.isFinite(Date.parse(value))) {
+      if (/DATE/i.test(header) && !isParseableDate(value)) {
         setNotice(isHindi ? `${header} में सही तारीख भरें (जैसे: 27 Dec 2026)।` : `Enter a valid date in ${header} (e.g. 27 Dec 2026).`);
         return;
       }
       if (/(₹|amount|cost|gst|debit|credit|balance|earnings|deductions|net pay|taxable|payable|salary)/i.test(header)) {
-        const amount = Number(value.replace(/[₹,\s]/g, ""));
-        if (!Number.isFinite(amount) || amount < 0) {
+        
+        if (!isValidMoney(value)) {
           setNotice(isHindi ? `${header} में सही राशि (0 या अधिक) भरें।` : `Enter a valid amount (0 or more) in ${header}.`);
           return;
         }
