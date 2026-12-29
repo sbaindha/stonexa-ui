@@ -4,6 +4,7 @@ import type { Language, Role } from "../types";
 import { canDo, logActivity } from "../data";
 import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, truckWeighment, calculateBlockChargeBreakdown, purchaseGst, royaltyAmount, transportAmount, reconcilePurchaseBills, creditorOutstanding, hasDuplicatePaymentReference } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, isBillTotalSufficientForPayments, isValidDateOnly } from "../blockPurchaseIntegrity";
+import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
 
@@ -20,6 +21,7 @@ type PurchaseDraft = {
 type PurchaseForm = Omit<PurchaseDraft, "id" | "status">;
 const emptyBlock = (): BlockMeasurement => ({ id: `TMP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`, supplierMark: "", length: "", width: "", height: "", weightTon: "", quality: "Standard", photoName: "", photoDataUrl: "", notes: "" });
 const KEY = "stonexa-block-purchase-drafts-v1";
+function supplierOutstandingForBill(bill: SupplierBill | undefined, invoice: number, expenses: number, paid: number): number { return bill ? creditorOutstanding(reconcilePurchaseBills({ supplierInvoiceTotal: invoice, supplierExpenses: expenses - (Number(bill.freight) || 0), freightAmount: Number(bill.freight) || 0, freightMode: bill.freightMode || "purchase_bill", paidAmount: paid }).supplierPayable, paid) : 0; }
 const emptyPaymentForm = (): SupplierPaymentForm => ({ date: localToday(), amount: "", mode: "Bank Transfer", reference: "", notes: "" });
 const emptyBillForm = (): SupplierBillForm => ({ invoiceNo: "", billDate: localToday(), taxableAmount: "", gstRate: "0", freightMode: "purchase_bill", transporterBillNo: "", transporterName: "", freight: "0", freightRate: "0", transportKm: "0", loadingExpense: "0", royalty: "0", royaltyRate: "0", otherExpense: "0", notes: "" });
 const emptyForm = (): PurchaseForm => ({ date: localToday(), supplier: "", granite: "", location: "Quarry", rate: "", vehicleNo: "", negotiatedBy: "", paymentTerms: "Credit", loading: "Supplier", transport: "Factory", notes: "", blocks: [], weighmentMode: "individual", grossWeightTon: "", tareWeightTon: "" });
@@ -27,7 +29,6 @@ function localToday(): string {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
-const isFutureDate = (d: string) => d > localToday();
 function isDraft(value: unknown): value is PurchaseDraft {
   if (!value || typeof value !== "object") return false;
   const row = value as Partial<PurchaseDraft>;
@@ -38,12 +39,12 @@ function isDraft(value: unknown): value is PurchaseDraft {
   const validStatus = row.status === "Draft" || row.status === "Inwarded";
   const validBill = row.supplierBill === undefined || (!!row.supplierBill && typeof row.supplierBill === "object" && [row.supplierBill.invoiceNo, row.supplierBill.billDate, row.supplierBill.taxableAmount, row.supplierBill.gstRate, row.supplierBill.freight, row.supplierBill.loadingExpense, row.supplierBill.royalty, row.supplierBill.otherExpense, row.supplierBill.notes, row.supplierBill.savedAt].every(item => typeof item === "string"));
   const validPayments = row.payments === undefined || (Array.isArray(row.payments) && row.payments.every(payment => !!payment && typeof payment.id === "string" && typeof payment.date === "string" && typeof payment.amount === "string" && Number.isFinite(Number(payment.amount)) && Number(payment.amount) > 0 && ["Cash", "Bank Transfer", "UPI", "Cheque", "Other"].includes(payment.mode)));
-  const validPurchaseDate = typeof row.date === "string" && isValidDateOnly(row.date);
-  const validBillValues = !row.supplierBill || (isValidDateOnly(row.supplierBill.billDate)
-    && [row.supplierBill.taxableAmount, row.supplierBill.gstRate, row.supplierBill.freight, row.supplierBill.loadingExpense, row.supplierBill.royalty, row.supplierBill.otherExpense].every(value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0)
+  const validPurchaseDate = typeof row.date === "string" && isValidDateOnly(row.date) && !isFutureDate(row.date);
+  const validBillValues = !row.supplierBill || (isValidDateOnly(row.supplierBill.billDate) && !isFutureDate(row.supplierBill.billDate)
+    && [row.supplierBill.taxableAmount, row.supplierBill.gstRate, row.supplierBill.freight, row.supplierBill.loadingExpense, row.supplierBill.royalty, row.supplierBill.otherExpense].every(value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 100000000)
     && Number(row.supplierBill.taxableAmount) > 0 && Number(row.supplierBill.gstRate) <= 100);
-  const validTransporterPayments = row.transporterPayments === undefined || (Array.isArray(row.transporterPayments) && row.transporterPayments.every(payment => !!payment && typeof payment.id === "string" && typeof payment.date === "string" && typeof payment.amount === "string" && Number.isFinite(Number(payment.amount)) && Number(payment.amount) > 0 && ["Cash", "Bank Transfer", "UPI", "Cheque", "Other"].includes(payment.mode) && isValidDateOnly(payment.date) && typeof payment.reference === "string" && typeof payment.notes === "string" && typeof payment.savedAt === "string") && !hasDuplicateIds(row.transporterPayments.map(payment => payment.id)));
-  const validPaymentDetails = (!row.payments || (row.payments.every(payment => isValidDateOnly(payment.date)
+  const validTransporterPayments = row.transporterPayments === undefined || (Array.isArray(row.transporterPayments) && row.transporterPayments.every(payment => !!payment && typeof payment.id === "string" && typeof payment.date === "string" && typeof payment.amount === "string" && Number.isFinite(Number(payment.amount)) && Number(payment.amount) > 0 && ["Cash", "Bank Transfer", "UPI", "Cheque", "Other"].includes(payment.mode) && isValidDateOnly(payment.date) && !isFutureDate(payment.date) && typeof payment.reference === "string" && typeof payment.notes === "string" && typeof payment.savedAt === "string") && !hasDuplicateIds(row.transporterPayments.map(payment => payment.id)));
+  const validPaymentDetails = (!row.payments || (row.payments.every(payment => isValidDateOnly(payment.date) && !isFutureDate(payment.date)
     && Number.isFinite(Number(payment.amount)) && Number(payment.amount) > 0
     && typeof payment.reference === "string" && typeof payment.notes === "string" && typeof payment.savedAt === "string")
     && !hasDuplicateIds(row.payments.map(payment => payment.id)))) && validTransporterPayments;
@@ -55,13 +56,14 @@ function isBlockMeasurement(value: unknown): value is BlockMeasurement {
   return typeof row.id === "string" && typeof row.supplierMark === "string" && typeof row.length === "string" && typeof row.width === "string" && typeof row.height === "string" && typeof row.quality === "string" && typeof row.photoName === "string" && typeof row.photoDataUrl === "string" && typeof row.notes === "string" && (row.permanentBlockId === undefined || typeof row.permanentBlockId === "string") && (row.inwardedAt === undefined || typeof row.inwardedAt === "string");
 }
 let droppedDraftCount = 0;
+function quarantineCorrupt() { try { const raw = localStorage.getItem(KEY); if (raw) localStorage.setItem(KEY + ".corrupt-backup", raw); } catch { /* ignore */ } droppedDraftCount = 1; }
 function readDrafts(): PurchaseDraft[] {
   droppedDraftCount = 0;
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const value: unknown = JSON.parse(raw);
-    if (!Array.isArray(value)) return [];
+    if (!Array.isArray(value)) { quarantineCorrupt(); return []; }
     const accepted: PurchaseDraft[] = [];
     const purchaseIds = new Set<string>();
     const permanentIds = new Set<string>();
@@ -79,7 +81,7 @@ function readDrafts(): PurchaseDraft[] {
       accepted.push({ ...row, payments: row.payments || [], blocks: blocks.map(block => ({ ...block, weightTon: typeof block.weightTon === "string" ? block.weightTon : "" })), weighmentMode: row.weighmentMode === "truck" ? "truck" : "individual", grossWeightTon: typeof row.grossWeightTon === "string" ? row.grossWeightTon : "", tareWeightTon: typeof row.tareWeightTon === "string" ? row.tareWeightTon : "" });
     }
     return accepted;
-  } catch { return []; }
+  } catch { quarantineCorrupt(); return []; }
 }
 function nextBlockId(rows: PurchaseDraft[], reserved: string[] = [], year?: number): string {
   const prefix = `BLK-${Number.isInteger(year) ? year : new Date().getFullYear()}-`;
@@ -91,8 +93,8 @@ function nextBlockId(rows: PurchaseDraft[], reserved: string[] = [], year?: numb
   }, 0);
   return `${prefix}${String(max + 1).padStart(4, "0")}`;
 }
-function nextPurchaseId(rows: PurchaseDraft[]): string {
-  const prefix = `BP-${new Date().getFullYear()}-`;
+function nextPurchaseId(rows: PurchaseDraft[], year?: number): string {
+  const prefix = `BP-${Number.isInteger(year) ? year : new Date().getFullYear()}-`;
   const max = rows.reduce((highest, row) => {
     if (!row.id.startsWith(prefix)) return highest;
     const suffix = Number(row.id.slice(prefix.length));
@@ -122,8 +124,10 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   const [paymentEditingId, setPaymentEditingId] = useState<string | null>(null);
   const [paymentForm, setPaymentForm] = useState<SupplierPaymentForm>(emptyPaymentForm);
   const [paymentNotice, setPaymentNotice] = useState("");
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
   const [paymentCreditor, setPaymentCreditor] = useState<"supplier" | "transporter">("supplier");
   const firstField = useRef<HTMLInputElement>(null);
+  const requestCloseMain = () => { const dirty = Boolean(editingId || form.supplier.trim() || form.granite.trim() || form.rate.trim() || form.blocks.length > 0); if (dirty && !window.confirm(hi ? "बिना सेव किए बंद करें? भरे हुए बदलाव हट जाएँगे।" : "Close without saving? Your entered changes will be discarded.")) return; setOpen(false); };
 
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify(drafts)); setStorageWarning(false); }
@@ -132,10 +136,10 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   useEffect(() => {
     if (!open) return;
     firstField.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") requestCloseMain(); };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, form, editingId]);
   useEffect(() => {
     if (!billEditingId) return;
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") setBillEditingId(null); };
@@ -209,8 +213,9 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const billAmounts = bill ? supplierBillAmounts({ taxableAmount: Number(bill.taxableAmount) || 0, gstRate: Number(bill.gstRate) || 0, freight: Number(bill.freight) || 0, loadingExpense: Number(bill.loadingExpense) || 0, royalty: Number(bill.royalty) || 0, otherExpense: Number(bill.otherExpense) || 0 }) : null;
     const invoice = billAmounts?.invoiceTotal || 0;
     const expenses = billAmounts?.expenses || 0;
+    const displayExpenses = bill && bill.freightMode === "transporter_bill" ? Math.max(0, expenses - (Number(bill.freight) || 0)) : expenses;
     const paid = (row.payments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
-    totals.blocks += row.blocks?.length || 0; totals.ton += ton; totals.valuation += valuation; totals.invoice += invoice; totals.expenses += expenses; totals.paid += paid; totals.outstanding += bill ? creditorOutstanding(reconcilePurchaseBills({ supplierInvoiceTotal: invoice, supplierExpenses: expenses - (Number(bill.freight) || 0), freightAmount: Number(bill.freight) || 0, freightMode: bill.freightMode || "purchase_bill", paidAmount: paid }).supplierPayable, paid) : 0;
+    totals.blocks += row.blocks?.length || 0; totals.ton += ton; totals.valuation += valuation; totals.invoice += invoice; totals.expenses += displayExpenses; totals.paid += paid; totals.outstanding += supplierOutstandingForBill(bill, invoice, expenses, paid);
     return totals;
   }, { blocks: 0, ton: 0, valuation: 0, invoice: 0, expenses: 0, paid: 0, outstanding: 0 }), [reportRows]);
   const supplierReportRows = useMemo(() => {
@@ -225,7 +230,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       const invoice = billAmounts?.invoiceTotal || 0;
       const expenses = billAmounts?.expenses || 0;
       const paid = (row.payments || []).reduce((sum,payment)=>sum+Number(payment.amount||0),0);
-      item.purchases += 1; item.blocks += row.blocks.length; item.ton += ton; item.valuation += blockPurchaseValue(ton, Number(row.rate)); item.paid += paid; item.outstanding += bill ? creditorOutstanding(reconcilePurchaseBills({ supplierInvoiceTotal: invoice, supplierExpenses: expenses - (Number(bill.freight) || 0), freightAmount: Number(bill.freight) || 0, freightMode: bill.freightMode || "purchase_bill", paidAmount: paid }).supplierPayable, paid) : 0; grouped.set(key,item);
+      item.purchases += 1; item.blocks += row.blocks.length; item.ton += ton; item.valuation += blockPurchaseValue(ton, Number(row.rate)); item.paid += paid; item.outstanding += supplierOutstandingForBill(bill, invoice, expenses, paid); grouped.set(key,item);
     });
     return [...grouped.values()].sort((a,b)=>a.supplier.localeCompare(b.supplier));
   }, [reportRows]);
@@ -233,7 +238,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const escapeCsv = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
     const rows: string[][] = kind === "purchase" ? [
       ["Purchase No", "Date", "Supplier", "Granite", "Location", "Status", "Rate INR per TON", "Block Count", "Weight TON", "Block Valuation INR", "Invoice Total INR", "Additional Expenses INR", "Paid INR", "Outstanding INR"],
-      ...reportRows.map(row => { const ton = row.blocks.reduce((sum, block) => sum + (Number(block.weightTon) || 0), 0); const valuation = blockPurchaseValue(ton, Number(row.rate)); const bill = row.supplierBill; const billAmounts = bill ? supplierBillAmounts({ taxableAmount: Number(bill.taxableAmount) || 0, gstRate: Number(bill.gstRate) || 0, freight: Number(bill.freight) || 0, loadingExpense: Number(bill.loadingExpense) || 0, royalty: Number(bill.royalty) || 0, otherExpense: Number(bill.otherExpense) || 0 }) : null; const invoice = billAmounts?.invoiceTotal || 0; const expenses = billAmounts?.expenses || 0; const paid = (row.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0); return [row.id,row.date,row.supplier,row.granite,row.location,row.status,row.rate,String(row.blocks.length),ton.toFixed(3),valuation.toFixed(2),invoice.toFixed(2),expenses.toFixed(2),paid.toFixed(2),(bill ? creditorOutstanding(reconcilePurchaseBills({ supplierInvoiceTotal: invoice, supplierExpenses: expenses - (Number(bill.freight) || 0), freightAmount: Number(bill.freight) || 0, freightMode: bill.freightMode || "purchase_bill", paidAmount: paid }).supplierPayable, paid) : 0).toFixed(2)]; })
+      ...reportRows.map(row => { const ton = row.blocks.reduce((sum, block) => sum + (Number(block.weightTon) || 0), 0); const valuation = blockPurchaseValue(ton, Number(row.rate)); const bill = row.supplierBill; const billAmounts = bill ? supplierBillAmounts({ taxableAmount: Number(bill.taxableAmount) || 0, gstRate: Number(bill.gstRate) || 0, freight: Number(bill.freight) || 0, loadingExpense: Number(bill.loadingExpense) || 0, royalty: Number(bill.royalty) || 0, otherExpense: Number(bill.otherExpense) || 0 }) : null; const invoice = billAmounts?.invoiceTotal || 0; const expenses = billAmounts?.expenses || 0; const displayExpenses = bill && bill.freightMode === "transporter_bill" ? Math.max(0, expenses - (Number(bill.freight) || 0)) : expenses; const paid = (row.payments||[]).reduce((sum,payment)=>sum+Number(payment.amount||0),0); return [row.id,row.date,row.supplier,row.granite,row.location,row.status,row.rate,String(row.blocks.length),ton.toFixed(3),valuation.toFixed(2),invoice.toFixed(2),displayExpenses.toFixed(2),paid.toFixed(2),supplierOutstandingForBill(bill, invoice, expenses, paid).toFixed(2)]; })
     ] : [
       ["Purchase No", "Permanent Block ID", "Temporary ID", "Supplier", "Granite", "Supplier Mark", "Length FT", "Width FT", "Height FT", "Volume CFT", "Weight TON", "Quality", "Inward Status"],
       ...reportRows.flatMap(row => row.blocks.map(block => [row.id,block.permanentBlockId || "",block.id,row.supplier,row.granite,block.supplierMark,block.length,block.width,block.height,(Number(block.length)*Number(block.width)*Number(block.height)).toFixed(2),block.weightTon,block.quality,row.status]))
@@ -268,7 +273,6 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setBillNotice("");
   };
   const paymentDraft = drafts.find(row => row.id === paymentEditingId);
-  const paymentBillTotal = paymentDraft?.supplierBill ? supplierBillAmounts({ taxableAmount: Number(paymentDraft.supplierBill.taxableAmount) || 0, gstRate: Number(paymentDraft.supplierBill.gstRate) || 0, freight: paymentDraft.supplierBill.freightMode === "transporter_bill" ? 0 : Number(paymentDraft.supplierBill.freight) || 0, loadingExpense: Number(paymentDraft.supplierBill.loadingExpense) || 0, royalty: Number(paymentDraft.supplierBill.royalty) || 0, otherExpense: Number(paymentDraft.supplierBill.otherExpense) || 0 }).landedTotal + (paymentDraft.supplierBill.freightMode === "transporter_bill" ? Number(paymentDraft.supplierBill.freight) || 0 : 0) : 0;
   const paymentPaid = paymentDraft?.payments?.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) || 0;
   const paymentReconciliation = paymentDraft?.supplierBill ? reconcilePurchaseBills({
     supplierInvoiceTotal: supplierBillAmounts({ taxableAmount: Number(paymentDraft.supplierBill.taxableAmount) || 0, gstRate: Number(paymentDraft.supplierBill.gstRate) || 0 }).invoiceTotal,
@@ -277,7 +281,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     freightMode: paymentDraft.supplierBill.freightMode || "purchase_bill",
     paidAmount: paymentPaid,
   }) : null;
-  const supplierPaymentOutstanding = creditorOutstanding(paymentReconciliation?.supplierPayable ?? paymentBillTotal, paymentPaid);
+  const supplierPaymentOutstanding = creditorOutstanding(paymentReconciliation?.supplierPayable ?? 0, paymentPaid);
   const transporterPaid = paymentDraft?.transporterPayments?.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) || 0;
   const transporterPaymentOutstanding = creditorOutstanding(paymentReconciliation?.transporterPayable ?? 0, transporterPaid);
   const activePayments = paymentCreditor === "supplier" ? (paymentDraft?.payments || []) : (paymentDraft?.transporterPayments || []);
@@ -287,24 +291,28 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (!canDo(role, "purchase", "add") || row.status !== "Inwarded" || !row.supplierBill) {
       setNotice(hi ? "भुगतान दर्ज करने से पहले inward और Supplier Bill आवश्यक है।" : "An inwarded purchase and supplier bill are required before recording payment."); return;
     }
-    setPaymentEditingId(row.id); setPaymentForm(emptyPaymentForm()); setPaymentCreditor("supplier"); setPaymentNotice("");
+    setPaymentEditingId(row.id); setPaymentForm(emptyPaymentForm()); setPaymentCreditor("supplier"); setPaymentNotice(""); setEditingPaymentId(null);
   };
+  const startEditPayment = (payment: SupplierPayment) => { setPaymentForm({ date: payment.date, amount: String(Number(payment.amount) || ""), mode: payment.mode, reference: payment.reference, notes: payment.notes }); setEditingPaymentId(payment.id); setPaymentNotice(""); };
   const savePayment = () => {
     if (!canDo(role, "purchase", "add")) { setPaymentNotice(hi ? "आपको भुगतान दर्ज करने की अनुमति नहीं है।" : "You do not have permission to record payments."); return; }
     if (!paymentEditingId || !paymentDraft || paymentDraft.status !== "Inwarded" || !paymentDraft.supplierBill) return;
     const amount = Number(paymentForm.amount);
     const outstanding = paymentCreditor === "supplier" ? supplierPaymentOutstanding : transporterPaymentOutstanding;
-    if (!isValidDateOnly(paymentForm.date) || isFutureDate(paymentForm.date) || !paymentForm.amount.trim() || !Number.isFinite(amount) || !isPaymentWithinOutstanding(amount, outstanding) || !["Cash", "Bank Transfer", "UPI", "Cheque", "Other"].includes(paymentForm.mode)) {
+    const editingOld = editingPaymentId ? ((paymentCreditor === "supplier" ? (paymentDraft.payments || []) : (paymentDraft.transporterPayments || [])).find(item => item.id === editingPaymentId) || null) : null;
+    const outstandingLimit = editingOld ? outstanding + (Number(editingOld.amount) || 0) : outstanding;
+    if (!isValidDateOnly(paymentForm.date) || isFutureDate(paymentForm.date) || isBlank(paymentForm.amount) || !isFiniteNumber(amount) || !isPaymentWithinOutstanding(amount, outstandingLimit) || !["Cash", "Bank Transfer", "UPI", "Cheque", "Other"].includes(paymentForm.mode)) {
       setPaymentNotice(hi ? "मान्य भुगतान राशि दर्ज करें। राशि संबंधित creditor के बकाया से अधिक नहीं हो सकती।" : "Enter a valid payment amount. It cannot exceed this creditor's outstanding balance."); return;
     }
     const reference = paymentForm.reference.trim();
     if (paymentForm.mode !== "Cash" && !reference) { setPaymentNotice(hi ? "गैर-नकद भुगतान के लिए संदर्भ संख्या जरूरी है।" : "A transaction reference is required for non-cash payments."); return; }
-    const allRefs = [...(paymentDraft.payments || []), ...(paymentDraft.transporterPayments || [])].map(item => item.reference);
+    if (paymentForm.mode === "UPI" && reference.includes("@") && !isValidUpiId(reference)) { setPaymentNotice(hi ? "सही UPI ID डालें (जैसे name@okbank) या transaction reference डालें।" : "Enter a valid UPI ID (e.g. name@okbank) or a transaction reference."); return; }
+    const allRefs = [...(paymentDraft.payments || []), ...(paymentDraft.transporterPayments || [])].filter(item => item.id !== editingPaymentId).map(item => item.reference);
     if (hasDuplicatePaymentReference(reference, allRefs)) { setPaymentNotice(hi ? "यह transaction reference पहले दर्ज है।" : "This transaction reference is already recorded."); return; }
-    const payment: SupplierPayment = { ...paymentForm, id: `PAY-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: new Date().toISOString() };
-    setDrafts(old => old.map(row => row.id === paymentEditingId ? (paymentCreditor === "supplier" ? { ...row, payments: [...(row.payments || []), payment] } : { ...row, transporterPayments: [...(row.transporterPayments || []), payment] }) : row));
+    const payment: SupplierPayment = editingOld ? { ...paymentForm, id: editingOld.id, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: editingOld.savedAt } : { ...paymentForm, id: `PAY-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: new Date().toISOString() };
+    setDrafts(old => old.map(row => row.id === paymentEditingId ? (paymentCreditor === "supplier" ? { ...row, payments: editingOld ? (row.payments || []).map(item => item.id === editingOld.id ? payment : item) : [...(row.payments || []), payment] } : { ...row, transporterPayments: editingOld ? (row.transporterPayments || []).map(item => item.id === editingOld.id ? payment : item) : [...(row.transporterPayments || []), payment] }) : row));
     logActivity(paymentEditingId, `${paymentCreditor} payment recorded`);
-    setPaymentForm(emptyPaymentForm()); setPaymentNotice(hi ? "भुगतान दर्ज हो गया।" : "Payment recorded. You can record another payment or close.");
+    setEditingPaymentId(null); setPaymentForm(emptyPaymentForm()); setPaymentNotice(hi ? "भुगतान दर्ज हो गया।" : "Payment recorded. You can record another payment or close.");
   };
   const removePayment = (row: PurchaseDraft, target: "supplier" | "transporter", paymentId: string) => {
     if (!canDo(role, "purchase", "add")) return;
@@ -316,12 +324,12 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (!canDo(role, "purchase", "add")) { setBillNotice(hi ? "आपको Supplier Bill सेव करने की अनुमति नहीं है।" : "You do not have permission to save supplier bills."); return; }
     if (!billEditingId || !billDraft || billDraft.status !== "Inwarded") return;
     const required = [billForm.gstRate, billForm.freightRate || "0", billForm.transportKm || "0", billForm.royaltyRate || "0", billForm.loadingExpense, billForm.otherExpense];
-    if (!billForm.invoiceNo.trim() || !isValidDateOnly(billForm.billDate) || isFutureDate(billForm.billDate) || required.some(value => value.trim() === "" || !Number.isFinite(Number(value)) || Number(value) < 0) || billValuation <= 0 || Number(billForm.gstRate) > 100 || required.some(value => Number(value) > 100000000)) {
+    if (isBlank(billForm.invoiceNo) || !isValidDateOnly(billForm.billDate) || isFutureDate(billForm.billDate) || required.some(value => !isNonNegativeNumber(value)) || billValuation <= 0 || toFiniteNumber(billForm.gstRate) > 100 || required.some(value => toFiniteNumber(value) > 100000000)) {
       setBillNotice(hi ? "Invoice No., Bill Date और मान्य taxable value / GST / expenses भरें।" : "Enter invoice number, bill date and valid taxable value, GST and expense amounts."); return;
     }
     const alreadyPaid = (billDraft.payments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
     const transporterAlreadyPaid = (billDraft.transporterPayments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
-    if (!isBillTotalSufficientForPayments(billLandedTotal, alreadyPaid) || (billForm.freightMode !== "transporter_bill" && transporterAlreadyPaid > 0) || (billForm.freightMode === "transporter_bill" && transporterAlreadyPaid > computedFreight + 0.005)) {
+    if (!isBillTotalSufficientForPayments(billLandedTotal - (billForm.freightMode === "transporter_bill" ? computedFreight : 0), alreadyPaid) || (billForm.freightMode !== "transporter_bill" && transporterAlreadyPaid > 0) || (billForm.freightMode === "transporter_bill" && transporterAlreadyPaid > computedFreight + 0.005)) {
       setBillNotice(hi ? "नया Bill Total पहले दर्ज भुगतान से कम नहीं हो सकता। पहले भुगतान/बिल का मिलान करें।" : "The revised bill total cannot be lower than payments already recorded. Reconcile the bill and payments first."); return;
     }
     const duplicate = hasDuplicateInvoice(drafts.flatMap(row => row.supplierBill ? [{ id: row.id, supplier: row.supplier, invoiceNo: row.supplierBill.invoiceNo }] : []), billEditingId, billDraft.supplier, billForm.invoiceNo);
@@ -349,19 +357,20 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const supplier = form.supplier.trim();
     const granite = form.granite.trim();
     if (!canDo(role, "purchase", "add")) { setNotice(hi ? "आपको Purchase Draft सेव करने की अनुमति नहीं है।" : "You do not have permission to save purchase drafts."); return; }
-    if (!isValidDateOnly(form.date) || isFutureDate(form.date) || !supplier || !granite || !form.rate.trim() || !Number.isFinite(rate) || rate <= 0 || rate > 100000000) {
+    if (!isValidDateOnly(form.date) || isFutureDate(form.date) || !supplier || !granite || isBlank(form.rate) || !isPositiveNumber(rate) || rate > 100000000) {
       setNotice(hi ? "खरीद तारीख, सप्लायर, ग्रेनाइट और मान्य Negotiated Rate भरें।" : "Enter the purchase date, supplier, granite and a valid negotiated rate."); return;
     }
+    if (!isBlank(form.vehicleNo ?? "") && !isValidVehicleNo(form.vehicleNo ?? "")) { flagInvalid(fieldByLabel(document.querySelector(".bp-purchase-modal") ?? document, "Vehicle")); setNotice(hi ? "सही Vehicle No. भरें (जैसे RJ08 TX 4412) या खाली छोड़ें।" : "Enter a valid vehicle number (e.g. RJ08 TX 4412) or leave it blank."); return; }
     const hasAnyWeighment = form.blocks.some(block => block.weightTon.trim()) || form.grossWeightTon.trim() || form.tareWeightTon.trim();
     if (hasAnyWeighment) {
-      if (!form.blocks.length || form.blocks.some(block => !block.weightTon.trim() || !Number.isFinite(Number(block.weightTon)) || Number(block.weightTon) <= 0)) {
+      if (!form.blocks.length || form.blocks.some(block => !isPositiveNumber(block.weightTon))) {
         setNotice(hi ? "हर ब्लॉक का मान्य वजन TON में दर्ज करें।" : "Enter a valid TON weight for every block."); return;
       }
-      if (form.weighmentMode === "truck" && (!form.grossWeightTon.trim() || !form.tareWeightTon.trim() || !Number.isFinite(truckNet) || Number(form.grossWeightTon) <= 0 || Number(form.tareWeightTon) < 0 || truckNet <= 0 || !truckCheck.valid)) {
+      if (form.weighmentMode === "truck" && (isBlank(form.grossWeightTon) || isBlank(form.tareWeightTon) || !isFiniteNumber(truckNet) || !isPositiveNumber(form.grossWeightTon) || !isNonNegativeNumber(form.tareWeightTon) || !isPositiveNumber(truckNet) || !truckCheck.valid)) {
         setNotice(hi ? "Truck Net Weight (Gross − Tare) और Block Allocation का मिलान 0.01 TON के भीतर होना चाहिए।" : "Truck net weight (gross − tare) must reconcile with block allocations within 0.01 TON."); return;
       }
     }
-    if (form.blocks.some(block => ![block.length, block.width, block.height].every(value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 500) || (block.weightTon.trim() !== "" && (!Number.isFinite(Number(block.weightTon)) || Number(block.weightTon) <= 0 || Number(block.weightTon) > 10000)))) { setNotice(hi ? "ब्लॉक माप 0 से 500 ft के बीच और वजन 10000 TON तक होना चाहिए।" : "Block dimensions must be above 0 and up to 500 ft, and block weight up to 10000 TON."); return; }
+    if (form.blocks.some(block => ![block.length, block.width, block.height].every(value => isPositiveNumber(value) && toFiniteNumber(value) <= 500) || (block.weightTon.trim() !== "" && (!isPositiveNumber(block.weightTon) || toFiniteNumber(block.weightTon) > 10000)))) { setNotice(hi ? "ब्लॉक माप 0 से 500 ft के बीच और वजन 10000 TON तक होना चाहिए।" : "Block dimensions must be above 0 and up to 500 ft, and block weight up to 10000 TON."); return; }
     if (hasDuplicateIds(form.blocks.map(block => block.id))) {
       setNotice(hi ? "ब्लॉक की Temporary ID दोहराई गई है।" : "Duplicate temporary block IDs detected."); return;
     }
@@ -371,7 +380,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       logActivity(editingId, "updated");
       setNotice(hi ? `ड्राफ्ट ${editingId} अपडेट हुआ।` : `Draft ${editingId} updated.`);
     } else {
-      const id = nextPurchaseId(drafts);
+      const id = nextPurchaseId(drafts, Number(form.date.slice(0, 4)) || undefined);
       if (drafts.some(row => row.id.toLocaleLowerCase() === id.toLocaleLowerCase())) {
         setNotice(hi ? "Purchase ID पहले से मौजूद है। रिकॉर्ड जाँचें।" : "Purchase ID already exists. Review the stored records."); return;
       }
@@ -388,13 +397,13 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     }
     if (!editingId && !canDo(role, "purchase", "add")) { setNotice(hi ? "नया ड्राफ्ट बनाने की अनुमति नहीं है।" : "You do not have permission to create a new purchase draft."); return; }
     const rate = Number(form.rate);
-    if (!isValidDateOnly(form.date) || isFutureDate(form.date) || !form.supplier.trim() || !form.granite.trim() || !form.rate.trim() || !Number.isFinite(rate) || rate <= 0 || rate > 100000000) {
+    if (!isValidDateOnly(form.date) || isFutureDate(form.date) || isBlank(form.supplier) || isBlank(form.granite) || isBlank(form.rate) || !isPositiveNumber(rate) || rate > 100000000) {
       setNotice(hi ? "Inward से पहले खरीद की सभी अनिवार्य जानकारी और दर भरें।" : "Complete all required purchase details and a valid rate before inward."); return;
     }
-    if (form.blocks.length === 0 || form.blocks.some(block => ![block.length, block.width, block.height].every(value => value.trim() && Number.isFinite(Number(value)) && Number(value) > 0 && Number(value) <= 500) || !block.weightTon.trim() || !Number.isFinite(Number(block.weightTon)) || Number(block.weightTon) <= 0 || Number(block.weightTon) > 10000)) {
+    if (form.blocks.length === 0 || form.blocks.some(block => ![block.length, block.width, block.height].every(value => isPositiveNumber(value) && toFiniteNumber(value) <= 500) || !isPositiveNumber(block.weightTon) || toFiniteNumber(block.weightTon) > 10000)) {
       setNotice(hi ? "Inward के लिए हर ब्लॉक का माप और मान्य वजन TON में आवश्यक है।" : "Every block must have dimensions and a valid weight in TON before inward."); return;
     }
-    if (form.weighmentMode === "truck" && (!form.grossWeightTon.trim() || !form.tareWeightTon.trim() || !Number.isFinite(truckNet) || Number(form.grossWeightTon) <= 0 || Number(form.tareWeightTon) < 0 || truckNet <= 0 || !truckCheck.valid)) {
+    if (form.weighmentMode === "truck" && (isBlank(form.grossWeightTon) || isBlank(form.tareWeightTon) || !isFiniteNumber(truckNet) || !isPositiveNumber(form.grossWeightTon) || !isNonNegativeNumber(form.tareWeightTon) || !isPositiveNumber(truckNet) || !truckCheck.valid)) {
       setNotice(hi ? "Truck Net Weight और Block Allocation का मिलान 0.01 TON के भीतर करें।" : "Reconcile truck net weight and block allocations within 0.01 TON."); return;
     }
     if (editingId && drafts.find(row => row.id === editingId)?.status === "Inwarded") {
@@ -403,7 +412,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (hasDuplicateIds(form.blocks.map(block => block.id))) {
       setNotice(hi ? "Duplicate Temporary Block ID के कारण inward रोक दिया गया।" : "Inward stopped because duplicate temporary block IDs were found."); return;
     }
-    const purchaseId = editingId || nextPurchaseId(drafts);
+    const purchaseId = editingId || nextPurchaseId(drafts, Number(form.date.slice(0, 4)) || undefined);
     const existing = drafts.find(row => row.id === purchaseId);
     const reserved: string[] = [];
     const inwardedAt = new Date().toISOString();
@@ -425,7 +434,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   };
   const addBlock = () => {
     const length = Number(blockEntry.length), width = Number(blockEntry.width), height = Number(blockEntry.height);
-    if (!blockEntry.length.trim() || !blockEntry.width.trim() || !blockEntry.height.trim() || ![length, width, height].every(v => Number.isFinite(v) && v > 0 && v <= 500)) {
+    if (isBlank(blockEntry.length) || isBlank(blockEntry.width) || isBlank(blockEntry.height) || ![length, width, height].every(v => isPositiveNumber(v) && v <= 500)) {
       setBlockNotice(hi ? "लंबाई, चौड़ाई और ऊँचाई 0 से अधिक तथा 500 फीट तक दर्ज करें।" : "Enter valid length, width and height (greater than 0 and up to 500 ft)."); return;
     }
     if (form.blocks.some(block => block.id === blockEntry.id)) {
@@ -461,7 +470,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setNotice(hi ? `ड्राफ्ट ${row.id} हटाया गया।` : `Draft ${row.id} deleted.`);
   };
 
-  const inwardReady = form.date.trim() !== "" && !isFutureDate(form.date) && form.supplier.trim() !== "" && form.granite.trim() !== "" && isValidDateOnly(form.date) && form.rate.trim() !== "" && Number.isFinite(Number(form.rate)) && Number(form.rate) > 0 && Number(form.rate) <= 100000000 && form.blocks.length > 0 && form.blocks.every(b => [b.length, b.width, b.height].every(v => v.trim() !== "" && Number.isFinite(Number(v)) && Number(v) > 0 && Number(v) <= 500) && b.weightTon.trim() !== "" && Number.isFinite(Number(b.weightTon)) && Number(b.weightTon) > 0 && Number(b.weightTon) <= 10000) && (form.weighmentMode !== "truck" || truckCheck.valid);
+  const inwardReady = !isBlank(form.date) && !isFutureDate(form.date) && !isBlank(form.supplier) && !isBlank(form.granite) && isValidDateOnly(form.date) && !isBlank(form.rate) && isPositiveNumber(form.rate) && toFiniteNumber(form.rate) <= 100000000 && form.blocks.length > 0 && form.blocks.every(b => [b.length, b.width, b.height].every(v => isPositiveNumber(v) && toFiniteNumber(v) <= 500) && isPositiveNumber(b.weightTon) && toFiniteNumber(b.weightTon) <= 10000) && (form.weighmentMode !== "truck" || truckCheck.valid);
   return <div className="module-workspace block-purchase-workspace">
     <PageHeading icon={<Boxes size={14}/>} eyebrow="STONEXA / BLOCK PURCHASE" title={hi ? "ब्लॉक खरीद" : "Block Purchase"} subtitle={hi ? "TON आधारित खरीद, पहले माप और Negotiated Rate के अनुसार खरीद ड्राफ्ट बनाएँ।" : "Create purchase drafts for TON-based buying, pre-purchase measurement and negotiated rates."}><button className="primary-btn" type="button" onClick={start} disabled={!canDo(role, "purchase", "add")}><Plus size={16}/>{hi ? "नई खरीद" : "New Purchase"}</button></PageHeading>
     {storageWarning && <div className="module-notice" role="alert"><CircleAlert size={16}/>{hi ? "ब्राउज़र स्टोरेज में सेव नहीं हो पाया। इस सत्र के बाद बदलाव सुरक्षित नहीं रहेंगे।" : "Browser storage is unavailable. Changes may not persist after this session."}</div>}
@@ -480,7 +489,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
         {filteredDrafts.length === 0 && <tr><td colSpan={12} className="module-no-results">{drafts.length === 0 ? (hi ? "अभी कोई खरीद ड्राफ्ट नहीं है। नई खरीद से शुरुआत करें।" : "No purchase drafts yet. Start with New Purchase.") : (hi ? "आपकी खोज से कोई ड्राफ्ट नहीं मिला।" : "No drafts match your search.")}</td></tr>}
       </tbody></table></div><div className="module-records-foot"><span>{hi ? "डेमो UI · डेटा केवल इसी ब्राउज़र में सेव है; सर्वर/अकाउंटिंग से कनेक्ट नहीं है।" : "Demo UI · data is stored in this browser only; not connected to server or accounting."}</span><span>{filteredDrafts.length} / {drafts.length}</span></div>
     </section>
-    {open && <Modal className="bp-purchase-modal" icon={<Boxes size={20}/>} title={hi ? (editingId ? "ब्लॉक खरीद ड्राफ्ट संपादित करें" : "नई ब्लॉक खरीद") : (editingId ? "Edit Block Purchase Draft" : "New Block Purchase")} description={hi ? "खरीद की बेसिक और Negotiation जानकारी" : "Purchase basics, block measurement, weighment and valuation — saved as one draft."} labelledBy="block-purchase-dialog-title" describedBy="block-purchase-dialog-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={() => setOpen(false)} onSubmit={save} footer={<><span className="bp-modal-summary">{form.blocks.length} {hi ? "ब्लॉक" : "blocks"} · {measuredTon.toFixed(3)} TON · <strong>₹{purchaseValue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong></span><span className="bp-modal-footer-actions"><button type="button" className="secondary-btn" onClick={() => setOpen(false)}>{hi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><Save size={15}/>{hi ? (editingId ? "बदलाव सेव करें" : "ड्राफ्ट सेव करें") : (editingId ? "Save Changes" : "Save Draft")}</button></span></>} footerNote={hi ? "माप इसी ड्राफ्ट के साथ सेव होंगे; Weighment और TON मूल्यांकन ड्राफ्ट में दर्ज हो सकता है; स्टॉक पोस्टिंग नहीं होती।" : "Measurements and draft weighment are saved here; no stock is posted."} headerExtra={<>
+    {open && <Modal className="bp-purchase-modal" icon={<Boxes size={20}/>} title={hi ? (editingId ? "ब्लॉक खरीद ड्राफ्ट संपादित करें" : "नई ब्लॉक खरीद") : (editingId ? "Edit Block Purchase Draft" : "New Block Purchase")} description={hi ? "खरीद की बेसिक और Negotiation जानकारी" : "Purchase basics, block measurement, weighment and valuation — saved as one draft."} labelledBy="block-purchase-dialog-title" describedBy="block-purchase-dialog-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={requestCloseMain} onSubmit={save} footer={<><span className="bp-modal-summary">{form.blocks.length} {hi ? "ब्लॉक" : "blocks"} · {measuredTon.toFixed(3)} TON · <strong>₹{purchaseValue.toLocaleString("en-IN", { maximumFractionDigits: 2 })}</strong></span><span className="bp-modal-footer-actions"><button type="button" className="secondary-btn" onClick={requestCloseMain}>{hi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><Save size={15}/>{hi ? (editingId ? "बदलाव सेव करें" : "ड्राफ्ट सेव करें") : (editingId ? "Save Changes" : "Save Draft")}</button></span></>} footerNote={hi ? "माप इसी ड्राफ्ट के साथ सेव होंगे; Weighment और TON मूल्यांकन ड्राफ्ट में दर्ज हो सकता है; स्टॉक पोस्टिंग नहीं होती।" : "Measurements and draft weighment are saved here; no stock is posted."} headerExtra={<>
       {notice && <div className="module-notice" role="status">{notice}</div>}<nav className="bp-stepnav" aria-label={hi ? "चरण" : "Purchase steps"}>{[["bp-basics-title", "1", hi ? "बेसिक्स" : "Basics"], ["bp-measurement-title", "2", hi ? "ब्लॉक" : "Blocks"], ["bp-weighment-title", "3", hi ? "वजन" : "Weighment"], ["bp-valuation-title", "4", hi ? "मूल्य" : "Valuation"], ["bp-inward-title", "5", hi ? "Inward" : "Inward"]].map(([id, num, label]) => <button key={id} type="button" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}><span className="bp-step-num" aria-hidden="true">{num}</span>{label}</button>)}</nav></>}><section className="bp-basics-section" aria-labelledby="bp-basics-title"><div className="bp-measurement-heading"><div><h3 id="bp-basics-title">{hi ? "चरण 1 · खरीद की बेसिक जानकारी" : "Step 1 · Purchase Basics"}</h3><p>{hi ? "तारीख, सप्लायर, ग्रेनाइट और Negotiated Rate दर्ज करें।" : "Date, supplier, granite and the negotiated rate."}</p></div></div><div className="master-form-grid">
         <label>{hi ? "खरीद तारीख" : "Purchase Date"} <span className="bp-required" aria-hidden="true">*</span><input ref={firstField} type="date" value={form.date} onChange={e => update("date", e.target.value)} required/></label>
         <label>{hi ? "सप्लायर" : "Supplier"} <span className="bp-required" aria-hidden="true">*</span><input value={form.supplier} onChange={e => update("supplier", e.target.value)} placeholder={hi ? "सप्लायर का नाम" : "Supplier name"} required maxLength={120}/></label>
@@ -532,10 +541,10 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       </section>
     </Modal>}
     {paymentEditingId && paymentDraft && <Modal className="bp-bill-modal" title={hi ? "चरण 7 · Supplier Payment & Ledger" : "Step 7 · Supplier Payment & Ledger"} description={`${paymentDraft.id} · ${paymentDraft.supplier}`} labelledBy="bp-payment-title" describedBy="bp-payment-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={() => setPaymentEditingId(null)} footer={<><button type="button" className="secondary-btn" onClick={() => setPaymentEditingId(null)}>{hi ? "बंद करें" : "Close"}</button><button type="button" className="primary-btn" disabled={activeOutstanding <= 0} onClick={savePayment}><Save size={15}/>{hi ? "भुगतान दर्ज करें" : "Record Payment"}</button></>}>
-      <div className="bp-bill-summary"><span>{hi ? "Supplier Payable" : "Supplier Payable"}<strong>₹{(paymentReconciliation?.supplierPayable ?? paymentBillTotal).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Payable" : "Transporter Payable"}<strong>₹{(paymentReconciliation?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "कुल देय" : "Total Payable"}<strong>₹{(paymentReconciliation?.totalPayable ?? paymentBillTotal).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Supplier Paid" : "Supplier Paid"}<strong>₹{paymentPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Paid" : "Transporter Paid"}<strong>₹{transporterPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span className="bp-bill-grand-total">{hi ? "कुल बकाया" : "Total Outstanding"}<strong>₹{(supplierPaymentOutstanding + transporterPaymentOutstanding).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span></div>
+      <div className="bp-bill-summary"><span>{hi ? "Supplier Payable" : "Supplier Payable"}<strong>₹{(paymentReconciliation?.supplierPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Payable" : "Transporter Payable"}<strong>₹{(paymentReconciliation?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "कुल देय" : "Total Payable"}<strong>₹{(paymentReconciliation?.totalPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Supplier Paid" : "Supplier Paid"}<strong>₹{paymentPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Paid" : "Transporter Paid"}<strong>₹{transporterPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span className="bp-bill-grand-total">{hi ? "कुल बकाया" : "Total Outstanding"}<strong>₹{(supplierPaymentOutstanding + transporterPaymentOutstanding).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span></div>
       <div className="bp-bill-form-grid">
         <label className="full-width">{hi ? "भुगतान किसे?" : "Pay To"}<select value={paymentCreditor} onChange={e => { setPaymentCreditor(e.target.value as "supplier" | "transporter"); setPaymentForm(emptyPaymentForm()); setPaymentNotice(""); }}><option value="supplier">Supplier · {paymentDraft.supplier}</option>{(paymentReconciliation?.transporterPayable || 0) > 0 && <option value="transporter">Transporter · Separate Freight Bill</option>}</select></label>
-        <div className="full-width bp-inline-notice">{paymentCreditor === "supplier" ? (hi ? "Supplier" : "Supplier") : (hi ? "Transporter" : "Transporter")} · {hi ? "कुल देय" : "Payable"}: ₹{(paymentCreditor === "supplier" ? paymentReconciliation?.supplierPayable ?? paymentBillTotal : paymentReconciliation?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "भुगतान" : "Paid"}: ₹{activePaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "बकाया" : "Outstanding"}: ₹{activeOutstanding.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</div>
+        <div className="full-width bp-inline-notice">{paymentCreditor === "supplier" ? (hi ? "Supplier" : "Supplier") : (hi ? "Transporter" : "Transporter")} · {hi ? "कुल देय" : "Payable"}: ₹{(paymentCreditor === "supplier" ? paymentReconciliation?.supplierPayable ?? 0 : paymentReconciliation?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "भुगतान" : "Paid"}: ₹{activePaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "बकाया" : "Outstanding"}: ₹{activeOutstanding.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</div>
         <label>{hi ? "भुगतान तारीख" : "Payment Date"} <span className="bp-required" aria-hidden="true">*</span><input type="date" value={paymentForm.date} onChange={e => setPaymentForm(old => ({...old,date:e.target.value}))}/></label>
         <label>{hi ? "भुगतान राशि (₹)" : "Payment Amount (₹)"} <span className="bp-required" aria-hidden="true">*</span><input type="number" min="0.01" max={activeOutstanding} step="0.01" value={paymentForm.amount} onChange={e => setPaymentForm(old => ({...old,amount:e.target.value}))}/></label>
         <label>{hi ? "भुगतान माध्यम" : "Payment Mode"}<select value={paymentForm.mode} onChange={e => setPaymentForm(old => ({...old,mode:e.target.value as SupplierPaymentForm["mode"]}))}><option>Bank Transfer</option><option>UPI</option><option>Cash</option><option>Cheque</option><option>Other</option></select></label>
@@ -544,7 +553,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       </div>
       {paymentNotice && <p className="bp-inline-notice" role="alert">{paymentNotice}</p>}
       <h3>{paymentCreditor === "supplier" ? (hi ? "Supplier भुगतान इतिहास" : "Supplier Payment History") : (hi ? "Transporter भुगतान इतिहास" : "Transporter Payment History")}</h3>
-      <div className="bp-block-table-wrap" role="region" tabIndex={0} aria-label={hi ? "ब्लॉक विवरण की स्क्रॉल होने वाली तालिका" : "Scrollable block details table"}><table className="module-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "राशि" : "Amount"}</th><th>{hi ? "माध्यम" : "Mode"}</th><th>{hi ? "रेफरेंस" : "Reference"}</th><th>{hi ? "कार्रवाई" : "Action"}</th></tr></thead><tbody>{activePayments.map(payment => <tr key={payment.id}><td>{payment.date}</td><td>₹{Number(payment.amount).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>{payment.mode}</td><td>{payment.reference || "—"}</td><td><button type="button" className="text-link danger-link" disabled={!canDo(role, "purchase", "add")} onClick={() => removePayment(paymentDraft, paymentCreditor, payment.id)}><Trash2 size={13}/>{hi ? "हटाएँ" : "Remove"}</button></td></tr>)}{!activePayments.length && <tr><td colSpan={5}>{hi ? "अभी कोई भुगतान दर्ज नहीं है।" : "No payments recorded yet."}</td></tr>}</tbody></table></div>
+      <div className="bp-block-table-wrap" role="region" tabIndex={0} aria-label={hi ? "ब्लॉक विवरण की स्क्रॉल होने वाली तालिका" : "Scrollable block details table"}><table className="module-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "राशि" : "Amount"}</th><th>{hi ? "माध्यम" : "Mode"}</th><th>{hi ? "रेफरेंस" : "Reference"}</th><th>{hi ? "कार्रवाई" : "Action"}</th></tr></thead><tbody>{activePayments.map(payment => <tr key={payment.id}><td>{payment.date}</td><td>₹{Number(payment.amount).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2})}</td><td>{payment.mode}</td><td>{payment.reference || "—"}</td><td><button type="button" className="text-link" disabled={!canDo(role, "purchase", "add")} onClick={() => startEditPayment(payment)}><Pencil size={13}/>{hi ? "संपादित करें" : "Edit"}</button><button type="button" className="text-link danger-link" disabled={!canDo(role, "purchase", "add")} onClick={() => removePayment(paymentDraft, paymentCreditor, payment.id)}><Trash2 size={13}/>{hi ? "हटाएँ" : "Remove"}</button></td></tr>)}{!activePayments.length && <tr><td colSpan={5}>{hi ? "अभी कोई भुगतान दर्ज नहीं है।" : "No payments recorded yet."}</td></tr>}</tbody></table></div>
       <p className="bp-measurement-footnote">{hi ? "Supplier और Transporter के भुगतान अलग-अलग browser-local histories में रखे जाते हैं। यह वास्तविक bank verification या accounting ledger posting नहीं है।" : "Supplier and transporter payments are stored in separate browser-local histories. This is not bank verification or a production accounting-ledger posting."}</p>
     </Modal>}
     {billEditingId && billDraft && <Modal className="bp-bill-modal" title={hi ? "चरण 6 · Supplier Bill & Expenses" : "Step 6 · Supplier Bill & Additional Expenses"} description={`${billDraft.id} · ${billDraft.supplier} · ${hi ? "Inward purchase के लिए बिल दर्ज करें" : "Record the supplier invoice for this inwarded purchase"}`} labelledBy="bp-bill-title" describedBy="bp-bill-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={() => setBillEditingId(null)} footer={<><button type="button" className="secondary-btn" onClick={() => setBillEditingId(null)}>{hi ? "रद्द करें" : "Cancel"}</button><button type="button" className="primary-btn" onClick={saveBill}><Save size={15}/>{hi ? "Supplier Bill सेव करें" : "Save Supplier Bill"}</button></>}>

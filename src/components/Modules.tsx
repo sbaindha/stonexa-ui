@@ -5,7 +5,9 @@ import type { T } from "../copy";
 import { BlockPurchaseWorkspace } from "./BlockPurchase";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
-import { isBlank, hasDuplicateValue, isParseableDate, isValidMoney } from "../validation";
+import { isBlank, hasDuplicateValue, isParseableDate, isValidMoney, isPercent, flagInvalid, fieldAt } from "../validation";
+import { sanitizeText } from "../security";
+import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
@@ -115,6 +117,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const desc = descriptions[page] || ["Manage this factory workspace module.","इस फैक्ट्री मॉड्यूल को प्रबंधित करें।"];
   const [savedFilters] = useState(() => { try { const r = JSON.parse(localStorage.getItem(`stonexa-filters-${page}-v1`) ?? "null") as { q?: unknown; s?: unknown; d?: unknown } | null; return { q: typeof r?.q === "string" ? r.q : "", s: typeof r?.s === "string" ? r.s : "", d: typeof r?.d === "string" ? r.d : "" }; } catch { return { q: "", s: "", d: "" }; } });
   const [query,setQuery] = useState(savedFilters.q);
+  const debouncedQuery = useDebouncedValue(query);
   const [notice,setNotice] = useState("");
   const storageKey = `stonexa-module-${page}-v1`;
   const [localRows,setLocalRows] = useState<string[][]>(() => { try { const raw = localStorage.getItem(`stonexa-module-${page}-v1`); if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed) && parsed.every(r => Array.isArray(r) && r.every(c => typeof c === "string"))) return parsed as string[][]; } } catch { /* invalid stored data: fall back to demo rows */ } return (demo?.rows || []).map(r => [...r]); });
@@ -134,7 +137,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const dateColIdx = columns.findIndex(c => c === "DATE");
   const monthOf = (v: string) => { const parts = v.trim().split(/\s+/); return parts.length > 1 ? parts.slice(1).join(" ") : v; };
   const dateOptions = dateColIdx >= 0 ? [...new Set(localRows.map(r => monthOf(r[dateColIdx] ?? "")).filter(Boolean))].sort() : [];
-  const indexedRaw = localRows.map((r,i) => [r,i] as const).filter(([r]) => r.join(" ").toLowerCase().includes(query.toLowerCase()) && (!statusFilter || statusColIdx < 0 || (r[statusColIdx] ?? "") === statusFilter) && (!dateFilter || dateColIdx < 0 || monthOf(r[dateColIdx] ?? "") === dateFilter));
+  const indexedRaw = localRows.map((r,i) => [r,i] as const).filter(([r]) => r.join(" ").toLowerCase().includes(debouncedQuery.toLowerCase()) && (!statusFilter || statusColIdx < 0 || (r[statusColIdx] ?? "") === statusFilter) && (!dateFilter || dateColIdx < 0 || monthOf(r[dateColIdx] ?? "") === dateFilter));
   const indexed = sortCol !== null ? [...indexedRaw].sort((a,b) => compareCell(a[0][sortCol] ?? "", b[0][sortCol] ?? "") * sortDir) : indexedRaw;
   const totalPages = Math.max(1, Math.ceil(indexed.length / pageSize));
   const safePage = Math.min(pageNum, totalPages);
@@ -162,17 +165,19 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const openEdit = (idx:number) => { setEditIdx(idx); setFormValues(columns.map((_,j) => localRows[idx]?.[j] ?? "")); setFormOpen(true); };
   const saveForm = (e:FormEvent) => {
     e.preventDefault();
-    const vals = formValues.map(v => v.trim());
+    const vals = formValues.map(v => sanitizeText(v));
     if (page === "blockCosting") { const computed = blockCostingComputed(vals); vals[8] = computed.total; vals[10] = computed.perSqFt; }
     if (page === "costReconciliation") { vals[4] = costReconciliationVariance(vals); }
     if (page === "costing") { const computed = costingComputed(vals); vals[5] = computed.production; vals[8] = computed.profit; }
     if (page === "workerPerformance") { vals[5] = workerEfficiency(vals); }
     if (isBlank(vals[0] ?? "")) {
+      flagInvalid(fieldAt(document.querySelector(".app-modal") ?? document, 0));
       setNotice(isHindi ? "पहला पहचान/नाम वाला फ़ील्ड भरना जरूरी है।" : "The first ID/name field is required.");
       return;
     }
     const duplicate = hasDuplicateValue(vals[0] ?? "", localRows.filter((_, i) => i !== editIdx).map(row => String(row[0] ?? "")));
     if (duplicate) {
+      flagInvalid(fieldAt(document.querySelector(".app-modal") ?? document, 0));
       setNotice(isHindi ? "यह ID पहले से मौजूद है।" : "This ID already exists.");
       return;
     }
@@ -181,15 +186,22 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       if (isBlank(value) || value === "—") continue;
       const header = columns[j] ?? "";
       if (/DATE/i.test(header) && !isParseableDate(value)) {
+        flagInvalid(fieldAt(document.querySelector(".app-modal") ?? document, j));
         setNotice(isHindi ? `${header} में सही तारीख भरें (जैसे: 27 Dec 2026)।` : `Enter a valid date in ${header} (e.g. 27 Dec 2026).`);
         return;
       }
       if (/(₹|amount|cost|gst|debit|credit|balance|earnings|deductions|net pay|taxable|payable|salary)/i.test(header)) {
         
         if (!isValidMoney(value)) {
+          flagInvalid(fieldAt(document.querySelector(".app-modal") ?? document, j));
           setNotice(isHindi ? `${header} में सही राशि (0 या अधिक) भरें।` : `Enter a valid amount (0 or more) in ${header}.`);
           return;
         }
+      }
+      if (/%|PERCENT|EFFICIENCY/i.test(header) && !isPercent(value.replace(/%$/, ""))) {
+        flagInvalid(fieldAt(document.querySelector(".app-modal") ?? document, j));
+        setNotice(isHindi ? `${header} में प्रतिशत (0-100) सही भरें।` : `Enter a valid percentage (0-100) in ${header}.`);
+        return;
       }
     }
     const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;

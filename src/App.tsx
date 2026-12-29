@@ -4,6 +4,7 @@ import { copy } from "./copy";
 import { navGroups, readApprovals } from "./data";
 import { SupervisorDashboard, Dashboard } from "./components/Dashboard";
 import { Login } from "./components/Login";
+import Modal from "./components/Modal";
 const WorkerHome = lazy(() => import("./components/Worker").then(m => ({ default: m.WorkerHome })));
 const ProductionTask = lazy(() => import("./components/Worker").then(m => ({ default: m.ProductionTask })));
 const MastersWorkspace = lazy(() => import("./components/Masters").then(m => ({ default: m.MastersWorkspace })));
@@ -31,6 +32,7 @@ function App() {
   const [showNotifications, setShowNotifications] = useState(false);
   const [notice, setNotice] = useState("");
   const [collapsed, setCollapsed] = useState(false);
+  const [closed, setClosed] = useState<string[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const navRef = useRef<HTMLElement>(null);
@@ -42,6 +44,7 @@ function App() {
   useEffect(() => { const nav = navRef.current; const item = nav?.querySelector<HTMLElement>(".nav-item.active"); if (nav && item) { nav.scrollTop += item.getBoundingClientRect().top - nav.getBoundingClientRect().top - nav.clientHeight / 2 + item.clientHeight / 2; } }, [page]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setMobileMenu(false); setShowNotifications(false); setHelpOpen(false); }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); searchRef.current?.focus(); }
     };
     window.addEventListener("keydown", onKey);
@@ -86,12 +89,12 @@ function App() {
           <button className="icon-btn close-menu" onClick={() => setMobileMenu(false)} aria-label="Close menu"><X size={18}/></button>
         </div>
         <div className="nav-caption">{t.menu}</div>
-        <nav className="side-nav" ref={navRef}>
-          {visibleNavGroups.map(group => <section className="nav-group" key={group.title}>
-            {role === "worker" ? null : <div className="nav-group-title">{group.title}</div>}
+        <nav className="side-nav" ref={navRef} aria-label={language === "hi" ? "मुख्य नेविगेशन" : "Main navigation"}>
+          {visibleNavGroups.map(group => <section className={`nav-group ${closed.includes(group.title) && !group.items.some(i => i.id === page) ? "nav-closed" : ""}`} key={group.title}>
+            {role === "worker" ? null : <button type="button" className="nav-group-title" aria-expanded={!closed.includes(group.title) || group.items.some(i => i.id === page)} onClick={() => setClosed(c => c.includes(group.title) ? c.filter(x => x !== group.title) : [...c, group.title])}>{group.title}<span aria-hidden="true">▾</span></button>}
             {group.items.map(item => {
               const Icon = item.icon;
-              return <button key={item.id} aria-current={page === item.id ? "page" : undefined} aria-label={t[item.label]} title={t[item.label]} className={`nav-item ${page === item.id ? "active" : ""}`} onClick={() => {setPage(item.id); setMobileMenu(false);}}>
+              return <button type="button" key={item.id} aria-current={page === item.id ? "page" : undefined} aria-label={t[item.label]} title={t[item.label]} className={`nav-item ${page === item.id ? "active" : ""}`} onClick={() => {setPage(item.id); setMobileMenu(false);}}>
                 <Icon size={18}/><span>{t[item.label]}</span>{page === item.id && <span className="nav-indicator"/>}
               </button>;
             })}
@@ -107,13 +110,13 @@ function App() {
       <main className="main-area">
         <header className="topbar">
           <div className="top-left">
-            <button className="icon-btn mobile-menu-btn" onClick={() => setMobileMenu(true)} aria-expanded={mobileMenu} aria-label="Open menu"><Menu size={20}/></button>
+            <button type="button" className="icon-btn mobile-menu-btn" onClick={() => setMobileMenu(true)} aria-expanded={mobileMenu} aria-label="Open menu"><Menu size={20}/></button>
             <div className="breadcrumb"><span>{t.workspace}</span><b>/</b><strong>{page === "settings" ? t.settingsPage : t[page]}</strong></div>
           </div>
           <div className="top-actions">
-            <div className="search-box"><Search size={16}/><input ref={searchRef} aria-label={t.search} placeholder={t.search} onKeyDown={e => { if (e.key !== "Enter") return; const q = e.currentTarget.value.trim().toLowerCase(); if (!q) return; const hit = visibleNavGroups.flatMap(g => g.items).find(it => t[it.label].toLowerCase().includes(q) || it.id.toLowerCase().includes(q)); if (hit) { setPage(hit.id); setMobileMenu(false); } }} /><kbd>⌘ K</kbd></div>
-            <button className="language-btn" onClick={() => setLanguage(language === "en" ? "hi" : "en")}><Globe2 size={16}/>{language.toUpperCase()}</button>
-            <div className="notification-wrap"><button className="icon-btn notification-btn" aria-expanded={showNotifications} onClick={() => setShowNotifications(v => !v)} aria-label={t.notifications}><Bell size={18}/><i/></button>{showNotifications && <div className="notification-pop"><strong>{t.notifications}</strong><p>{t.notifBatch}</p><p>{t.notifPo}</p>{pendingCount > 0 && <p>{language === "hi" ? `${pendingCount} लंबित अनुमोदन` : `${pendingCount} pending approvals`}</p>}</div>}</div>
+            <div className="search-box"><Search size={16}/><input ref={searchRef} aria-label={t.search} placeholder={t.search} onKeyDown={e => { if (e.key !== "Enter") return; const q = e.currentTarget.value.trim().toLowerCase(); if (!q) return; const hit = visibleNavGroups.flatMap(g => g.items).find(it => t[it.label].toLowerCase().includes(q) || it.id.toLowerCase().includes(q)); if (hit) { setPage(hit.id); setMobileMenu(false); } }} /><kbd>Ctrl K</kbd></div>
+            <button type="button" className="language-btn" aria-label={language === "hi" ? "भाषा English करें" : "Switch language to Hindi"} onClick={() => setLanguage(language === "en" ? "hi" : "en")}><Globe2 size={16}/>{language.toUpperCase()}</button>
+            <div className="notification-wrap"><button type="button" className="icon-btn notification-btn" aria-expanded={showNotifications} onClick={() => setShowNotifications(v => !v)} aria-label={t.notifications}><Bell size={18}/><i/></button>{showNotifications && <div className="notification-pop"><strong>{t.notifications}</strong><p>{t.notifBatch}</p><p>{t.notifPo}</p>{pendingCount > 0 && <p>{language === "hi" ? `${pendingCount} लंबित अनुमोदन` : `${pendingCount} pending approvals`}</p>}</div>}</div>
             <div className="top-avatar">SA</div>
           </div>
         </header>
@@ -132,10 +135,10 @@ function App() {
           {page === "worker" && <WorkerHome t={t} language={language} role={role} onOpenTask={() => setPage("production")} onOpenModule={(p) => setPage(p)}/>}
           {page === "production" && <ProductionTask t={t} language={language} onBack={() => setPage(role === "worker" ? "worker" : "dashboard")}/>}{page === "masters" && <MastersWorkspace language={language} role={role}/>}{!( ["dashboard", "worker", "production", "masters"] as string[]).includes(page) && <ModuleWorkspace key={page} t={t} page={page} role={role} language={language}/>}
           </Suspense>
-          <footer className="footer"><span>© 2026 Stonexa ERP</span><span><span className="live-dot"/> {t.good}</span><span>v0.6 UI Preview</span></footer>
+          <footer className="footer"><span>© 2026 Stonexa ERP</span><span><span className="live-dot"/> {t.good}</span><span>v0.62.0 UI Preview</span></footer>
         </div>
       </main>
-      {helpOpen && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setHelpOpen(false);}}><div className="master-modal" role="dialog" aria-modal="true" aria-label={t.help}><div className="master-modal-head"><div><h2>{t.help}</h2><p>{language === "hi" ? "Stonexa ERP डेमो के लिए मदद" : "Help for the Stonexa ERP demo"}</p></div><button type="button" className="icon-btn" aria-label={language === "hi" ? "बंद करें" : "Close"} onClick={()=>setHelpOpen(false)}><X size={18}/></button></div><div className="help-shortcuts"><p><kbd>Ctrl/⌘ K</kbd> {language === "hi" ? "मॉड्यूल खोजने के लिए — लिखकर Enter दबाएँ" : "Search modules — type and press Enter"}</p><p>{language === "hi" ? "ऊपर रोल बदलकर Owner / Supervisor / Worker व्यू देख सकते हैं (UI प्रीव्यू)।" : "Use the role selector above to preview Owner / Supervisor / Worker views (UI preview)."}</p><p>{language === "hi" ? "रिकॉर्ड इस ब्राउज़र में सेव होते हैं; सर्वर कनेक्शन अभी नहीं है।" : "Records are saved in this browser only; no server connection yet."}</p></div><div className="master-modal-actions"><button type="button" className="primary-btn" onClick={()=>setHelpOpen(false)}>{language === "hi" ? "ठीक है" : "Got it"}</button></div></div></div>}
+      {helpOpen && <Modal title={t.help} description={language === "hi" ? "Stonexa ERP डेमो के लिए मदद" : "Help for the Stonexa ERP demo"} ariaLabel={t.help} closeLabel={language === "hi" ? "बंद करें" : "Close"} onClose={()=>setHelpOpen(false)} footer={<button type="button" className="primary-btn" onClick={()=>setHelpOpen(false)}>{language === "hi" ? "ठीक है" : "Got it"}</button>}><div className="help-shortcuts"><p><kbd>Ctrl/⌘ K</kbd> {language === "hi" ? "मॉड्यूल खोजने के लिए — लिखकर Enter दबाएँ" : "Search modules — type and press Enter"}</p><p>{language === "hi" ? "ऊपर रोल बदलकर Owner / Supervisor / Worker व्यू देख सकते हैं (UI प्रीव्यू)।" : "Use the role selector above to preview Owner / Supervisor / Worker views (UI preview)."}</p><p>{language === "hi" ? "रिकॉर्ड इस ब्राउज़र में सेव होते हैं; सर्वर कनेक्शन अभी नहीं है।" : "Records are saved in this browser only; no server connection yet."}</p></div></Modal>}
     </div>
   );
 }

@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
-import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, Pencil, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
+import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, Pencil, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
 import { blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, masterConfig, moduleDemo, readStoredRows, upsertRowById, writeStoredRows } from "../data";
+import Modal from "./Modal";
+import { PageHeading } from "./ui";
+import { isBlank, isPositiveNumber, isNonNegativeNumber, isNumberBelow, flagInvalid, fieldByLabel } from "../validation";
 
 export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpenTask:()=>void;onOpenModule:(p:Page)=>void;language:Language;role:Role}) {
   const [notice, setNotice] = useState("");
@@ -25,7 +28,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
     const invRows = stored.length ? stored : code.startsWith("SLB-") ? (moduleDemo.slabInventory?.rows ?? []) : [];
     const slabRow = invRows.find(r => r[0] === code);
     const hit = knownCodes.find(([c]) => c === code) ?? (slabRow ? [code, t.slabInventory] as [string, string] : undefined);
-    setScanResult(!code ? "" : hit ? `${isHindi ? "मिला" : "Found"}: ${hit[0]} — ${hit[1]}` : isHindi ? "इस कोड का कोई रिकॉर्ड नहीं मिला।" : "No record found for this code.");
+    setScanResult(isBlank(code) ? "" : hit ? `${isHindi ? "मिला" : "Found"}: ${hit[0]} — ${hit[1]}` : isHindi ? "इस कोड का कोई रिकॉर्ड नहीं मिला।" : "No record found for this code.");
     if (slabRow) {
       const thickVal = parseFloat((slabRow[4] ?? "").replace(/[^0-9.]/g, "")) || 0;
       setScanDetail([
@@ -56,6 +59,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
     ] : []);
   };
   const saveReport = () => {
+    if (isBlank(reportText)) { flagInvalid(fieldByLabel(document.querySelector(".app-modal") ?? document, "Issue", "समस्या")); setNotice(isHindi ? "रिपोर्ट में समस्या लिखना जरूरी है।" : "Please describe the issue before saving the report."); return; }
     try {
       const raw = JSON.parse(localStorage.getItem("stonexa-reports-v1") ?? "[]") as unknown;
       const list: { text: string; at: string }[] = Array.isArray(raw) ? raw.filter(r => typeof r === "object" && r !== null && "text" in r && "at" in r) as { text: string; at: string }[] : [];
@@ -68,19 +72,17 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   };
   const closeModal = () => { setModal(null); setScanResult(""); setScanDetail([]); };
   return <div className="worker-page">
-    <div className="page-heading"><div><div className="eyebrow"><Activity size={14}/> {isHindi ? "वर्कर वर्कस्पेस" : "WORKER WORKSPACE"}</div><h1>{t.workerTitle}</h1><p>{t.assigned} · Shift A · 08:00–17:00</p></div><span className="online-pill"><i/> {t.online}</span></div>
+    <PageHeading icon={<Activity size={14}/>} eyebrow={isHindi ? "वर्कर वर्कस्पेस" : "WORKER WORKSPACE"} title={t.workerTitle} subtitle={<>{t.assigned} · Shift A · 08:00–17:00</>}><span className="online-pill"><i/> {t.online}</span></PageHeading>
     <div className="worker-stats"><div><span>{t.tasks}</span><b>03</b></div><div><span>{t.done}</span><b className="green-text">01</b></div><div><span>{t.todayProduction}</span><b>286 <small>{t.area}</small></b></div></div>
     <div className="quick-actions"><button onClick={onOpenTask}><span className="quick-icon blue"><Play size={20}/></span><b>{t.start}</b></button><button onClick={() => setModal("scan")}><span className="quick-icon green"><ScanLine size={20}/></span><b>{t.scan}</b></button><button onClick={() => setModal("report")}><span className="quick-icon amber"><ClipboardCheck size={20}/></span><b>{t.report}</b></button></div>
-    {notice && <div className="master-notice" role="status" style={{marginTop:14}}><Check size={15}/>{notice}</div>}
+    {notice && <div className="master-notice mt-14" role="status"><Check size={15}/>{notice}</div>}
     <section className="panel task-panel"><div className="panel-heading"><div><h2>{t.myTasks}</h2><p>{t.assignedActivities}</p></div><span className="count-badge">3</span></div>
       <div className="task-card"><div className="task-card-icon blue"><Blocks size={20}/></div><div className="task-card-content"><div className="task-card-title"><b>{t.cutting}</b><span className="status-pill pending">{t.due}</span></div><p>BLK-2026-0012 · Multi Blade Cutter 01</p><small>{isHindi ? "ब्लैक गैलेक्सी · 8–10 स्लैब की योजना" : "Black Galaxy · 8–10 slabs planned"}</small></div><button className="round-arrow" onClick={onOpenTask} aria-label={t.open}>›</button></div>
       <div className="task-card"><div className="task-card-icon violet"><Sparkles size={20}/></div><div className="task-card-content"><div className="task-card-title"><b>{t.polishing}</b><span className="status-pill running">{t.running}</span></div><p>BAT-2026-0138 · Auto Polishing</p><small>{isHindi ? "12 स्लैब पूरा होने की प्रतीक्षा में" : "12 slabs waiting for completion"}</small></div><button className="round-arrow" onClick={() => onOpenModule("polishing")} aria-label={t.open}>›</button></div>
       <div className="task-card"><div className="task-card-icon green"><ShieldCheck size={20}/></div><div className="task-card-content"><div className="task-card-title"><b>{t.quality}</b><span className="status-pill pending">{t.due}</span></div><p>QC-2026-0092 · {isHindi ? "अंतिम निरीक्षण" : "Final inspection"}</p><small>{isHindi ? "6 स्लैब निरीक्षण की प्रतीक्षा में" : "6 slabs awaiting inspection"}</small></div><button className="round-arrow" onClick={() => role === "worker" ? setNotice(t.qualityRestricted) : onOpenModule("quality")} aria-label={t.open}>›</button></div>
     </section>
-    {modal && <div className="master-modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)closeModal();}}>{modal === "scan"
-      ? <form className="master-modal" role="dialog" aria-modal="true" aria-label={t.scan} onSubmit={e=>{e.preventDefault();checkScan();}}><div className="master-modal-head"><div><h2>{t.scan}</h2><p>{isHindi ? "ब्लॉक/बैच/स्लैब कोड डालकर चेक करें।" : "Enter a block, batch or slab code to check."}</p></div><button type="button" className="icon-btn" aria-label={isHindi ? "बंद करें" : "Close"} onClick={closeModal}><X size={18}/></button></div><div className="master-form-grid"><label>{isHindi ? "कोड" : "Code"}<input autoFocus value={scanCode} placeholder="BLK-2026-0012" onChange={e=>setScanCode(e.target.value)} required/></label></div>{scanResult && <p className="master-form-error" role="status">{scanResult}</p>}{scanDetail.length>0 && <div className="detail-list">{scanDetail.map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div>}<div className="master-modal-actions"><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ScanLine size={15}/>{isHindi ? "चेक करें" : "Check"}</button></div><small>{isHindi ? "डेमो: असाइन किए गए टास्क के कोड यहाँ चेक होते हैं।" : "Demo: checks codes of your assigned tasks."}</small></form>
-      : <form className="master-modal" role="dialog" aria-modal="true" aria-label={t.report} onSubmit={e=>{e.preventDefault();saveReport();}}><div className="master-modal-head"><div><h2>{t.report}</h2><p>{isHindi ? "समस्या लिखें, यह ब्राउज़र में सेव होगी।" : "Describe the issue; it is saved in this browser."}</p></div><button type="button" className="icon-btn" aria-label={isHindi ? "बंद करें" : "Close"} onClick={closeModal}><X size={18}/></button></div><div className="master-form-grid"><label>{isHindi ? "समस्या" : "Issue"}<textarea autoFocus rows={4} value={reportText} onChange={e=>setReportText(e.target.value)} required/></label></div><div className="master-modal-actions"><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ClipboardCheck size={15}/>{isHindi ? "सेव करें" : "Save report"}</button></div></form>}
-    </div>}
+    {modal === "scan" ? <Modal title={t.scan} description={isHindi ? "ब्लॉक/बैच/स्लैब कोड डालकर चेक करें।" : "Enter a block, batch or slab code to check."} ariaLabel={t.scan} closeLabel={isHindi ? "बंद करें" : "Close"} onClose={closeModal} onSubmit={e=>{e.preventDefault();checkScan();}} footer={<><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ScanLine size={15}/>{isHindi ? "चेक करें" : "Check"}</button></>} footerNote={isHindi ? "डेमो: असाइन किए गए टास्क के कोड यहाँ चेक होते हैं।" : "Demo: checks codes of your assigned tasks."}><div className="master-form-grid"><label>{isHindi ? "कोड" : "Code"}<input autoFocus value={scanCode} placeholder="BLK-2026-0012" onChange={e=>setScanCode(e.target.value)} required/></label></div>{scanResult && <p className="master-form-error" role="status">{scanResult}</p>}{scanDetail.length>0 && <div className="detail-list">{scanDetail.map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div>}</Modal>
+      : modal === "report" ? <Modal title={t.report} description={isHindi ? "समस्या लिखें, यह ब्राउज़र में सेव होगी।" : "Describe the issue; it is saved in this browser."} ariaLabel={t.report} closeLabel={isHindi ? "बंद करें" : "Close"} onClose={closeModal} onSubmit={e=>{e.preventDefault();saveReport();}} footer={<><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ClipboardCheck size={15}/>{isHindi ? "सेव करें" : "Save report"}</button></>}><div className="master-form-grid"><label>{isHindi ? "समस्या" : "Issue"}<textarea autoFocus rows={4} value={reportText} onChange={e=>setReportText(e.target.value)} required/></label></div></Modal> : null}
   </div>;
 }
 
@@ -167,7 +169,9 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     // Leftover flow: usable remnants return to Block Yard stock
     try {
       const ykey = "stonexa-module-blockYard-v1";
-      let yrows = readStoredRows(ykey);
+      const storedYard = readStoredRows(ykey);
+      // Preserve the seeded yard when the browser has no saved yard rows yet.
+      let yrows = storedYard.length ? storedYard : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
       const lids = new Set(leftovers.map(l => l.id));
       yrows = yrows.filter(r => !(r[0].startsWith("REM-") && !lids.has(r[0])));
       for (const l of leftovers) yrows = upsertRowById(yrows, [l.id, blockOptions.find(b => b.code === l.block)?.granite ?? "Black Galaxy", l.size, "—", "Yard B · Remnant", "Available"]);
@@ -179,8 +183,9 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const blockGranite = blockOptions.find(b => b.code === blockCode)?.granite ?? BLOCKS[0].granite;
   const setBlockStatus = (code: string, status: string) => {
     const key = "stonexa-module-blockYard-v1";
-    const rows = readStoredRows(key);
-    if (rows.some(r => r[0] === code)) writeStoredRows(key, rows.map(r => r[0] === code ? [...r.slice(0, 5), status] : r));
+    const stored = readStoredRows(key);
+    const rows = stored.length ? stored : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
+    if (rows.some(r => r[0] === code)) writeStoredRows(key, rows.map(r => r[0] === code ? [...r.slice(0, 5), status, ...r.slice(6)] : r));
   };
   const slabArea = (s: Slab) => { const ov = parseFloat(s.saleable ?? ""); return (Number.isFinite(ov) && ov > 0 ? ov : (parseFloat(s.length) || 0) * (parseFloat(s.width) || 0)).toFixed(2); };
   const totalArea = slabs.reduce((sum,s) => sum + (parseFloat(slabArea(s)) || 0), 0);
@@ -193,14 +198,68 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const nextSlabCode = () => nextSlabCodeFrom(slabs.map(s => s.code));
   const resetSlabForm = () => { setLenFt(""); setLenIn(""); setWidFt(""); setWidIn(""); setSaleableArea(""); setActualThickness(""); setEditingCode(null); };
   const startEditSlab = (s: Slab) => { const [lf, li] = splitFtIn(parseFloat(s.length) || 0); const [wf, wi] = splitFtIn(parseFloat(s.width) || 0); setLenFt(String(lf)); setLenIn(String(li)); setWidFt(String(wf)); setWidIn(String(wi)); setSaleableArea(s.saleable ?? ""); setSlabThickness(s.nominal || s.thickness); setActualThickness(s.actual ?? ""); setSlabGrade(s.grade); setEditingCode(s.code); };
-  const addSlab = (e: { preventDefault: () => void }) => { e.preventDefault(); const fields = { length: String(ftInToFt(parseFloat(lenFt), parseFloat(lenIn))), width: String(ftInToFt(parseFloat(widFt), parseFloat(widIn))), saleable: saleableArea.trim(), thickness: actualThickness.trim() || slabThickness, nominal: slabThickness, actual: actualThickness.trim(), grade: slabGrade }; if (editingCode) { setSlabs(old => old.map(x => x.code === editingCode ? { ...x, ...fields, qc: slabGrade === "Reject" ? "Rejected" : x.qc } : x)); logActivity(editingCode, "slab updated"); } else { const code = nextSlabCode(); setSlabs(old => [...old, { code, ...fields, polishing: "Pending", qc: slabGrade === "Reject" ? "Rejected" : "Pending", stock: "Available", block: blockCode, batch: "BAT-2026-0048" }]); logActivity(code, "slab created"); } resetSlabForm(); };
+  const addSlab = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    const length = ftInToFt(Number(lenFt), Number(lenIn || 0));
+    const width = ftInToFt(Number(widFt), Number(widIn || 0));
+    const nominal = Number(slabThickness);
+    const actual = actualThickness.trim() ? Number(actualThickness) : nominal;
+    const override = saleableArea.trim() ? Number(saleableArea) : 0;
+    if (!isPositiveNumber(length) || !isPositiveNumber(width)) {
+      setMessage(hi ? "लंबाई और चौड़ाई शून्य से अधिक होनी चाहिए।" : "Length and width must be greater than zero."); return;
+    }
+    const lengthInches = Number(lenIn || 0);
+    const widthInches = Number(widIn || 0);
+    if (!isNonNegativeNumber(lengthInches) || !isNonNegativeNumber(widthInches) ||
+        !isNumberBelow(lengthInches, 12) || !isNumberBelow(widthInches, 12)) {
+      setMessage(hi ? "इंच का मान 0 से 12 के बीच होना चाहिए।" : "Inches must be between 0 and 12."); return;
+    }
+    if (!isPositiveNumber(nominal) || !isPositiveNumber(actual)) {
+      setMessage(hi ? "मोटाई का मान सही दर्ज करें।" : "Enter a valid positive thickness."); return;
+    }
+    if (saleableArea.trim() && !isPositiveNumber(override)) {
+      setMessage(hi ? "बिक्री योग्य क्षेत्र शून्य से अधिक होना चाहिए।" : "Saleable area must be greater than zero."); return;
+    }
+    const fields = { length: String(length), width: String(width), saleable: saleableArea.trim(), thickness: String(actual), nominal: String(nominal), actual: actualThickness.trim(), grade: slabGrade };
+    if (editingCode) {
+      setSlabs(old => old.map(x => x.code === editingCode ? { ...x, ...fields, qc: slabGrade === "Reject" ? "Rejected" : x.qc } : x));
+      logActivity(editingCode, "slab updated");
+    } else {
+      const code = nextSlabCode();
+      setSlabs(old => [...old, { code, ...fields, polishing: "Pending", qc: slabGrade === "Reject" ? "Rejected" : "Pending", stock: "Available", block: blockCode, batch: "BAT-2026-0048" }]);
+      logActivity(code, "slab created");
+    }
+    setMessage(hi ? "स्लैब रिकॉर्ड सेव हो गया।" : "Slab record saved.");
+    resetSlabForm();
+  };
   const nextRemId = () => {
     const maxOf = (ids: string[]) => ids.reduce((m, id) => { const n = parseInt(id.replace(/^REM-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
-    const n = Math.max(maxOf(leftovers.map(l => l.id)), maxOf(readStoredRows("stonexa-module-blockYard-v1").map(r => r[0]))) + 1;
+    const storedYard = readStoredRows("stonexa-module-blockYard-v1");
+    const yardRows = storedYard.length ? storedYard : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
+    const n = Math.max(maxOf(leftovers.map(l => l.id)), maxOf(yardRows.map(r => r[0]))) + 1;
     return `REM-${String(n).padStart(3, "0")}`;
   };
-  const addLeftover = (e: { preventDefault: () => void }) => { e.preventDefault(); const id = nextRemId(); setLeftovers(old => [...old, { id, size: leftSize.trim(), note: leftNote.trim(), block: blockCode }]); logActivity(id, "leftover returned to stock"); setLeftSize(""); setLeftNote(""); };
-  const addWaste = (e: { preventDefault: () => void }) => { e.preventDefault(); setWaste(old => [...old, { qty: wasteQty.trim(), reason: wasteReason }]); setWasteQty(""); };
+  const addLeftover = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    const size = leftSize.trim();
+    if (isBlank(size)) {
+      setMessage(hi ? "बचे हुए हिस्से का माप दर्ज करें।" : "Enter the leftover dimensions.");
+      return;
+    }
+    const id = nextRemId();
+    setLeftovers(old => [...old, { id, size, note: leftNote.trim(), block: blockCode }]);
+    logActivity(id, "leftover returned to stock");
+    setLeftSize("");
+    setLeftNote("");
+    setMessage(hi ? "बचा हिस्सा स्टॉक में दर्ज हुआ।" : "Leftover recorded in stock.");
+  };
+  const addWaste = (e: { preventDefault: () => void }) => {
+    e.preventDefault();
+    const qty = Number(wasteQty);
+    if (!isPositiveNumber(qty)) { setMessage(hi ? "वेस्ट की मात्रा शून्य से अधिक होनी चाहिए।" : "Waste quantity must be greater than zero."); return; }
+    setWaste(old => [...old, { qty: String(qty), reason: wasteReason }]);
+    setWasteQty("");
+  };
   const steps: { label: string; state: string }[] = [
     { label: hi ? "ब्लॉक" : "Block", state: "done" },
     { label: hi ? "कटिंग" : "Cutting", state: completed ? "done" : started ? "current" : "" },
@@ -211,7 +270,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const delBtn = (label: string, onClick: () => void) => <button type="button" className="wf-del" onClick={onClick} aria-label={`${hi ? "हटाएं" : "Delete"}: ${label}`}><Trash2 size={14}/></button>;
   return <div className="task-detail-page">
     <button className="back-link" onClick={onBack}>← {t.back}</button>
-    <div className="page-heading"><div><div className="eyebrow"><Factory size={14}/> PRODUCTION / CUTTING</div><h1>{t.taskTitle}</h1><p>{t.taskSub}</p></div><span className={`status-pill ${completed || (started && !paused) ? "running" : "pending"}`}>{completed ? t.completed : paused ? (hi ? "रुका हुआ" : "Paused") : started ? t.running : t.pendingStatus}</span></div>
+    <PageHeading icon={<Factory size={14}/>} eyebrow="PRODUCTION / CUTTING" title={t.taskTitle} subtitle={t.taskSub}><span className={`status-pill ${completed || (started && !paused) ? "running" : "pending"}`}>{completed ? t.completed : paused ? (hi ? "रुका हुआ" : "Paused") : started ? t.running : t.pendingStatus}</span></PageHeading>
     <section className="panel detail-panel"><div className="panel-heading"><div><h2>{t.jobDetails}</h2><p>Production Order: PO-CUT-2026-0048 · Job ID: JOB-2026-0048</p></div><span className="status-pill pending">{t.due}</span></div>
       <div className="detail-grid"><div><small>{t.assignedBlock}</small><select aria-label={t.assignedBlock} value={blockCode} disabled={started || completed} onChange={e=>setBlockCode(e.target.value)}>{blockOptions.map(b=><option key={b.code} value={b.code}>{b.code}</option>)}</select></div><div><small>{t.graniteType}</small><b>{blockGranite}</b></div><div><small>{t.machineType}</small><select aria-label={t.machineType} value={machine} disabled={started || completed} onChange={e=>setMachine(e.target.value)}><option value="single">{t.single}</option><option value="multi">{t.multi}</option></select></div><div><small>{hi ? "ऑपरेटर" : "Operator"}</small><select aria-label={hi ? "ऑपरेटर" : "Operator"} value={operator} disabled={started || completed} onChange={e=>setOperator(e.target.value)}>{OPERATORS.map(o=><option key={o} value={o}>{o}</option>)}</select></div><div><small>{hi ? "बैच" : "Batch"}</small><b>BAT-2026-0048</b></div><div><small>{t.planned}</small><b>{t.slabsCount}</b></div></div>
       <div className="machine-config"><b>{profile.code} · {profile.name}</b><span>{hi ? "ब्लेड" : "Blades"}: {profile.blades}</span><span>{hi ? "उत्पादन विधि" : "Method"}: {profile.method === "multiple" ? (hi ? "एक साथ कई स्लैब" : "Multiple slabs") : (hi ? "क्रमशः स्लैब" : "Sequential slabs")}</span><span>{hi ? "मोटाई" : "Thickness"}: {profile.thicknesses}</span><span>{hi ? "अधिकतम ब्लॉक" : "Max block"}: {profile.maxBlock}</span><span>{hi ? "लागत/घंटा" : "Cost/hour"}: {profile.costPerHour}</span>{profile.blades > 1 && <span>{hi ? "ब्लेड अंतर" : "Spacing"}: {profile.spacing}</span>}</div>
@@ -219,9 +278,9 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
       <div className="instruction-box"><div className="instruction-icon"><ClipboardCheck size={19}/></div><div><b>{t.instructions}</b><p>{t.instructionText}</p></div></div>
       <div className="wf-section"><h3>{t.producedSlabs} ({slabs.length} / 10)</h3>
         <div className="slab-progress"><i style={{width:`${Math.min(100, slabs.length * 10)}%`}}/></div>
-        <form className="wf-form" onSubmit={addSlab}><label>{hi ? "लंबाई (ft)" : "Length (ft)"}<input type="number" min="0" step="any" value={lenFt} disabled={locked} placeholder="10" onChange={e=>setLenFt(e.target.value)} required/></label><label>{hi ? "लंबाई (in)" : "Length (in)"}<input type="number" min="0" max="11.9" step="any" value={lenIn} disabled={locked} placeholder="2" onChange={e=>setLenIn(e.target.value)}/></label><label>{hi ? "चौड़ाई (ft)" : "Width (ft)"}<input type="number" min="0" step="any" value={widFt} disabled={locked} placeholder="5" onChange={e=>setWidFt(e.target.value)} required/></label><label>{hi ? "चौड़ाई (in)" : "Width (in)"}<input type="number" min="0" max="11.9" step="any" value={widIn} disabled={locked} placeholder="0" onChange={e=>setWidIn(e.target.value)}/></label><label>{hi ? "मोटाई इकाई" : "Thickness unit"}<select value={thickUnit} disabled={locked} onChange={e=>setThickUnit(e.target.value as "mm"|"cm")}><option value="mm">mm</option><option value="cm">cm</option></select></label><label>{hi ? "मोटाई (mm)" : "Thickness (mm)"}<select value={slabThickness} disabled={locked} onChange={e=>setSlabThickness(e.target.value)}>{THICKNESS_OPTIONS.map(th=><option key={th} value={th}>{formatThickness(parseFloat(th), thickUnit)}</option>)}</select></label><label>{hi ? "वास्तविक मोटाई (mm)" : "Actual thickness (mm)"}<input type="number" min="0" step="any" value={actualThickness} disabled={locked} placeholder={hi ? "वैकल्पिक" : "Optional"} onChange={e=>setActualThickness(e.target.value)}/></label><label>{hi ? "वास्तविक क्षेत्र (sq.ft)" : "Saleable area (sq.ft)"}<input type="number" min="0" step="any" value={saleableArea} disabled={locked} placeholder={hi ? "वैकल्पिक" : "Optional"} onChange={e=>setSaleableArea(e.target.value)}/></label><label>{hi ? "ग्रेड" : "Grade"}<select value={slabGrade} disabled={locked} onChange={e=>setSlabGrade(e.target.value)}><option value="Good">{hi ? "अच्छी" : "Good"}</option><option value="Standard">{hi ? "ठीक" : "Standard"}</option><option value="Reject">{hi ? "खराब" : "Reject"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{editingCode ? (hi ? "अपडेट करें" : "Update slab") : (hi ? "स्लैब जोड़ें" : "Add slab")}</button>{editingCode && <button type="button" className="secondary-btn" disabled={locked} onClick={()=>resetSlabForm()}>{hi ? "रद्द करें" : "Cancel"}</button>}</form>
+        <form className="wf-form" onSubmit={addSlab}><label>{hi ? "लंबाई (ft)" : "Length (ft)"}<input type="number" inputMode="decimal" min="0" step="any" aria-label={hi ? "लंबाई फीट" : "Length in feet"} value={lenFt} disabled={locked} placeholder="10" onChange={e=>setLenFt(e.target.value)} required/></label><label>{hi ? "लंबाई (in)" : "Length (in)"}<input type="number" inputMode="decimal" min="0" max="11.9" step="any" aria-label={hi ? "लंबाई इंच" : "Length in inches"} value={lenIn} disabled={locked} placeholder="2" onChange={e=>setLenIn(e.target.value)}/></label><label>{hi ? "चौड़ाई (ft)" : "Width (ft)"}<input type="number" inputMode="decimal" min="0" step="any" aria-label={hi ? "चौड़ाई फीट" : "Width in feet"} value={widFt} disabled={locked} placeholder="5" onChange={e=>setWidFt(e.target.value)} required/></label><label>{hi ? "चौड़ाई (in)" : "Width (in)"}<input type="number" inputMode="decimal" min="0" max="11.9" step="any" aria-label={hi ? "चौड़ाई इंच" : "Width in inches"} value={widIn} disabled={locked} placeholder="0" onChange={e=>setWidIn(e.target.value)}/></label><label>{hi ? "मोटाई इकाई" : "Thickness unit"}<select value={thickUnit} disabled={locked} onChange={e=>setThickUnit(e.target.value as "mm"|"cm")}><option value="mm">mm</option><option value="cm">cm</option></select></label><label>{hi ? "मोटाई (mm)" : "Thickness (mm)"}<select value={slabThickness} disabled={locked} onChange={e=>setSlabThickness(e.target.value)}>{THICKNESS_OPTIONS.map(th=><option key={th} value={th}>{formatThickness(parseFloat(th), thickUnit)}</option>)}</select></label><label>{hi ? "वास्तविक मोटाई (mm)" : "Actual thickness (mm)"}<input type="number" min="0" step="any" value={actualThickness} disabled={locked} placeholder={hi ? "वैकल्पिक" : "Optional"} onChange={e=>setActualThickness(e.target.value)}/></label><label>{hi ? "वास्तविक क्षेत्र (sq.ft)" : "Saleable area (sq.ft)"}<input type="number" min="0" step="any" value={saleableArea} disabled={locked} placeholder={hi ? "वैकल्पिक" : "Optional"} onChange={e=>setSaleableArea(e.target.value)}/></label><label>{hi ? "ग्रेड" : "Grade"}<select value={slabGrade} disabled={locked} onChange={e=>setSlabGrade(e.target.value)}><option value="Good">{hi ? "अच्छी" : "Good"}</option><option value="Standard">{hi ? "ठीक" : "Standard"}</option><option value="Reject">{hi ? "खराब" : "Reject"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{editingCode ? (hi ? "अपडेट करें" : "Update slab") : (hi ? "स्लैब जोड़ें" : "Add slab")}</button>{editingCode && <button type="button" className="secondary-btn" disabled={locked} onClick={()=>resetSlabForm()}>{hi ? "रद्द करें" : "Cancel"}</button>}</form>
         {outOfTol && <div className="wf-warning" role="alert">⚠ {hi ? "वास्तविक मोटाई निर्धारित सहनशीलता (±" + thicknessTolerance(slabThickness) + " mm, नाममात्र " + slabThickness + " mm) से बाहर है — QC में चेतावनी आएगी।" : "Actual thickness is outside tolerance (±" + thicknessTolerance(slabThickness) + " mm for nominal " + slabThickness + " mm) — QC warning will be raised."}</div>}
-        {slabs.length > 0 && <div className="wf-list">{slabs.map((s,i)=><div className="wf-row" key={s.code}><b>{s.code}</b><span>{s.length} × {s.width} ft · {formatThickness(parseFloat(s.thickness) || 0, thickUnit)} · {slabArea(s)} sq.ft · {slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).volumeCft.toFixed(2)} cft · {Math.round(slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).weightKg)} kg</span><span className={`status-pill ${s.grade === "Good" ? "running" : s.grade === "Reject" ? "qc" : "pending"}`}>{s.grade}</span>{s.actual && s.nominal && thicknessWarning(parseFloat(s.nominal), parseFloat(s.actual), thicknessTolerance(s.nominal)) && <span className="wf-warn-chip">⚠ {hi ? "मोटाई चेतावनी" : "Thickness warning"}</span>}<span>{s.polishing} · QC: {s.qc} · {s.stock} · {s.block} · {hi ? "लागत" : "Cost"} ₹{slabCostInr(parseFloat(slabArea(s)) || 0).toLocaleString("en-IN")}</span>{s.polishing !== "Done" && <button type="button" className="wf-mini" onClick={()=>{setSlabs(old=>old.map((x,k)=>k===i?{...x,polishing:"Done"}:x)); logActivity(s.code, "polishing completed");}}>{hi ? "पॉलिश हुआ" : "Mark polished"}</button>}{s.qc === "Pending" && <button type="button" className="wf-mini" onClick={()=>{setSlabs(old=>old.map((x,k)=>k===i?{...x,qc:s.grade==="Reject"?"Rejected":"Approved"}:x)); logActivity(s.code, "QC approved");}}>{hi ? "QC अप्रूव" : "Approve QC"}</button>}<button type="button" className="wf-mini" disabled={locked} onClick={()=>startEditSlab(s)} aria-label={(hi ? "संपादित करें" : "Edit") + ": " + s.code}><Pencil size={13}/></button>{delBtn(s.code, ()=>{setSlabs(old=>old.filter((_,k)=>k!==i)); if (editingCode === s.code) resetSlabForm(); })}</div>)}</div>}
+        {slabs.length > 0 && <div className="wf-list">{slabs.map((s,i)=><div className="wf-row" key={s.code}><b>{s.code}</b><span>{s.length} × {s.width} ft · {formatThickness(parseFloat(s.thickness) || 0, thickUnit)} · {slabArea(s)} sq.ft · {slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).volumeCft.toFixed(2)} cft · {Math.round(slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).weightKg)} kg</span><span className={`status-pill ${s.grade === "Good" ? "running" : s.grade === "Reject" ? "qc" : "pending"}`}>{s.grade}</span>{s.actual && s.nominal && thicknessWarning(parseFloat(s.nominal), parseFloat(s.actual), thicknessTolerance(s.nominal)) && <span className="wf-warn-chip">⚠ {hi ? "मोटाई चेतावनी" : "Thickness warning"}</span>}<span>{s.polishing} · QC: {s.qc} · {s.stock} · {s.block} · {hi ? "लागत" : "Cost"} ₹{slabCostInr(parseFloat(slabArea(s)) || 0).toLocaleString("en-IN")}</span>{s.polishing !== "Done" && <button type="button" className="wf-mini" onClick={()=>{setSlabs(old=>old.map((x,k)=>k===i?{...x,polishing:"Done"}:x)); logActivity(s.code, "polishing completed");}} disabled={locked}>{hi ? "पॉलिश हुआ" : "Mark polished"}</button>}{s.qc === "Pending" && <button type="button" className="wf-mini" onClick={()=>{setSlabs(old=>old.map((x,k)=>k===i?{...x,qc:s.grade==="Reject"?"Rejected":"Approved"}:x)); logActivity(s.code, "QC approved");}} disabled={locked}>{hi ? "QC अप्रूव" : "Approve QC"}</button>}<button type="button" className="wf-mini" disabled={locked} onClick={()=>startEditSlab(s)} aria-label={(hi ? "संपादित करें" : "Edit") + ": " + s.code}><Pencil size={13}/></button>{delBtn(s.code, ()=>{setSlabs(old=>old.filter((_,k)=>k!==i)); if (editingCode === s.code) resetSlabForm(); })}</div>)}</div>}
         {started && slabs.length === 0 && <small className="wf-hint">{t.completeHint}</small>}
       </div>
       <div className="wf-section"><h3>{hi ? "बचा हिस्सा (Leftover)" : "Leftover"} ({leftovers.length})</h3>
@@ -229,7 +288,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         {leftovers.length > 0 && <div className="wf-list">{leftovers.map((l,i)=><div className="wf-row" key={l.id}><b>{l.id}</b><span>{l.size}</span><span>{l.note || "—"}</span>{delBtn(l.size, ()=>setLeftovers(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
       </div>
       <div className="wf-section"><h3>{hi ? "वेस्ट (Waste)" : "Waste"} ({waste.length})</h3>
-        <form className="wf-form" onSubmit={addWaste}><label>{hi ? "मात्रा (kg)" : "Qty (kg)"}<input value={wasteQty} disabled={locked} placeholder="25" onChange={e=>setWasteQty(e.target.value)} required/></label><label>{hi ? "कारण" : "Reason"}<select value={wasteReason} disabled={locked} onChange={e=>setWasteReason(e.target.value)}><option value="Trimming">{hi ? "कटाई अपशिष्ट" : "Trimming"}</option><option value="Damage">{hi ? "क्षति" : "Damage"}</option><option value="Off-size">{hi ? "छोटा टुकड़ा" : "Off-size"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "जोड़ें" : "Add"}</button></form>
+        <form className="wf-form" onSubmit={addWaste}><label>{hi ? "मात्रा (kg)" : "Qty (kg)"}<input type="number" min="0.01" step="any" value={wasteQty} disabled={locked} placeholder="25" onChange={e=>setWasteQty(e.target.value)} required/></label><label>{hi ? "कारण" : "Reason"}<select value={wasteReason} disabled={locked} onChange={e=>setWasteReason(e.target.value)}><option value="Trimming">{hi ? "कटाई अपशिष्ट" : "Trimming"}</option><option value="Damage">{hi ? "क्षति" : "Damage"}</option><option value="Off-size">{hi ? "छोटा टुकड़ा" : "Off-size"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "जोड़ें" : "Add"}</button></form>
         {waste.length > 0 && <div className="wf-list">{waste.map((w,i)=><div className="wf-row" key={i}><b>{w.qty} kg</b><span>{w.reason}</span>{delBtn(w.qty, ()=>setWaste(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
       </div>
       <div className="wf-summary"><div><small>{t.producedSlabs}</small><b>{slabs.length}</b></div><div><small>{hi ? "कुल क्षेत्र (sq.ft)" : "Total area (sq.ft)"}</small><b>{totalArea.toFixed(2)}</b></div><div><small>{hi ? "बचा हिस्सा" : "Leftover entries"}</small><b>{leftovers.length}</b></div><div><small>{hi ? "वेस्ट (kg)" : "Waste (kg)"}</small><b>{totalWasteKg}</b></div><div><small>{hi ? "ब्लॉक लागत" : "Block cost"}</small><b>₹{blockCost.toLocaleString("en-IN")}</b></div><div><small>{hi ? "प्रति स्लैब लागत (औसत)" : "Cost per slab (avg)"}</small><b>₹{(slabs.length ? Math.round(jobCost.total / slabs.length) : 0).toLocaleString("en-IN")}</b></div><div><small>{hi ? "लागत प्रति वर्ग फुट" : "Cost per sq.ft"}</small><b>₹{Math.round(jobCost.perSqFt).toLocaleString("en-IN")}</b></div></div>

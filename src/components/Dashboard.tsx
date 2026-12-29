@@ -3,14 +3,15 @@ import { ArrowUpRight, Blocks, Boxes, Check, CalendarDays, ClipboardCheck, Clipb
 import type { Language, Role } from "../types";
 import type { T } from "../copy";
 import { blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, setApprovalStatus, TREND_TARGET } from "../data";
+import { PageHeading, StatCard } from "./ui";
 
 function ApprovalPanel({role, language}:{role:Role; language:Language}) {
   const isHindi = language === "hi";
   const [, setTick] = useState(0);
   if (!canDo(role, "dashboard", "approve")) return null;
   const pending = readApprovals().filter(a => a.status === "Pending");
-  return <section className="panel" style={{marginBottom:16}}><div className="panel-heading"><div><h2>{isHindi ? "लंबित अनुमोदन" : "Pending approvals"}</h2><p>{pending.length} {isHindi ? "बाकी" : "pending"}</p></div></div>
-    {pending.length === 0 ? <p style={{color:"var(--muted)", fontSize:13}}>{isHindi ? "कोई लंबित अनुमोदन नहीं है।" : "No pending approvals."}</p> : pending.map(a => <div className="wf-row" key={a.id}><b>{a.entity}</b><span>{a.type} · {a.detail}</span><button type="button" className="wf-mini" onClick={()=>{setApprovalStatus(a.id, "Approved"); logActivity(a.entity, `approval approved: ${a.type}`); setTick(t => t + 1);}}>{isHindi ? "अनुमोदित करें" : "Approve"}</button><button type="button" className="wf-mini" onClick={()=>{setApprovalStatus(a.id, "Rejected"); logActivity(a.entity, `approval rejected: ${a.type}`); setTick(t => t + 1);}}>{isHindi ? "अस्वीकार करें" : "Reject"}</button></div>)}
+  return <section className="panel mb-16"><div className="panel-heading"><div><h2>{isHindi ? "लंबित अनुमोदन" : "Pending approvals"}</h2><p>{pending.length} {isHindi ? "बाकी" : "pending"}</p></div></div>
+    {pending.length === 0 ? <p className="muted-note">{isHindi ? "कोई लंबित अनुमोदन नहीं है।" : "No pending approvals."}</p> : pending.map(a => <div className="wf-row" key={a.id}><b>{a.entity}</b><span>{a.type} · {a.detail}</span><button type="button" className="wf-mini" onClick={()=>{setApprovalStatus(a.id, "Approved"); logActivity(a.entity, `approval approved: ${a.type}`); setTick(t => t + 1);}}>{isHindi ? "अनुमोदित करें" : "Approve"}</button><button type="button" className="wf-mini" onClick={()=>{setApprovalStatus(a.id, "Rejected"); logActivity(a.entity, `approval rejected: ${a.type}`); setTick(t => t + 1);}}>{isHindi ? "अस्वीकार करें" : "Reject"}</button></div>)}
   </section>;
 }
 
@@ -36,18 +37,18 @@ function IntelPanel({language}:{language:Language}) {
     [isHindi ? "ब्लॉक" : "Block", blockCode],
     [isHindi ? "मशीन" : "Machine", machine === "single" ? (isHindi ? "सिंगल ब्लेड" : "Single Blade") : (isHindi ? "मल्टी ब्लेड" : "Multi Blade")],
   ];
-  return <section className="ref-panel" style={{marginBottom:16}}><div className="ref-panel-head"><h2><Gauge size={20}/> {isHindi ? "फैक्ट्री इंटेलिजेंस" : "Factory Intelligence"}</h2></div><div className="wf-summary">{cells.map(([l, v]) => <div key={l}><small>{l}</small><b>{v}</b></div>)}</div></section>;
+  return <section className="ref-panel mb-16"><div className="ref-panel-head"><h2><Gauge size={20}/> {isHindi ? "फैक्ट्री इंटेलिजेंस" : "Factory Intelligence"}</h2></div><div className="wf-summary">{cells.map(([l, v]) => <div key={l}><small>{l}</small><b>{v}</b></div>)}</div></section>;
 }
 
 export function SupervisorDashboard({onOpenWorker,onOpenProduction,language,role}:{onOpenWorker:()=>void;onOpenProduction:()=>void;language:Language;role:Role}) {
   const isHindi = language === "hi";
   return <div>
-    <div className="page-heading"><div><div className="eyebrow"><ClipboardCheck size={14}/> {isHindi ? "शिफ्ट कंट्रोल" : "SHIFT CONTROL"}</div><h1>{isHindi ? "सुपरवाइजर डैशबोर्ड" : "Supervisor Dashboard"}</h1><p>{isHindi ? "आज की शिफ्ट, मशीनों और कर्मचारियों की निगरानी करें।" : "Monitor today's shift, machines and assigned workforce."}</p></div><button className="primary-btn" onClick={onOpenProduction}><Play size={16}/>{isHindi ? "प्रोडक्शन खोलें" : "Open production"}</button></div>
+    <PageHeading icon={<ClipboardCheck size={14}/>} eyebrow={isHindi ? "शिफ्ट कंट्रोल" : "SHIFT CONTROL"} title={isHindi ? "सुपरवाइजर डैशबोर्ड" : "Supervisor Dashboard"} subtitle={isHindi ? "आज की शिफ्ट, मशीनों और कर्मचारियों की निगरानी करें।" : "Monitor today's shift, machines and assigned workforce."}><button className="primary-btn" onClick={onOpenProduction}><Play size={16}/>{isHindi ? "प्रोडक्शन खोलें" : "Open production"}</button></PageHeading>
     <div className="stat-grid">
-      <div className="stat-card"><div className="stat-top"><span>{isHindi ? "आज के प्रोडक्शन जॉब" : "Today's production jobs"}</span><div className="stat-icon blue"><ClipboardList size={18}/></div></div><div className="stat-value">12</div><div className="stat-foot"><span className="positive">8 {isHindi ? "पूरे" : "completed"}</span><span>· 4 {isHindi ? "बाकी" : "remaining"}</span></div></div>
-      <div className="stat-card"><div className="stat-top"><span>{isHindi ? "चालू मशीनें" : "Machines running"}</span><div className="stat-icon green"><Factory size={18}/></div></div><div className="stat-value">5 / 6</div><div className="stat-foot"><span className="positive">{isHindi ? "सामान्य संचालन" : "Normal operation"}</span></div></div>
-      <div className="stat-card"><div className="stat-top"><span>{isHindi ? "उपस्थित कर्मचारी" : "Workers present"}</span><div className="stat-icon violet"><Users size={18}/></div></div><div className="stat-value">18 / 20</div><div className="stat-foot"><span>{isHindi ? "2 अनुपस्थित" : "2 absent"}</span></div></div>
-      <div className="stat-card"><div className="stat-top"><span>{isHindi ? "QC लंबित" : "QC pending"}</span><div className="stat-icon amber"><ShieldCheck size={18}/></div></div><div className="stat-value">06</div><div className="stat-foot"><span>{isHindi ? "जाँच आवश्यक" : "Needs inspection"}</span></div></div>
+      <StatCard label={isHindi ? "आज के प्रोडक्शन जॉब" : "Today's production jobs"} icon={<ClipboardList size={18}/>} tone="blue" value={12} foot={<><span className="positive">8 {isHindi ? "पूरे" : "completed"}</span><span>· 4 {isHindi ? "बाकी" : "remaining"}</span></>} />
+      <StatCard label={isHindi ? "चालू मशीनें" : "Machines running"} icon={<Factory size={18}/>} tone="green" value="5 / 6" foot={<span className="positive">{isHindi ? "सामान्य संचालन" : "Normal operation"}</span>} />
+      <StatCard label={isHindi ? "उपस्थित कर्मचारी" : "Workers present"} icon={<Users size={18}/>} tone="violet" value="18 / 20" foot={isHindi ? "2 अनुपस्थित" : "2 absent"} />
+      <StatCard label={isHindi ? "QC लंबित" : "QC pending"} icon={<ShieldCheck size={18}/>} tone="amber" value="06" foot={isHindi ? "जाँच आवश्यक" : "Needs inspection"} />
     </div>
     <div className="dashboard-grid">
       <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "शिफ्ट प्रोडक्शन प्लान" : "Shift production plan"}</h2><p>{isHindi ? "आज के निर्धारित कार्य" : "Today's assigned work orders"}</p></div><span className="status-pill running">{isHindi ? "शिफ्ट A" : "SHIFT A"}</span></div>
@@ -78,15 +79,15 @@ export function Dashboard({ t, onOpenProduction, language, role }: {t:T; onOpenP
     { label: isHindi ? "पेंडिंग ऑर्डर" : "Pending Orders", value: "18", unit: "", delta: "5%", tone: "purple", icon: ClipboardList, spark: "M0 14 C30 20 50 26 70 32 S100 44 120 48" }
   ];
   const batches = [
-    ["CUT-2026-0158","BLK-1047","Multi Blade Cutter","620.50 sq.ft","Completed","Dec 30, 2026"],
-    ["CUT-2026-0157","BLK-1046","Single Blade","318.75 sq.ft","In Progress","Dec 30, 2026"],
-    ["CUT-2026-0156","BLK-1045","Multi Blade Cutter","745.20 sq.ft","Completed","Dec 29, 2026"],
-    ["CUT-2026-0155","BLK-1044","Single Blade","402.10 sq.ft","Completed","Dec 29, 2026"],
-    ["CUT-2026-0154","BLK-1043","Single Blade","376.60 sq.ft","Pending QC","Dec 28, 2026"]
+    ["CUT-2026-0158","BLK-1047","Multi Blade Cutter","620.50 sq.ft","Completed","Dec 28, 2026"],
+    ["CUT-2026-0157","BLK-1046","Single Blade","318.75 sq.ft","In Progress","Dec 28, 2026"],
+    ["CUT-2026-0156","BLK-1045","Multi Blade Cutter","745.20 sq.ft","Completed","Dec 27, 2026"],
+    ["CUT-2026-0155","BLK-1044","Single Blade","402.10 sq.ft","Completed","Dec 27, 2026"],
+    ["CUT-2026-0154","BLK-1043","Single Blade","376.60 sq.ft","Pending QC","Dec 26, 2026"]
   ];
   const trendByPeriod: Record<string, { values: number[]; labels: string[]; axis: string[] }> = {
-    "7D": { values: [3210, 2950, 3100, 3380, 3750, 3620, 4820], labels: ["Dec 25", "Dec 26", "Dec 27", "Dec 28", "Dec 29", "Dec 30", "Dec 31"], axis: ["Dec 25", "Dec 28", "Dec 31"] },
-    "30D": { values: [2050, 2380, 2260, 2820, 3050, 2890, 2670, 3100, 3210, 3380, 4820], labels: ["Dec 01", "Dec 04", "Dec 07", "Dec 10", "Dec 13", "Dec 16", "Dec 19", "Dec 22", "Dec 25", "Dec 28", "Dec 31"], axis: ["Dec 01", "Dec 07", "Dec 14", "Dec 21", "Dec 31"] },
+    "7D": { values: [3210, 2950, 3100, 3380, 3750, 3620, 4820], labels: ["Dec 22", "Dec 23", "Dec 24", "Dec 25", "Dec 26", "Dec 27", "Dec 28"], axis: ["Dec 22", "Dec 25", "Dec 28"] },
+    "30D": { values: [2050, 2380, 2260, 2820, 3050, 2890, 2670, 3100, 3210, 3380, 4820], labels: ["Nov 29", "Dec 02", "Dec 05", "Dec 08", "Dec 11", "Dec 14", "Dec 17", "Dec 20", "Dec 23", "Dec 26", "Dec 28"], axis: ["Nov 29", "Dec 05", "Dec 12", "Dec 19", "Dec 28"] },
     "3M": { values: [2900, 3100, 3350, 3200, 3600, 4050, 4200, 4820], labels: ["Oct 01", "Oct 22", "Nov 12", "Dec 03", "Dec 10", "Dec 17", "Dec 24", "Dec 31"], axis: ["Oct", "Nov", "Dec"] },
     "6M": { values: [2600, 2850, 3100, 3400, 3900, 4820], labels: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], axis: ["Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] },
     "1Y": { values: [2200, 2500, 2750, 3000, 3300, 3600, 3950, 4200, 4400, 4600, 4750, 4820], labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], axis: ["Jan", "Apr", "Jul", "Oct", "Dec"] }
@@ -105,6 +106,7 @@ export function Dashboard({ t, onOpenProduction, language, role }: {t:T; onOpenP
   const activeVal = trend.values[activeIdx];
   const activeDiff = activeVal - TARGET;
   const pickTrendPoint = (clientX: number, el: HTMLElement) => { const rect = el.getBoundingClientRect(); const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)); setHoverIdx(Math.round(ratio * (trend.values.length - 1))); };
+  const moveTrendSelection = (delta: number) => setHoverIdx(current => Math.max(0, Math.min(trend.values.length - 1, (current ?? trend.values.length - 1) + delta)));
   const machines = [
     { en: "Single Blade Cutter", hi: "सिंगल ब्लेड कटर", pct: 82, delta: "↑ 6%", dot: "blue-dot", illoClass: "" },
     { en: "Multi Blade Cutter", hi: "मल्टी ब्लेड कटर", pct: 74, delta: "↑ 4%", dot: "green-dot", illoClass: "multi-machine" }
@@ -113,7 +115,7 @@ export function Dashboard({ t, onOpenProduction, language, role }: {t:T; onOpenP
   return <div className="reference-dashboard">
     <div className="ref-welcome">
       <div><h1>{isHindi ? <>Stonexa ERP में आपका स्वागत है</> : <>Welcome to <span>Stonexa</span> ERP</>}</h1><p>{isHindi ? "आपके स्टोन व्यवसाय के प्रबंधन का संपूर्ण समाधान" : "Your Complete Stone Business Management Solution"}</p></div>
-      <button className="ref-date" onClick={() => { const next = !last7; setLast7(next); setPeriod(next ? "7D" : "30D"); setHoverIdx(null); }}><CalendarDays size={17}/> {period === "7D" ? (isHindi ? "पिछले 7 दिन" : "Last 7 days") : periodLabel[period]} </button>
+      <button className="ref-date" onClick={() => { const next = !last7; setLast7(next); setPeriod(next ? "7D" : "30D"); setHoverIdx(null); }}><CalendarDays size={17}/> {period === "7D" ? (isHindi ? "पिछले 7 दिन" : "Last 7 days") : periodLabel[period] ?? period} </button>
     </div>
     <div className="ref-kpis">
       {stats.map((item,idx)=>{const Icon=item.icon;return <div className={`ref-kpi ${item.tone}`} key={idx}>
@@ -129,7 +131,7 @@ export function Dashboard({ t, onOpenProduction, language, role }: {t:T; onOpenP
         <div className="trend-legend"><span><i className="blue-dot"/> {isHindi ? "प्रोडक्शन (वर्ग फुट)" : "Production (sq.ft)"}</span><span><i className="green-dot"/> {isHindi ? "लक्ष्य" : "Target"}</span></div>
         <div className="ref-chart">
           <div className="ref-y-axis">{yLabels.map(l => <span key={l}>{l}</span>)}</div>
-          <div className="ref-chart-body" onMouseMove={(e) => pickTrendPoint(e.clientX, e.currentTarget)} onTouchMove={(e) => pickTrendPoint(e.touches[0].clientX, e.currentTarget)} onTouchEnd={() => setHoverIdx(null)} onMouseLeave={() => setHoverIdx(null)}>
+          <div className="ref-chart-body" role="slider" tabIndex={0} aria-label={isHindi ? "प्रोडक्शन ट्रेंड डेटा पॉइंट चुनें" : "Select production trend data point"} aria-valuemin={0} aria-valuemax={trend.values.length - 1} aria-valuenow={activeIdx} aria-valuetext={`${trend.labels[activeIdx]}: ${activeVal.toLocaleString("en-IN")} ${t.area}`} onKeyDown={e=>{if(e.key==="ArrowLeft"){e.preventDefault();moveTrendSelection(-1);}else if(e.key==="ArrowRight"){e.preventDefault();moveTrendSelection(1);}else if(e.key==="Home"){e.preventDefault();setHoverIdx(0);}else if(e.key==="End"){e.preventDefault();setHoverIdx(trend.values.length-1);}}} onFocus={()=>setHoverIdx(current=>current ?? trend.values.length-1)} onBlur={()=>setHoverIdx(null)} onMouseMove={(e) => pickTrendPoint(e.clientX, e.currentTarget)} onTouchMove={(e) => pickTrendPoint(e.touches[0].clientX, e.currentTarget)} onTouchEnd={() => setHoverIdx(null)} onMouseLeave={() => setHoverIdx(null)}>
             <div className="ref-gridlines"><i/><i/><i/><i/><i/><i/></div>
             <svg viewBox="0 0 700 230" preserveAspectRatio="none" role="img" aria-label="Production trend chart">
               <defs><linearGradient id="refArea" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#1c70e8" stopOpacity=".22"/><stop offset="100%" stopColor="#1c70e8" stopOpacity=".015"/></linearGradient></defs>
@@ -166,7 +168,7 @@ export function Dashboard({ t, onOpenProduction, language, role }: {t:T; onOpenP
         <div className="process-track">
           {(isHindi ? ["ब्लॉक आवक","ब्लॉक कटिंग","स्लैब निर्माण","पॉलिशिंग","QC और स्टॉक"] : ["Block Inward","Block Cutting","Slab Generation","Polishing","QC & Stock"]).map((step,i)=><div className={`process-step ${i<3?"done":i===3?"current":""}`} key={step}><div className="step-node">{i<3?<Check size={16}/>:i===3?<span/>:null}</div><span>{step}</span></div>)}
         </div>
-        <div className="process-notice"><div><Check size={18}/></div><p><b>{isHindi ? "प्रोडक्शन बैच CUT-2026-0157 पॉलिशिंग चरण में है" : "Production Batch CUT-2026-0157 is in Polishing Stage"}</b><small>{isHindi ? "शुरू: 30 Dec 2026, 11:20 AM | अपेक्षित समाप्ति: 30 Dec 2026, 04:00 PM" : "Started at: 30 Dec 2026, 11:20 AM | Expected Completion: 30 Dec 2026, 04:00 PM"}</small></p></div>
+        <div className="process-notice"><div><Check size={18}/></div><p><b>{isHindi ? "डेमो बैच CUT-2026-0157 पॉलिशिंग चरण में है" : "Demo batch CUT-2026-0157 is in the polishing stage"}</b><small>{isHindi ? "नमूना डैशबोर्ड डेटा · वास्तविक मशीन या लाइव स्टॉक से कनेक्ट नहीं है।" : "Sample dashboard data · not connected to live machine or stock status."}</small></p></div>
       </section>
     </div>
   </div>;

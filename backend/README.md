@@ -1,29 +1,28 @@
 # Stonexa GraniteFlow API (backend)
 
-Step 1 foundation skeleton — FastAPI app with health endpoints only.
-No business modules yet (see `../docs/ROADMAP.md`).
+FastAPI foundation with health endpoints, PostgreSQL-ready SQLAlchemy session setup, environment validation, and reusable password/JWT helpers. Business-module APIs, user persistence, refresh-token rotation/revocation, and server-side RBAC are not yet implemented.
 
-## Run (local)
+## Run locally (Windows PowerShell)
 
 ```powershell
 cd backend
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-copy .env.example .env
+Copy-Item .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
 
 - Health: http://localhost:8000/health
 - API v1 health: http://localhost:8000/api/v1/health
-- Interactive docs (FastAPI): http://localhost:8000/docs
+- Interactive docs: http://localhost:8000/docs
 
-## Notes
+## Security helper usage
 
-- Database engine is created lazily: the skeleton runs before PostgreSQL
-  exists. `DATABASE_URL` defaults to a local PostgreSQL DSN (Step 2 sets up
-  the real database + Alembic migrations in `migrations/`).
-- Auth helpers in `app/core/security.py` are stubs until Step 2
-  (JWT access + refresh tokens). Nothing is faked.
-- Frontend (existing React app in `../src`) is unchanged and talks to this
-  API only when later steps wire it in.
+`app.core.security` exposes `hash_password`, `verify_password`, `create_access_token`, `create_refresh_token`, and `decode_token`. Tokens are HS256 signed and include a subject, type, expiry, issued-at time and unique token ID. The caller must still load the subject from the user database, check that the user is active, enforce permissions, and implement refresh-token rotation/revocation. Do not treat a decoded token alone as proof of authorization.
+
+Set a unique `SECRET_KEY` of at least 32 characters and explicit `CORS_ORIGINS` before using `ENVIRONMENT=production`. Never commit `.env` or production secrets.
+
+## Database
+
+The SQLAlchemy engine uses `pool_pre_ping`; SQLite connections get `check_same_thread=False` for local tests. PostgreSQL remains the intended deployment database. Alembic migrations and business models are not yet supplied, so this release does not create application tables or connect the frontend to the API.

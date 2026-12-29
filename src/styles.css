@@ -3808,3 +3808,7 @@ button.nav-group-title { display:flex; justify-content:space-between; width:100%
   .master-modal-backdrop { padding: 8px; }
   .app-modal-footer .master-modal-actions > button, .app-modal-footer .master-modal-actions > span > button { flex: 1 1 auto; }
 }
+
+/* v0.70 invalid-field highlight: JS-flagged (.field-invalid) + native :user-invalid */
+.app-modal input.field-invalid, .app-modal textarea.field-invalid, .app-modal select.field-invalid, .wf-form input.field-invalid, .wf-form textarea.field-invalid, .wf-form select.field-invalid, input.field-invalid, textarea.field-invalid, select.field-invalid { border-color: #dc2626 !important; box-shadow: 0 0 0 3px rgba(220,38,38,.15) !important; }
+.app-modal input:user-invalid, .app-modal textarea:user-invalid, .app-modal select:user-invalid, .wf-form input:user-invalid, .wf-form textarea:user-invalid, .wf-form select:user-invalid { border-color: #dc2626; box-shadow: 0 0 0 3px rgba(220,38,38,.15); }
