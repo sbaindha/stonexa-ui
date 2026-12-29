@@ -6,7 +6,7 @@ import { BlockPurchaseWorkspace } from "./BlockPurchase";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
 import { CreditorLedger } from "./CreditorLedger";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -163,6 +163,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     const vals = formValues.map(v => v.trim());
     if (page === "blockCosting") { const computed = blockCostingComputed(vals); vals[8] = computed.total; vals[10] = computed.perSqFt; }
     if (page === "costReconciliation") { vals[4] = costReconciliationVariance(vals); }
+    if (page === "costing") { const computed = costingComputed(vals); vals[5] = computed.production; vals[8] = computed.profit; }
     if (!vals[0]) {
       setNotice(isHindi ? "पहला पहचान/नाम वाला फ़ील्ड भरना जरूरी है।" : "The first ID/name field is required.");
       return;
@@ -171,6 +172,22 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     if (duplicate) {
       setNotice(isHindi ? "यह ID पहले से मौजूद है।" : "This ID already exists.");
       return;
+    }
+    for (let j = 0; j < columns.length; j++) {
+      const value = vals[j] ?? "";
+      if (!value || value === "—") continue;
+      const header = columns[j] ?? "";
+      if (/DATE/i.test(header) && !Number.isFinite(Date.parse(value))) {
+        setNotice(isHindi ? `${header} में सही तारीख भरें (जैसे: 27 Dec 2026)।` : `Enter a valid date in ${header} (e.g. 27 Dec 2026).`);
+        return;
+      }
+      if (/(₹|amount|cost|gst|debit|credit|balance|earnings|deductions|net pay|taxable|payable|salary)/i.test(header)) {
+        const amount = Number(value.replace(/[₹,\s]/g, ""));
+        if (!Number.isFinite(amount) || amount < 0) {
+          setNotice(isHindi ? `${header} में सही राशि (0 या अधिक) भरें।` : `Enter a valid amount (0 or more) in ${header}.`);
+          return;
+        }
+      }
     }
     const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -809,5 +809,17 @@ describe('cost reconciliation deep-check (v0.43)', () => {
     expect(metricValueFor('Variance (₹)', seedCr())).toBe('₹2,300');
     expect(metricValueFor('Pending reconciliation', seedCr())).toBe('1');
     expect(metricValueFor('Reconciled jobs', seedCr())).toBe('2');
+  });
+});
+
+describe('costing deep-check (v0.44)', () => {
+  const seedCosting = () => (moduleDemo.costing?.rows ?? []).map(r => [...r]);
+  it('production cost and profit recompute from own columns', () => {
+    const zeroed = seedCosting().map(r => r[1] === 'JOB-3301' ? [...r.slice(0, 5), '₹0', r[6], r[7], '₹0', r[9]] : r);
+    expect(costingComputed(zeroed.find(r => r[1] === 'JOB-3301') as string[])).toEqual({ production: '₹5,12,400', profit: '₹1,27,600' });
+  });
+  it('gross profit metric sums profit column', () => {
+    expect(metricValueFor('Gross profit (₹)', seedCosting())).toBe('₹2,39,500');
+    expect(metricValueFor('Jobs costed', seedCosting())).toBe('3');
   });
 });

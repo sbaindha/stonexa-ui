@@ -159,6 +159,7 @@ export function metricValueFor(label:string, allRows:string[][]) {
   if (/total payroll/.test(l)) { const sum = allRows.reduce((s, r) => s + (parseFloat((r[4] ?? "").replace(/[^0-9.]/g, "")) || 0), 0); return sum > 0 ? "₹" + sum.toLocaleString("en-IN") : "—"; }
   if (/pending reconciliation/.test(l)) return String(countWhere(/pending/i));
   if (/variance/.test(l)) { const sum = allRows.reduce((s, r) => s + (parseFloat((r[4] ?? "").replace(/[^0-9.-]/g, "")) || 0), 0); return sum !== 0 ? (sum < 0 ? "-₹" : "₹") + Math.abs(Math.round(sum)).toLocaleString("en-IN") : "—"; }
+  if (/gross profit/.test(l)) { const sum = allRows.reduce((s, r) => s + (parseFloat((r[8] ?? "").replace(/[^0-9.-]/g, "")) || 0), 0); return sum !== 0 ? (sum < 0 ? "-₹" : "₹") + Math.abs(Math.round(sum)).toLocaleString("en-IN") : "—"; }
   if (/quotation value|total payroll|gst|cost per|gross profit|wastage cost|stock valuation|variance/.test(l)) return "—";
   if (/running/.test(l)) return String(countWhere(/running/i));
   if (/complet/.test(l)) return String(countWhere(/complet/i));
@@ -356,6 +357,14 @@ export function costReconciliationVariance(row: string[]): string {
   const parse = (v: string | undefined) => parseFloat((v ?? "").replace(/[^0-9.-]/g, "")) || 0;
   const variance = Math.round(parse(row[2]) - parse(row[3]));
   return (variance < 0 ? "-₹" : "₹") + Math.abs(variance).toLocaleString("en-IN");
+}
+
+export function costingComputed(row: string[]): { production: string; profit: string } {
+  const parse = (v: string | undefined) => parseFloat((v ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const production = parse(row[2]) + parse(row[3]) + parse(row[4]);
+  const profit = parse(row[7]) - production;
+  const fmt = (v: number) => (v < 0 ? "-₹" : "₹") + Math.abs(Math.round(v)).toLocaleString("en-IN");
+  return { production: fmt(production), profit: fmt(profit) };
 }
 
 export type ActivityEntry = { entity: string; action: string; at: string };
