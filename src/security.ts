@@ -10,5 +10,6 @@
 // real authentication/authorization must live on a server (e.g. httpOnly
 // session cookie). Never put real secrets in localStorage.
 export function sanitizeText(v: string): string {
+  // eslint-disable-next-line no-control-regex -- intentionally strips control characters
   return v.replace(/[<>\u0000-\u001f]/g, "").trim();
 }

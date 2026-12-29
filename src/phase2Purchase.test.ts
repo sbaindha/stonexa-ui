@@ -1,0 +1,201 @@
+import { describe, expect, it } from "vitest";
+import { billStatutoryAmounts, billVoucherSignature, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations, validatePhase2, type Phase2Bill, type Phase2PurchaseDraft } from "./phase2Purchase";
+import { buildPurchaseReconciliation } from "./purchaseReconciliation";
+
+const draft = (): Phase2PurchaseDraft => ({
+  id: "BP-2026-0001", date: "2026-01-02", supplier: "ABC Stones", rate: "1000", status: "Inwarded",
+  blocks: [
+    { id: "B1", weightTon: "10", supplierMark: "A-1" },
+    { id: "B2", weightTon: "20", supplierMark: "A-2" },
+  ],
+  supplierBills: [
+    { invoiceNo: "INV-1", billDate: "2026-01-03", taxableAmount: "10000", gstRate: "18", gstTreatment: "taxable", itcEligible: true, tdsRate: "1", tdsSection: "194Q" },
+    { invoiceNo: "INV-2", billDate: "2026-01-04", taxableAmount: "20000", gstRate: "18", gstTreatment: "taxable", itcEligible: false, tdsRate: "1", tdsSection: "194Q" },
+  ],
+  trips: [
+    { id: "TRIP-1", date: "2026-01-02", vehicleNo: "RJ-01", grossWeightTon: "30.5", tareWeightTon: "0.5", blockIds: ["B1", "B2"], freight: "3000" },
+  ],
+  purchaseReturns: [{ id: "RET-1", date: "2026-01-05", blockId: "B1", weightTon: "2", amount: "2000", reason: "Broken block" }],
+  supplierNotes: [
+    { id: "NOTE-1", kind: "CREDIT", number: "CN-1", date: "2026-01-06", amount: "1000", reason: "Rate difference" },
+    { id: "NOTE-2", kind: "DEBIT", number: "DN-1", date: "2026-01-06", amount: "500", reason: "Penalty" },
+  ],
+  payments: [{ amount: "5000" }],
+});
+
+describe("Phase 2 complete purchase operations", () => {
+  it("aggregates multiple supplier bills with per-bill GST, ITC and TDS", () => {
+    const row = draft();
+    expect(draftBills(row)).toHaveLength(2);
+    const summary = phase2Summary(row);
+    expect(summary.gst).toBe(5400);
+    expect(summary.itc).toBe(1800);
+    expect(summary.tds).toBe(300);
+    expect(summary.grossPayable).toBe(35400);
+    expect(summary.supplierPayable).toBe(35100);
+    expect(validatePhase2(row)).toEqual([]);
+  });
+
+  it("applies configurable GST treatment and blocks ITC on non-taxable or blocked bills", () => {
+    const exempt = billStatutoryAmounts({ invoiceNo: "EX", billDate: "2026-01-03", taxableAmount: "10000", gstRate: "18", gstTreatment: "exempt" });
+    expect(exempt.gst).toBe(0);
+    expect(exempt.itc).toBe(0);
+    expect(exempt.supplierPayable).toBe(10000);
+    const composition = billStatutoryAmounts({ invoiceNo: "COMP", billDate: "2026-01-03", taxableAmount: "10000", gstRate: "18", gstTreatment: "composition", itcEligible: true });
+    expect(composition.effectiveGstRate).toBe(0);
+    expect(composition.itc).toBe(0);
+  });
+
+  it("deducts TDS only on taxable value, excluding GST", () => {
+    const amounts = billStatutoryAmounts({ invoiceNo: "TDS", billDate: "2026-01-03", taxableAmount: "10000", gstRate: "18", tdsRate: "2", tdsSection: "194Q" });
+    expect(amounts.gst).toBe(1800);
+    expect(amounts.tds).toBe(200);
+    expect(amounts.supplierPayable).toBe(11600);
+    expect(amounts.tdsSection).toBe("194Q");
+  });
+
+  it("allocates multiple trips by TON and flags weighment or duplicate block assignment", () => {
+    const row = draft();
+    row.trips = [
+      { id: "T1", date: "2026-01-02", vehicleNo: "RJ-01", grossWeightTon: "10", tareWeightTon: "0", blockIds: ["B1"], freight: "1000" },
+      { id: "T2", date: "2026-01-03", vehicleNo: "RJ-02", grossWeightTon: "20", tareWeightTon: "0", blockIds: ["B2"], freight: "2000" },
+    ];
+    const result = tripAllocations(row);
+    expect(result.warnings).toEqual([]);
+    expect(result.trips.map(t => t.rows[0].allocatedExpense)).toEqual([1000, 2000]);
+    row.trips[1].blockIds = ["B1", "B2"];
+    const warnings = validatePhase2(row);
+    expect(warnings).toContain("Duplicate block assignment in trip T2");
+    expect(warnings).toContain("Trip T2 weighment does not match assigned blocks");
+  });
+
+  it("reduces net payable by returns and credit notes, increases by debit notes", () => {
+    const summary = phase2Summary(draft());
+    expect(summary.purchaseReturns).toBe(2000);
+    expect(summary.creditNotes).toBe(1000);
+    expect(summary.debitNotes).toBe(500);
+    expect(summary.netSupplierPayable).toBe(32600);
+    expect(summary.supplierOutstanding).toBe(27600);
+  });
+
+  it("blocks duplicate invoices, duplicate note numbers, excess returns and excess credit notes", () => {
+    const row = draft();
+    row.supplierBills!.push({ ...row.supplierBills![0] });
+    row.supplierNotes!.push({ id: "NOTE-3", kind: "CREDIT", number: "CN-1", date: "2026-01-06", amount: "100", reason: "Repeat" });
+    row.purchaseReturns!.push({ id: "RET-2", date: "2026-01-05", blockId: "B1", weightTon: "9", amount: "9000", reason: "Too much" });
+    row.supplierNotes!.push({ id: "NOTE-4", kind: "CREDIT", number: "CN-2", date: "2026-01-06", amount: "999999", reason: "Excess" });
+    const warnings = validatePhase2(row, [row, { ...draft(), id: "BP-2026-0002" }]);
+    expect(warnings).toContain("Duplicate supplier invoice in this purchase: INV-1");
+    expect(warnings).toContain("Duplicate supplier invoice: INV-1");
+    expect(warnings).toContain("Duplicate debit/credit note in this purchase: CN-1");
+    expect(warnings).toContain("Duplicate debit/credit note: CN-1");
+    expect(warnings).toContain("Return weight exceeds purchased weight for block B1");
+    expect(warnings).toContain("Credit note exceeds bill payable: CN-2");
+  });
+
+  it("feeds multiple bills and statutory adjustments into purchase reconciliation", () => {
+    const [row] = buildPurchaseReconciliation([draft()]);
+    expect(row.invoiceNo).toBe("INV-1, INV-2");
+    expect(row.gstAmount).toBe(5400);
+    expect(row.itcAmount).toBe(1800);
+    expect(row.tdsAmount).toBe(300);
+    expect(row.returnsAmount).toBe(2000);
+    expect(row.creditNotesAmount).toBe(1000);
+    expect(row.debitNotesAmount).toBe(500);
+    expect(row.supplierPayable).toBe(32600);
+    expect(row.warnings).toEqual([]);
+  });
+});
+
+describe("planPhase2Vouchers", () => {
+  const empty = (): Phase2PurchaseDraft => ({ ...draft(), supplierBills: [], purchaseReturns: [], supplierNotes: [] });
+  const bill = (patch: Partial<Phase2Bill> = {}): Phase2Bill => ({
+    invoiceNo: "INV-9", billDate: "2026-01-10", taxableAmount: "10000", gstRate: "18", gstTreatment: "taxable", itcEligible: true, tdsRate: "1", tdsSection: "194Q", freight: "600", freightMode: "purchase_bill", ...patch,
+  });
+  const balanced = (lines: Array<{ debit: number; credit: number }>) =>
+    expect(lines.reduce((s, l) => s + l.debit, 0)).toBeCloseTo(lines.reduce((s, l) => s + l.credit, 0), 2);
+
+  it("posts bill JV with ITC split plus TDS entry for a newly added bill", () => {
+    const actions = planPhase2Vouchers(empty(), { ...empty(), supplierBills: [bill()] });
+    expect(actions.map(a => a.kind)).toEqual(["bill", "tds"]);
+    expect(actions.every(a => a.action === "post" && a.refKey === "bill:inv-9")).toBe(true);
+    const [billAction, tdsAction] = actions;
+    expect(billAction.amount).toBe(12400);
+    expect(billAction.lines).toEqual([
+      { account: "Inventory / Purchase", debit: 10600, credit: 0 },
+      { account: "GST Input Credit", debit: 1800, credit: 0 },
+      { account: "Accounts Payable - ABC Stones", debit: 0, credit: 12400 },
+    ]);
+    expect(tdsAction.amount).toBe(100);
+    expect(tdsAction.lines).toEqual([
+      { account: "Accounts Payable - ABC Stones", debit: 100, credit: 0 },
+      { account: "TDS Payable", debit: 0, credit: 100 },
+    ]);
+    actions.forEach(a => balanced(a.lines));
+  });
+
+  it("splits transporter freight into its own JV when freight is transporter_bill", () => {
+    const actions = planPhase2Vouchers(empty(), { ...empty(), supplierBills: [bill({ freightMode: "transporter_bill", transporterName: "XYZ Transport", transporterBillNo: "TB-1" })] });
+    expect(actions.map(a => a.kind)).toEqual(["bill", "transporter", "tds"]);
+    const transporter = actions[1];
+    expect(transporter.amount).toBe(600);
+    expect(transporter.party).toBe("XYZ Transport");
+    expect(actions[0].amount).toBe(11800);
+    actions.forEach(a => balanced(a.lines));
+  });
+
+  it("reverses removed bills that carry voucher ids and ignores removed bills without ids", () => {
+    const stamped = bill({ accountingVoucherId: "JV-0001", tdsVoucherId: "JV-0002" });
+    const reverses = planPhase2Vouchers({ ...empty(), supplierBills: [stamped] }, empty());
+    expect(reverses.map(a => [a.kind, a.action, a.existingVoucherId])).toEqual([
+      ["bill", "reverse", "JV-0001"],
+      ["tds", "reverse", "JV-0002"],
+    ]);
+    expect(planPhase2Vouchers({ ...empty(), supplierBills: [bill()] }, empty())).toEqual([]);
+  });
+
+  it("does nothing for unchanged bills that already carry voucher ids", () => {
+    const stamped = bill({ accountingVoucherId: "JV-0001", tdsVoucherId: "JV-0002" });
+    expect(planPhase2Vouchers({ ...empty(), supplierBills: [stamped] }, { ...empty(), supplierBills: [stamped] })).toEqual([]);
+  });
+
+  it("backfills only the missing voucher kinds on legacy bills", () => {
+    const legacy = bill({ accountingVoucherId: "JV-0001" });
+    const actions = planPhase2Vouchers({ ...empty(), supplierBills: [legacy] }, { ...empty(), supplierBills: [legacy] });
+    expect(actions.map(a => a.kind)).toEqual(["tds"]);
+    expect(actions[0].action).toBe("post");
+  });
+
+  it("reverses and reposts all bill vouchers when a stamped bill changes", () => {
+    const supplier = "ABC Stones", pid = "BP-2026-0001";
+    const original = bill({ accountingVoucherId: "JV-0001", tdsVoucherId: "JV-0002" });
+    original.voucherSignature = billVoucherSignature(original, supplier, pid);
+    expect(planPhase2Vouchers({ ...empty(), supplierBills: [original] }, { ...empty(), supplierBills: [original] })).toEqual([]);
+
+    const changed = { ...original, taxableAmount: "12000", accountingVoucherId: "JV-0001", tdsVoucherId: "JV-0002" };
+    const actions = planPhase2Vouchers({ ...empty(), supplierBills: [original] }, { ...empty(), supplierBills: [changed] });
+    expect(actions.map(a => [a.kind, a.action, a.existingVoucherId])).toEqual([
+      ["bill", "reverse", "JV-0001"], ["tds", "reverse", "JV-0002"],
+      ["bill", "post", undefined], ["tds", "post", undefined],
+    ]);
+    expect(actions.slice(2).map(a => a.amount)).toEqual([14760, 120]);
+  });
+
+  it("posts return, credit-note and debit-note specs with the correct AP direction", () => {
+    const ret = { id: "RET-9", date: "2026-01-11", blockId: "B1", weightTon: "1", amount: "1500", reason: "Damage" };
+    const credit = { id: "NOTE-9", kind: "CREDIT" as const, number: "CN-9", date: "2026-01-12", amount: "700", reason: "Rate diff" };
+    const debit = { id: "NOTE-10", kind: "DEBIT" as const, number: "DN-9", date: "2026-01-12", amount: "300", reason: "Shortage" };
+    const actions = planPhase2Vouchers(empty(), { ...empty(), purchaseReturns: [ret], supplierNotes: [credit, debit] });
+    expect(actions.map(a => a.kind)).toEqual(["return", "credit-note", "debit-note"]);
+    const [retAction, creditAction, debitAction] = actions;
+    expect(retAction.lines).toEqual([
+      { account: "Accounts Payable - ABC Stones", debit: 1500, credit: 0 },
+      { account: "Inventory / Purchase", debit: 0, credit: 1500 },
+    ]);
+    expect(creditAction.lines[0]).toEqual({ account: "Accounts Payable - ABC Stones", debit: 700, credit: 0 });
+    expect(debitAction.lines[1]).toEqual({ account: "Accounts Payable - ABC Stones", debit: 0, credit: 300 });
+    actions.forEach(a => balanced(a.lines));
+    const reverses = planPhase2Vouchers({ ...empty(), purchaseReturns: [{ ...ret, accountingVoucherId: "JV-0009" }] }, empty());
+    expect(reverses.map(a => [a.kind, a.action, a.existingVoucherId])).toEqual([["return", "reverse", "JV-0009"]]);
+  });
+});

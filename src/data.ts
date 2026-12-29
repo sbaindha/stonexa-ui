@@ -1,6 +1,7 @@
 import { Activity, Boxes, CalendarCheck, ChartNoAxesCombined, ClipboardCheck, ClipboardList, Factory, FileText, Gauge, KeyRound, Landmark, LayoutDashboard, LayoutGrid, MessageCircle, Package, Percent, Receipt, Scissors, ScrollText, Settings, ShieldCheck, ShoppingCart, Sparkles, Truck, Users, Wallet, Warehouse, Building2, Calculator, CalendarRange, Layers, PackageOpen, Scale, Recycle, SlidersHorizontal, ArrowLeftRight, TrendingUp } from "lucide-react";
 import type { Page, Role } from "./types";
 import type { T } from "./copy";
+import { appendAuditEntry } from "./auditTrail";
 
 export type NavItem = { id: Page; icon: typeof LayoutDashboard; label: keyof T; roles: Role[] };
 export type NavGroup = { title: string; items: NavItem[] };
@@ -13,7 +14,7 @@ export const navGroups: NavGroup[] = [
   ]},
   { title: "FACTORY OPERATIONS", items: [
     { id: "masters", icon: Boxes, label: "masters", roles: ["owner"] },
-    { id: "purchase", icon: ShoppingCart, label: "purchase", roles: ["owner"] },
+    { id: "purchase", icon: ShoppingCart, label: "purchase", roles: ["owner", "supervisor"] },
     { id: "supplierBills", icon: Receipt, label: "supplierBills", roles: ["owner"] },
     { id: "blockYard", icon: Warehouse, label: "blockYard", roles: ["owner", "supervisor"] },
     { id: "polishing", icon: Sparkles, label: "polishing", roles: ["owner", "supervisor", "worker"] },
@@ -105,7 +106,7 @@ export const moduleDemo: Partial<Record<Page,DemoModule>> = {
   enquiries:{metrics:["Open enquiries","Enquiries today","Converted orders"],columns:["ENQUIRY ID","CUSTOMER","REQUIREMENT","QTY","STATUS","DATE"],rows:[["ENQ-201","Hotel Shree Palace","Black Galaxy counter slabs","300 sq.ft","Open","27 Dec 2026"],["ENQ-202","BuildCorp Ltd","Tan Brown tiles bulk","800 sq.ft","Follow-up","27 Dec 2026"],["ENQ-203","Metro Developers","Absolute Black slabs","150 sq.ft","Converted","26 Dec 2026"]],action:"New enquiry"},
   attendance:{metrics:["Present today","On leave today","Total employees"],columns:["EMPLOYEE","DEPARTMENT","SHIFT","STATUS","DATE","CHECK-IN"],rows:[["Ramesh Kumar","Production","A","Present","27 Dec 2026","08:02 AM"],["Mohan Lal","Production","A","Present","27 Dec 2026","08:15 AM"],["Suresh Sharma","Supervision","General","On Leave","27 Dec 2026","—"]],action:"Mark attendance"},
   payroll:{metrics:["Salary paid","Pending payroll","Total payroll (₹)"],columns:["EMPLOYEE","ROLE","EARNINGS","DEDUCTIONS","NET PAY","STATUS"],rows:[["Ramesh Kumar","Operator","₹ 18,000","₹ 1,800","₹ 16,200","Paid"],["Mohan Lal","Operator","₹ 17,000","₹ 1,700","₹ 15,300","Paid"],["Suresh Sharma","Supervisor","₹ 32,000","₹ 3,200","₹ 28,800","Pending"]],action:"Generate payroll"},
-  ledger:{metrics:["Total entries","Pending reconciliation","Reconciled entries"],columns:["DATE","ACCOUNT HEAD","DEBIT (₹)","CREDIT (₹)","BALANCE (₹)","STATUS"],rows:[["27 Dec 2026","Shree Marbles (Debtor)","₹ 5,04,000","—","₹ 5,04,000","Pending"],["27 Dec 2026","Shree Granite Suppliers (Creditor)","—","₹ 4,80,000","₹ 4,80,000","Reconciled"],["26 Dec 2026","Electricity Expense","—","₹ 32,500","₹ 32,500","Reconciled"]],action:"New entry"},
+  ledger:{metrics:["Total entries","Pending reconciliation","Reconciled entries"],columns:["DATE","ACCOUNT HEAD","DEBIT (₹)","CREDIT (₹)","BALANCE (₹)","STATUS"],rows:[["27 Dec 2026","Shree Marbles (Debtor)","₹ 5,04,000","—","₹ 5,04,000","Pending","RC-SEED-0081","504000"],["27 Dec 2026","Shree Granite Suppliers (Creditor)","—","₹ 4,80,000","₹ 4,80,000","Reconciled","JV-SEED-0081","480000"],["26 Dec 2026","Electricity (Expense)","₹ 32,500","—","₹ 32,500","Reconciled","EX-SEED-0032","32500"]],action:"New entry"},
   gst:{metrics:["Pending returns","Returns filed","GST payable (₹)"],columns:["RETURN","PERIOD","TAXABLE VALUE","GST (₹)","STATUS","DUE DATE"],rows:[["GSTR-1","Nov 2026","₹ 18,40,000","₹ 2,20,800","Filed","11 Dec 2026"],["GSTR-3B","Nov 2026","₹ 18,40,000","₹ 2,20,800","Filed","20 Dec 2026"],["GSTR-1","Dec 2026","₹ 9,60,000","₹ 1,15,200","Pending","11 Jan 2027"]],action:"New GST return"},
   roles:{metrics:["Roles configured","Active users","Permissions pending"],columns:["ROLE","ACCESS LEVEL","MODULES","USERS","STATUS","UPDATED"],rows:[["Owner","Full access","All modules","1","Active","27 Dec 2026"],["Supervisor","Factory operations","Operations","3","Active","26 Dec 2026"],["Operator","Production tasks","Polishing, tasks","12","Active","26 Dec 2026"]],action:"New role"},
   auditLog:{metrics:["Activities today","Deleted records","Approved actions"],columns:["TIME","USER","ACTION","MODULE","STATUS","DATE"],rows:[["10:20 AM","Stonexa Admin","Approved PO-0288","Purchase","Approved","27 Dec 2026"],["11:05 AM","Stonexa Admin","Deleted slab SLB-0999","Slab Inventory","Deleted","27 Dec 2026"],["09:40 AM","Ramesh Kumar","Completed polishing job","Polishing","Recorded","26 Dec 2026"]],action:"New audit entry"},
@@ -194,12 +195,37 @@ export function readStoredRows(key: string): string[][] {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) && parsed.every(r => Array.isArray(r) && r.every(c => typeof c === "string")) ? parsed as string[][] : [];
-  } catch { return []; }
+    if (Array.isArray(parsed) && parsed.every(r => Array.isArray(r) && r.every(c => typeof c === "string"))) return parsed as string[][];
+    // Preserve malformed data for manual recovery instead of silently overwriting it.
+    try {
+      const backupKey = `${key}.corrupt-backup`;
+      if (!localStorage.getItem(backupKey)) localStorage.setItem(backupKey, raw);
+    } catch { /* backup may fail when storage is full or unavailable */ }
+    return [];
+  } catch {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw && !localStorage.getItem(`${key}.corrupt-backup`)) localStorage.setItem(`${key}.corrupt-backup`, raw);
+    } catch { /* storage unavailable */ }
+    return [];
+  }
 }
 
-export function writeStoredRows(key: string, rows: string[][]): void {
-  try { localStorage.setItem(key, JSON.stringify(rows)); } catch { /* storage unavailable */ }
+export function readStoredRowsOrSeed(key: string, seed: string[][]): string[][] {
+  try {
+    // An intentionally empty array is a valid saved state; only a missing key
+    // should fall back to demo rows after the user has deleted every record.
+    if (localStorage.getItem(key) !== null) return readStoredRows(key);
+  } catch { return seed.map(row => [...row]); }
+  return seed.map(row => [...row]);
+}
+
+export function writeStoredRows(key: string, rows: string[][]): boolean {
+  try {
+    if (!Array.isArray(rows) || !rows.every(r => Array.isArray(r) && r.every(c => typeof c === "string"))) return false;
+    localStorage.setItem(key, JSON.stringify(rows));
+    return true;
+  } catch { return false; }
 }
 
 export function upsertRowById(rows: string[][], row: string[]): string[][] {
@@ -218,6 +244,27 @@ export function yardRowFromPurchase(po: string[]): string[] | null {
   const id = "BLK-" + po[0].replace(/^PO-/, "");
   const granite = po[2].replace(/\s*blocks?\s*$/i, "").trim() || po[2];
   return [id, granite, "—", "—", "Yard A · Bay 01", "Available", po[1] ?? "—", po[6] ?? "—"];
+}
+
+export function blockCostFromBlockPurchaseDrafts(drafts: unknown, blockCode: string): number {
+  if (!Array.isArray(drafts) || !blockCode) return 0;
+  for (const candidate of drafts) {
+    if (!candidate || typeof candidate !== "object") continue;
+    const draft = candidate as { status?: unknown; rate?: unknown; blocks?: unknown; supplierBill?: { freight?: unknown; royalty?: unknown; loadingExpense?: unknown; otherExpense?: unknown } };
+    if (draft.status !== "Inwarded" || !Array.isArray(draft.blocks)) continue;
+    const blocks = draft.blocks as unknown[];
+    const block = blocks.find(item => !!item && typeof item === "object" && ((item as { permanentBlockId?: unknown }).permanentBlockId === blockCode));
+    if (!block) continue;
+    const weight = Number((block as { weightTon?: unknown }).weightTon);
+    const rate = Number(draft.rate);
+    if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(rate) || rate <= 0) return 0;
+    const totalWeight = blocks.reduce((sum: number, item: unknown) => sum + (item && typeof item === "object" ? Math.max(0, Number((item as { weightTon?: unknown }).weightTon) || 0) : 0), 0);
+    const bill = draft.supplierBill;
+    const shared = bill ? [bill.freight, bill.royalty, bill.loadingExpense, bill.otherExpense].reduce((sum: number, value: unknown) => sum + Math.max(0, Number(value) || 0), 0) : 0;
+    const landed = weight * rate + (totalWeight > 0 ? shared * weight / totalWeight : 0);
+    return Math.round(landed * 100) / 100;
+  }
+  return 0;
 }
 
 export function blockCostFromPurchase(purchaseRows: string[][], blockCode: string): number {
@@ -375,14 +422,15 @@ export function workerEfficiency(row: string[]): string {
   return target > 0 ? String(Math.round((parse(row[3]) / target) * 100)) + "%" : "—";
 }
 
-export type ActivityEntry = { entity: string; action: string; at: string };
+export type ActivityEntry = { entity: string; action: string; at: string; prevHash?: string; hash?: string };
 
 export function logActivity(entity: string, action: string): void {
   try {
     const raw = JSON.parse(localStorage.getItem("stonexa-activity-v1") ?? "[]") as unknown;
     const list: ActivityEntry[] = Array.isArray(raw) ? raw.filter((r): r is ActivityEntry => typeof r === "object" && r !== null && "entity" in r && "action" in r && "at" in r) : [];
-    list.push({ entity, action, at: new Date().toISOString() });
-    localStorage.setItem("stonexa-activity-v1", JSON.stringify(list.slice(-200)));
+    // Audit-grade retention: append-only, never truncated here; each entry chains onto the previous hash (see auditTrail.ts).
+    list.push(appendAuditEntry(list, entity, action, new Date().toISOString()));
+    localStorage.setItem("stonexa-activity-v1", JSON.stringify(list));
   } catch { /* storage unavailable */ }
 }
 
@@ -390,6 +438,13 @@ export function readActivity(entity: string): ActivityEntry[] {
   try {
     const raw = JSON.parse(localStorage.getItem("stonexa-activity-v1") ?? "[]") as unknown;
     return Array.isArray(raw) ? (raw.filter((r): r is ActivityEntry => typeof r === "object" && r !== null && "entity" in r && "action" in r && "at" in r) as ActivityEntry[]).filter(e => e.entity === entity).slice(-8).reverse() : [];
+  } catch { return []; }
+}
+
+export function readAllActivity(): ActivityEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem("stonexa-activity-v1") ?? "[]") as unknown;
+    return Array.isArray(raw) ? (raw.filter((r): r is ActivityEntry => typeof r === "object" && r !== null && "entity" in r && "action" in r && "at" in r) as ActivityEntry[]) : [];
   } catch { return []; }
 }
 
@@ -509,30 +564,58 @@ export function paymentApprovalFor(vals: string[]): { type: string; entity: stri
 }
 
 export function ledgerRowForVoucher(rows: string[][], voucher: string[]): string[] | null {
-  const party = voucher[1] ?? "";
-  const tx = voucher[2] ?? "";
+  const voucherId = (voucher[0] ?? "").trim();
+  const party = (voucher[1] ?? "").trim();
+  const tx = (voucher[2] ?? "").trim();
   const amount = parseFloat((voucher[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (!party || amount <= 0) return null;
-  const isReceipt = /receipt/i.test(tx);
-  const head = party + (isReceipt ? " (Debtor)" : /expense/i.test(tx) ? " (Expense)" : " (Creditor)");
-  const amt = "₹" + Math.round(amount).toLocaleString("en-IN");
-  const date = voucher[5] ?? "—";
-  if (rows.some(r => r[0] === date && r[1] === head && (r[2] === amt || r[3] === amt))) return null;
-  const prevRows = rows.filter(r => r[1] === head);
-  const prevBal = parseFloat((prevRows[prevRows.length - 1]?.[4] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  const bal = isReceipt ? prevBal + amount : prevBal - amount;
-  const balStr = "₹" + Math.round(Math.abs(bal)).toLocaleString("en-IN");
-  return [date, head, isReceipt ? amt : "—", isReceipt ? "—" : amt, balStr, "Pending"];
+  if (!party || !Number.isFinite(amount) || amount <= 0) return null;
+  if (voucherId && rows.some(row => row[6] === voucherId)) return null;
+
+  const lower = tx.toLocaleLowerCase();
+  const isReversal = /\b(reversal|reversed|void|cancelled)\b/.test(lower);
+  const isReceipt = /receipt|received from customer/.test(lower);
+  const isExpense = /expense|salary|payroll|utility|maintenance/.test(lower);
+  const isPayment = /payment|paid|settlement/.test(lower);
+  const isSale = /sales invoice|customer invoice|invoice raised/.test(lower);
+  const head = isReceipt || isSale ? `${party} (Debtor)` : isExpense ? `${party} (Expense)` : `${party} (Creditor)`;
+  const normalSide: "debit" | "credit" = head.endsWith("(Creditor)") ? "credit" : "debit";
+
+  // Debtors increase on debit and reduce on receipt/credit. Creditors increase on
+  // credit (bill) and reduce on debit (payment). Expenses normally increase on debit.
+  let side: "debit" | "credit";
+  if (isReceipt) side = "credit";
+  else if (isExpense || isPayment) side = "debit";
+  else if (isSale) side = "debit";
+  else side = "credit";
+  if (isReversal) side = side === "debit" ? "credit" : "debit";
+
+  const previous = rows.filter(row => row[1] === head);
+  const last = previous[previous.length - 1];
+  const storedSigned = last?.[7];
+  const legacyBalance = parseFloat((last?.[4] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const legacyDebit = parseFloat((last?.[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const legacyCredit = parseFloat((last?.[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const lastBalance = storedSigned !== undefined
+    ? (parseFloat(storedSigned) || 0)
+    : legacyBalance * ((normalSide === "debit" ? legacyDebit >= legacyCredit : legacyCredit >= legacyDebit) ? 1 : -1);
+  const movement = side === normalSide ? amount : -amount;
+  const balance = Math.round((lastBalance + movement) * 100) / 100;
+  const fmt = (value: number) => "₹" + (Math.round(value * 100) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return [voucher[5] ?? "—", head, side === "debit" ? fmt(amount) : "—", side === "credit" ? fmt(amount) : "—", fmt(Math.abs(balance)), "Pending", voucherId, String(balance)];
 }
 
 export function canDo(role: Role, page: string, action: "view" | "add" | "edit" | "delete" | "approve"): boolean {
+  const financeAndAdmin = ["accounting", "purchase", "sales", "quotations", "invoices", "payroll", "ledger", "gst", "costing", "costReconciliation", "blockCosting", "supplierBills", "users", "roles", "company", "branches", "settings", "auditLog"];
+  const transactionPages = ["accounting", "ledger", "invoices", "sales", "payroll", "gst", "supplierBills", "dispatch", "quotations", "enquiries", "quality", "polishing", "stockAdjustment", "stockTransfer"];
   if (action === "approve") return role === "owner" || role === "supervisor";
   if (page === "stockMovements") return action === "view";
-  if (action === "delete") return role === "owner";
+  // Financial/operational records with downstream effects are not hard-deleted in
+  // the browser demo. Use a reversal/archive workflow rather than orphaning entries.
+  if (action === "delete") return role === "owner" && !transactionPages.includes(page);
   if (role === "owner") return true;
-  if (["accounting", "purchase", "sales", "quotations", "invoices", "payroll", "ledger", "gst", "costing", "costReconciliation", "stockAdjustment", "blockCosting", "stockTransfer", "supplierBills"].includes(page)) return role === "supervisor" && action === "view";
-  if (role === "supervisor") return true;
-  return page === "polishing" ? true : action === "view";
+  if (role === "supervisor") return financeAndAdmin.includes(page) ? action === "view" : true;
+  if (action === "view" && ["polishing", "edgeCutting"].includes(page)) return true;
+  return page === "polishing" && ["add", "edit"].includes(action);
 }
 
 export function downloadCsv(filename: string, headers: string[], rows: string[][]): void {

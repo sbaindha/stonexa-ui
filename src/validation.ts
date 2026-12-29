@@ -112,7 +112,7 @@ export function isValidBankAccount(v: string): boolean {
 }
 
 export function isValidUpiId(v: string): boolean {
-  return /^[\w.\-]{2,}@[a-zA-Z]{2,}\w*$/.test(v.trim());
+  return /^[\w.-]{2,}@[a-zA-Z]{2,}\w*$/.test(v.trim());
 }
 
 export function withinMaxLength(v: string, max: number): boolean {

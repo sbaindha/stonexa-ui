@@ -39,7 +39,7 @@ describe("Block Purchase calculations", () => {
 describe('accountingVoucherRow (v0.49)', () => {
   it('creates next JV voucher and dedupes identical posting', () => {
     const row = accountingVoucherRow([], 'JV', 'Shree Marbles', 'Block purchase bill INV-1', 118000, 'Credit', '2026-12-21');
-    expect(row).toEqual(['JV-0001', 'Shree Marbles', 'Block purchase bill INV-1', '₹1,18,000', 'Credit', '2026-12-21', 'Posted']);
+    expect(row).toEqual(['JV-0001', 'Shree Marbles', 'Block purchase bill INV-1', '₹1,18,000.00', 'Credit', '2026-12-21', 'Posted']);
     expect(accountingVoucherRow([row as string[]], 'JV', 'Shree Marbles', 'Block purchase bill INV-1', 118000, 'Credit', '2026-12-21')).toBeNull();
   });
   it('continues PY numbering from seeds and rejects invalid input', () => {

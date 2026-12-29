@@ -163,7 +163,7 @@ export function accountingVoucherRow(rows: string[][], prefix: string, party: st
   const name = party.trim();
   if (!name || !Number.isFinite(amount) || amount <= 0) return null;
   const rounded = Math.round(amount * 100) / 100;
-  if (rows.some(r => r[1] === name && r[2] === description && (parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === rounded)) return null;
+  if (rows.some(r => r[1] === name && r[2] === description && Math.round((parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) * 100) / 100 === rounded)) return null;
   const max = rows.reduce((m, r) => { const id = String(r[0] ?? ""); if (!id.startsWith(prefix + "-")) return m; const n = parseInt(id.slice(prefix.length + 1), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
-  return [prefix + "-" + String(max + 1).padStart(4, "0"), name, description, "₹" + Math.round(amount).toLocaleString("en-IN"), mode, date || "—", "Posted"];
+  return [prefix + "-" + String(max + 1).padStart(4, "0"), name, description, "₹" + rounded.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), mode, date || "—", "Posted"];
 }

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, Pencil, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, masterConfig, moduleDemo, readStoredRows, upsertRowById, writeStoredRows } from "../data";
+import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById, writeStoredRows } from "../data";
 import Modal from "./Modal";
 import { PageHeading } from "./ui";
 import { isBlank, isPositiveNumber, isNonNegativeNumber, isNumberBelow, flagInvalid, fieldByLabel } from "../validation";
@@ -24,8 +24,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   const knownCodes: [string, string][] = [["BLK-2026-0012", t.cutting], ["BAT-2026-0138", t.polishing], ["QC-2026-0092", t.quality], ["SLB-0421", t.slabInventory]];
   const checkScan = () => {
     const code = scanCode.trim().toUpperCase();
-    const stored = code.startsWith("SLB-") ? readStoredRows("stonexa-module-slabInventory-v1") : [];
-    const invRows = stored.length ? stored : code.startsWith("SLB-") ? (moduleDemo.slabInventory?.rows ?? []) : [];
+    const invRows = code.startsWith("SLB-") ? readStoredRowsOrSeed("stonexa-module-slabInventory-v1", (moduleDemo.slabInventory?.rows ?? []).map(r => [...r])) : [];
     const slabRow = invRows.find(r => r[0] === code);
     const hit = knownCodes.find(([c]) => c === code) ?? (slabRow ? [code, t.slabInventory] as [string, string] : undefined);
     setScanResult(isBlank(code) ? "" : hit ? `${isHindi ? "मिला" : "Found"}: ${hit[0]} — ${hit[1]}` : isHindi ? "इस कोड का कोई रिकॉर्ड नहीं मिला।" : "No record found for this code.");
@@ -145,11 +144,11 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const [wasteReason,setWasteReason] = useState("Trimming");
   const [message,setMessage] = useState("");
   const [blockOptions] = useState(() => {
-    const rows = readStoredRows("stonexa-module-blockYard-v1").filter(r => /^BLK-/.test(r[0]) && (r[5] === "Available" || r[0] === saved.blockCode));
+    const rows = readStoredRowsOrSeed("stonexa-module-blockYard-v1", (moduleDemo.blockYard?.rows ?? []).map(r => [...r])).filter(r => /^BLK-/.test(r[0]) && (r[5] === "Available" || r[0] === saved.blockCode));
     const opts = rows.map(r => ({ code: r[0], granite: r[1] || "Black Galaxy" }));
     return opts.length ? opts : BLOCKS;
   });
-  const [purchaseRows] = useState(() => { const s = readStoredRows("stonexa-module-purchase-v1"); return s.length ? s : (moduleDemo.purchase?.rows.map(r => [...r]) ?? []); });
+  const [purchaseRows] = useState(() => readStoredRowsOrSeed("stonexa-module-purchase-v1", (moduleDemo.purchase?.rows ?? []).map(r => [...r])));
   useEffect(()=>{
     try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode, operator })); } catch { /* storage unavailable */ }
     // Cross-module flow: mirror produced slabs into Slab Inventory storage (columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS)
@@ -169,9 +168,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     // Leftover flow: usable remnants return to Block Yard stock
     try {
       const ykey = "stonexa-module-blockYard-v1";
-      const storedYard = readStoredRows(ykey);
-      // Preserve the seeded yard when the browser has no saved yard rows yet.
-      let yrows = storedYard.length ? storedYard : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
+      let yrows = readStoredRowsOrSeed(ykey, (moduleDemo.blockYard?.rows ?? []).map(r => [...r]));
       const lids = new Set(leftovers.map(l => l.id));
       yrows = yrows.filter(r => !(r[0].startsWith("REM-") && !lids.has(r[0])));
       for (const l of leftovers) yrows = upsertRowById(yrows, [l.id, blockOptions.find(b => b.code === l.block)?.granite ?? "Black Galaxy", l.size, "—", "Yard B · Remnant", "Available"]);
@@ -179,12 +176,12 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     } catch { /* storage unavailable */ }
   },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,operator,blockOptions]);
   const locked = !started || paused || completed;
-  const blockCost = blockCostFromPurchase(purchaseRows, blockCode) || FALLBACK_BLOCK_COSTS[blockCode] || 0;
+  const blockPurchaseDrafts = (() => { try { return JSON.parse(localStorage.getItem("stonexa-block-purchase-drafts-v1") ?? "[]") as unknown; } catch { return []; } })();
+  const blockCost = blockCostFromBlockPurchaseDrafts(blockPurchaseDrafts, blockCode) || blockCostFromPurchase(purchaseRows, blockCode) || FALLBACK_BLOCK_COSTS[blockCode] || 0;
   const blockGranite = blockOptions.find(b => b.code === blockCode)?.granite ?? BLOCKS[0].granite;
   const setBlockStatus = (code: string, status: string) => {
     const key = "stonexa-module-blockYard-v1";
-    const stored = readStoredRows(key);
-    const rows = stored.length ? stored : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
+    const rows = readStoredRowsOrSeed(key, (moduleDemo.blockYard?.rows ?? []).map(r => [...r]));
     if (rows.some(r => r[0] === code)) writeStoredRows(key, rows.map(r => r[0] === code ? [...r.slice(0, 5), status, ...r.slice(6)] : r));
   };
   const slabArea = (s: Slab) => { const ov = parseFloat(s.saleable ?? ""); return (Number.isFinite(ov) && ov > 0 ? ov : (parseFloat(s.length) || 0) * (parseFloat(s.width) || 0)).toFixed(2); };
@@ -234,8 +231,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   };
   const nextRemId = () => {
     const maxOf = (ids: string[]) => ids.reduce((m, id) => { const n = parseInt(id.replace(/^REM-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
-    const storedYard = readStoredRows("stonexa-module-blockYard-v1");
-    const yardRows = storedYard.length ? storedYard : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
+    const yardRows = readStoredRowsOrSeed("stonexa-module-blockYard-v1", (moduleDemo.blockYard?.rows ?? []).map(r => [...r]));
     const n = Math.max(maxOf(leftovers.map(l => l.id)), maxOf(yardRows.map(r => r[0]))) + 1;
     return `REM-${String(n).padStart(3, "0")}`;
   };

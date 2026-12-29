@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, reverseJournalEntry, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
+
+function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
+
+describe('ERP transaction primitives', () => {
+  it('rejects unbalanced journal lines', () => expect(validateJournalLines([{ account: 'Cash', debit: 100, credit: 0 }, { account: 'Payable', debit: 0, credit: 90 }]).ok).toBe(false));
+
+  it('maps common business vouchers to correct balanced account directions', () => {
+    const bill = journalEntryForVoucher(['V-1', 'Granite Supplier', 'Supplier bill', '100000', '', '29 Dec 2026']);
+    const payment = journalEntryForVoucher(['V-2', 'Granite Supplier', 'Supplier payment', '30000', '', '29 Dec 2026']);
+    const receipt = journalEntryForVoucher(['V-3', 'Customer A', 'Customer receipt', '25000', '', '29 Dec 2026']);
+    const salary = journalEntryForVoucher(['V-4', 'Ramesh', 'Salary payment', '12000', '', '29 Dec 2026']);
+    expect(bill?.lines[1]).toMatchObject({ account: 'Accounts Payable - Granite Supplier', credit: 100000 });
+    expect(payment?.lines[0]).toMatchObject({ account: 'Accounts Payable - Granite Supplier', debit: 30000 });
+    expect(receipt?.lines[1]).toMatchObject({ account: 'Accounts Receivable - Customer A', credit: 25000 });
+    expect(salary?.lines[0]).toMatchObject({ account: 'Expense - Ramesh', debit: 12000 });
+  });
+  it('posts balanced journal once and reverses debit/credit sides', () => {
+    const s = storage(); const e = createJournalEntry({ sourceId: 'BILL-1', sourceModule: 'purchase', type: 'BILL', date: '2026-12-29', description: 'Supplier bill', lines: [{ account: 'Inventory', debit: 100, credit: 0 }, { account: 'Accounts Payable', debit: 0, credit: 100 }] });
+    expect(postJournalEntry(s, e).ok).toBe(true); expect(postJournalEntry(s, e).duplicate).toBe(true);
+    const rev = reverseJournalEntry(e); expect(rev.lines[0].debit).toBe(0); expect(rev.lines[0].credit).toBe(100); expect(readJournal(s)).toHaveLength(1);
+  });
+  it('records and reverses inventory movement exactly once', () => {
+    const s = storage(); const move = postInventoryMovement(s, { sourceId: 'DISP-1', itemId: 'SLAB-1', movement: 'OUT', quantity: 12, unit: 'sqft', reason: 'Dispatch' });
+    expect(reverseInventoryMovement(s, move).movement).toBe('IN'); expect(readInventoryMovements(s)).toHaveLength(2);
+    expect(() => reverseInventoryMovement(s, move)).toThrow(/already been reversed/);
+    const adjust = postInventoryMovement(s, { sourceId: 'QC-1', itemId: 'SLAB-2', movement: 'ADJUST', quantity: 1, unit: 'slab', reason: 'QC status' });
+    expect(reverseInventoryMovement(s, adjust).quantity).toBe(-1);
+  });
+
+  it('commits stock rows and movement journal together', () => {
+    const s = storage();
+    commitInventoryMovementWithRows(s, 'stonexa-stock-v1', [['SLAB-1', 'Dispatched']], { sourceId: 'SO-2', itemId: 'SLAB-1', movement: 'OUT', quantity: 8, unit: 'sqft', reason: 'Dispatch' });
+    expect(s.getItem('stonexa-stock-v1')).toContain('Dispatched'); expect(readInventoryMovements(s)).toHaveLength(1);
+  });
+  it('rolls back earlier keys when a later write fails', () => {
+    const s = storage(); s.setItem('a', '1'); let writes = 0;
+    const broken = { ...s, get length() { return s.length; }, key: (i: number) => s.key(i), getItem: (k: string) => s.getItem(k), removeItem: (k: string) => s.removeItem(k), setItem: (k: string, v: string) => { writes += 1; if (writes === 2) throw new Error('quota'); s.setItem(k, v); } } as Storage;
+    expect(() => commitStorageTransaction(broken, { a: '2', b: '3' }, 'test', 'T-1')).toThrow(); expect(s.getItem('a')).toBe('1');
+  });
+});

@@ -1,4 +1,4 @@
-# Stonexa UI v0.48.6
+# Stonexa UI v0.65.0
 
 React + TypeScript + Vite UI preview for granite-factory workflows. The frontend remains a browser-local demo; the backend folder contains reusable FastAPI foundation code but is not yet connected to the UI.
 
@@ -94,3 +94,31 @@ Added browser-local supplier payment entries after inward and supplier bill capt
 ## v0.48.9 — Block Purchase Step 9
 
 Final frontend validation pass: persisted-record shape checks, protection for inwarded purchase deletion, duplicate Permanent Block ID guard, and CSV download cleanup. See `BLOCK-PURCHASE-STEP9-v0.48.9.md`, `UI-UX-AUDIT-v0.48.9.md`, and `TESTING-REPORT-v0.48.9.md`. Backend stock/accounting posting is not included.
+
+
+## v0.64.0 — Frontend integrity hardening
+
+- Corrected ledger posting direction: customer receipts reduce debtor balances, supplier payments reduce creditor balances, supplier bills increase creditor balances, and expenses debit expense heads.
+- Added signed running-balance metadata and voucher-reference deduplication for new ledger entries; monetary postings preserve two decimal places.
+- Purchase payment edits/deletions now use accounting reversal vouchers; bill revisions reverse prior supplier/transporter postings and post revised values with linked voucher references.
+- Purchase inward now creates permanent Block Yard records; supplier-bill save updates per-block landed cost, excluding GST and allocating freight/loading/royalty/other expenses by TON.
+- Production cost lookup can derive a block's landed cost from the current Block Purchase records.
+- Empty local module datasets remain empty after reload instead of being repopulated with demo rows; malformed row data is backed up before replacement.
+- Generic delete is disabled for transaction records with downstream effects; module and master save/delete handlers recheck permissions.
+- Added local JSON backup/restore in Settings. The backup excludes login session data and is browser-local, not cloud/server backup.
+- Reconciliation now flags invalid freight modes/GST rates and scopes duplicate transporter bill checks to transporter + bill number.
+- Backend files and database implementation are intentionally unchanged in this frontend-only release.
+
+See `FRONTEND-AUDIT-FIXES-v0.64.0.md` and `TESTING-REPORT-v0.64.0.md` for scope and verification status.
+
+
+## v0.65.0 — Frontend transaction controls
+
+- Added a balanced double-entry journal model with debit/credit validation, duplicate source protection, and immutable reversal-entry generation.
+- Added frontend journal posting for accounting vouchers, invoice vouchers, and payroll vouchers.
+- Added append-only inventory movement records and reversal helpers. QC status changes and sales dispatch now write a movement record alongside the affected slab stock rows using best-effort multi-key rollback.
+- Added a local transaction log for committed multi-key writes.
+- Upgraded local JSON backups to v2 with an integrity checksum while retaining v1 restore compatibility. The checksum detects accidental corruption; it is not a security signature.
+- Added tests for journal balancing, voucher account direction, inventory movement/reversal, permission boundaries, and backup integrity.
+
+Frontend-only scope remains in force. No backend, PostgreSQL, server authentication, or server-enforced authorization was implemented. Full automated tests/typecheck/build remain unverified because dependency installation timed out.

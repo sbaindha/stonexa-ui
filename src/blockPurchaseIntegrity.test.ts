@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, isBillTotalSufficientForPayments, isValidDateOnly } from "./blockPurchaseIntegrity";
+import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isBillTotalSufficientForPayments, isValidDateOnly } from "./blockPurchaseIntegrity";
 
 describe("Block Purchase data integrity", () => {
   it("accepts real calendar dates and rejects impossible dates", () => {
@@ -27,5 +27,17 @@ describe("Block Purchase data integrity", () => {
     expect(isBillTotalSufficientForPayments(899, 900)).toBe(false);
     expect(isBillTotalSufficientForPayments(899.996, 900)).toBe(true);
     expect(isBillTotalSufficientForPayments(Number.NaN, 100)).toBe(false);
+  });
+});
+
+
+describe("transporter bill uniqueness", () => {
+  const rows = [{ id: "P-1", transporterName: "Fast Freight", transporterBillNo: "TR-001" }];
+  it("blocks the same bill number for the same transporter, case-insensitively", () => {
+    expect(hasDuplicateTransporterBill(rows, "P-2", " fast freight ", "tr-001")).toBe(true);
+  });
+  it("allows same bill number for another transporter and current record edits", () => {
+    expect(hasDuplicateTransporterBill(rows, "P-2", "Other Freight", "TR-001")).toBe(false);
+    expect(hasDuplicateTransporterBill(rows, "P-1", "Fast Freight", "TR-001")).toBe(false);
   });
 });

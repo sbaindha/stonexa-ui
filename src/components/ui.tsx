@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 /* Shared page header: eyebrow + title + subtitle on the left, primary action on the right. */
@@ -28,4 +29,26 @@ export function StatCard({ label, value, foot, icon, tone = "blue" }: { label: R
       {foot != null && <div className="stat-foot">{foot}</div>}
     </div>
   );
+}
+
+const GRANITE_COLORS: Record<string, string> = { "black galaxy": "#26262b", "absolute black": "#0a0a0a", "tan brown": "#8a5a33", "steel grey": "#7a8288", "kashmir white": "#d8d5cc", "ruby red": "#7c2d26" };
+const GRANITE_PALETTE = ["#3d4756", "#6b4f35", "#54423a", "#46525e", "#71543a", "#2f3a33"];
+export function GraniteSwatch({ name }: { name: string }) {
+  const key = name.trim().toLowerCase();
+  const bg = GRANITE_COLORS[key] ?? GRANITE_PALETTE[[...key].reduce((s, c) => s + c.charCodeAt(0), 0) % GRANITE_PALETTE.length];
+  return <span className="granite-swatch" title={name} aria-hidden="true" style={{ background: bg }} />;
+}
+
+export function EmptyState({ title, description, actionLabel, onAction }: { title: string; description?: string; actionLabel?: string; onAction?: () => void }) {
+  return <div className="empty-state"><b>{title}</b>{description && <p>{description}</p>}{actionLabel && onAction && <button type="button" className="primary-btn" onClick={onAction}>{actionLabel}</button>}</div>;
+}
+export function KanbanBoard({ columns, items }: { columns: { id: string; title: string }[]; items: { id: string; title: string; sub?: string; column: string }[] }) {
+  return <div className="kanban-board">{columns.map(col => { const colItems = items.filter(i => i.column === col.id); return <div key={col.id} className="kanban-col"><h4>{col.title} <span>{colItems.length}</span></h4>{colItems.length === 0 ? <p className="kanban-empty">—</p> : colItems.map(i => <div key={i.id} className="kanban-card"><b>{i.title}</b>{i.sub && <small>{i.sub}</small>}</div>)}</div>; })}</div>;
+}
+export function showToast(msg: string) { window.dispatchEvent(new CustomEvent("stonexa-toast", { detail: msg })); }
+export function Toast() {
+  const [msg, setMsg] = useState("");
+  useEffect(() => { const on = (e: Event) => setMsg((e as CustomEvent<string>).detail); window.addEventListener("stonexa-toast", on); return () => window.removeEventListener("stonexa-toast", on); }, []);
+  useEffect(() => { if (!msg) return; const id = setTimeout(() => setMsg(""), 3000); return () => clearTimeout(id); }, [msg]);
+  return msg ? <div className="toast" role="status">{msg}</div> : null;
 }

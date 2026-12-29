@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -29,6 +29,16 @@ describe("metricValueFor", () => {
   });
   it("fallback is total rows", () => {
     expect(metricValueFor("Something else", slabs)).toBe("3");
+  });
+});
+
+
+describe("Block Purchase to Block Yard costing", () => {
+  it("derives block landed cost from TON rate and proportional non-GST expenses", () => {
+    const drafts = [{ status: "Inwarded", rate: "10000", blocks: [{ permanentBlockId: "BLK-2026-0001", weightTon: "2" }, { permanentBlockId: "BLK-2026-0002", weightTon: "1" }], supplierBill: { freight: "300", royalty: "150", loadingExpense: "150", otherExpense: "0", gstRate: "18" } }];
+    expect(blockCostFromBlockPurchaseDrafts(drafts, "BLK-2026-0001")).toBe(20400);
+    expect(blockCostFromBlockPurchaseDrafts(drafts, "BLK-2026-0002")).toBe(10200);
+    expect(blockCostFromBlockPurchaseDrafts(drafts, "BLK-UNKNOWN")).toBe(0);
   });
 });
 
@@ -123,13 +133,17 @@ describe("v0.6 costing + permissions", () => {
     expect(stockValuation(rows, 100)).toBe(5000);
   });
   it("permissions: delete owner-only, approve owner/supervisor, operator limited", () => {
-    expect(canDo("owner", "accounting", "delete")).toBe(true);
+    expect(canDo("owner", "accounting", "delete")).toBe(false);
+    expect(canDo("owner", "masters", "delete")).toBe(true);
+    expect(canDo("owner", "purchase", "delete")).toBe(true);
     expect(canDo("supervisor", "purchase", "delete")).toBe(false);
     expect(canDo("supervisor", "purchase", "approve")).toBe(true);
     expect(canDo("supervisor", "purchase", "add")).toBe(false);
     expect(canDo("worker", "purchase", "add")).toBe(false);
     expect(canDo("owner", "purchase", "add")).toBe(true);
     expect(canDo("worker", "polishing", "edit")).toBe(true);
+    expect(canDo("worker", "polishing", "delete")).toBe(false);
+    expect(canDo("worker", "edgeCutting", "view")).toBe(true);
     expect(canDo("worker", "sales", "view")).toBe(false);
     expect(canDo("supervisor", "accounting", "view")).toBe(true);
     expect(canDo("supervisor", "accounting", "edit")).toBe(false);
@@ -453,7 +467,7 @@ describe("role-wise navigation matrix (v0.18)", () => {
     expect(roles("worker")).toBe("owner,supervisor,worker");
     expect(roles("production")).toBe("owner,supervisor,worker");
     expect(roles("masters")).toBe("owner");
-    expect(roles("purchase")).toBe("owner");
+    expect(roles("purchase")).toBe("owner,supervisor");
     expect(roles("blockYard")).toBe("owner,supervisor");
     expect(roles("polishing")).toBe("owner,supervisor,worker");
     expect(roles("slabInventory")).toBe("owner,supervisor");
@@ -690,24 +704,37 @@ describe("accounting deep-check (v0.32)", () => {
   });
 });
 
-describe("ledger deep-check (v0.33)", () => {
-  it("receipt voucher creates Debtor debit row chained on prev balance", () => {
+describe("ledger deep-check (frontend ledger integrity)", () => {
+  it("customer receipt credits the debtor and reduces receivable balance", () => {
     const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
-    const row = ledgerRowForVoucher(seeds, ['RC-0081', 'Shree Marbles', 'Customer receipt', '₹ 2,45,000', 'Bank transfer', '27 Dec 2026', 'Posted']);
-    expect(row).toEqual(['27 Dec 2026', 'Shree Marbles (Debtor)', '₹2,45,000', '—', '₹7,49,000', 'Pending']);
+    const row = ledgerRowForVoucher(seeds, ['RC-NEW-1', 'Shree Marbles', 'Customer receipt', '₹ 2,45,000', 'Bank transfer', '27 Dec 2026', 'Posted']);
+    expect(row?.[2]).toBe("—");
+    expect(row?.[3]).toBe("₹2,45,000.00");
+    expect(row?.[4]).toBe("₹2,59,000.00");
   });
-  it("payment voucher creates Creditor credit row reducing balance", () => {
+  it("supplier payment debits the creditor and reduces payable balance", () => {
     const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
-    const row = ledgerRowForVoucher(seeds, ['PY-0064', 'Shree Granite Suppliers', 'Block purchase payment', '₹ 1,80,000', 'NEFT', '26 Dec 2026', 'Posted']);
-    expect(row).toEqual(['26 Dec 2026', 'Shree Granite Suppliers (Creditor)', '—', '₹1,80,000', '₹3,00,000', 'Pending']);
+    const row = ledgerRowForVoucher(seeds, ['PY-NEW-1', 'Shree Granite Suppliers', 'Block purchase payment', '₹ 1,80,000', 'NEFT', '26 Dec 2026', 'Posted']);
+    expect(row?.[2]).toBe("₹1,80,000.00");
+    expect(row?.[3]).toBe("—");
+    expect(row?.[4]).toBe("₹3,00,000.00");
   });
-  it("expense voucher creates Expense credit row; duplicate save dedupes", () => {
+  it("expense voucher debits expense and dedupes by voucher reference", () => {
     const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
-    const v = ['EX-0032', 'Electricity', 'Factory utility expense', '₹ 32,500', 'UPI', '26 Dec 2026', 'Posted'];
-    const row = ledgerRowForVoucher(seeds, v);
-    expect(row).toEqual(['26 Dec 2026', 'Electricity (Expense)', '—', '₹32,500', '₹32,500', 'Pending']);
-    expect(row).not.toBeNull();
-    expect(ledgerRowForVoucher([...seeds, row as string[]], v)).toBeNull();
+    const voucher = ['EX-NEW-1', 'Electricity', 'Factory utility expense', '₹ 32,500', 'UPI', '26 Dec 2026', 'Posted'];
+    const row = ledgerRowForVoucher(seeds, voucher);
+    expect(row?.[2]).toBe("₹32,500.00");
+    expect(row?.[3]).toBe("—");
+    expect(row?.[4]).toBe("₹65,000.00");
+    expect(ledgerRowForVoucher([...seeds, row as string[]], voucher)).toBeNull();
+  });
+  it("reversal offsets the original creditor payment", () => {
+    const seed = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
+    const payment = ledgerRowForVoucher(seed, ['PY-NEW-2', 'Shree Granite Suppliers', 'Block purchase payment PAY-1', '₹ 50,000', 'Cash', '27 Dec 2026', 'Posted']);
+    const reversed = ledgerRowForVoucher([...seed, payment as string[]], ['RV-NEW-2', 'Shree Granite Suppliers', 'Reversal of Block purchase payment PAY-1', '₹ 50,000', 'Reversal', '27 Dec 2026', 'Posted']);
+    expect(payment?.[2]).toBe("₹50,000.00");
+    expect(reversed?.[3]).toBe("₹50,000.00");
+    expect(reversed?.[4]).toBe("₹4,80,000.00");
   });
 });
 

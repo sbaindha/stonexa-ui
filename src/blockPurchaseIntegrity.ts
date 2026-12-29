@@ -32,3 +32,16 @@ export function isBillTotalSufficientForPayments(landedTotal: number, paidTotal:
   return Number.isFinite(landedTotal) && Number.isFinite(paidTotal)
     && landedTotal >= 0 && paidTotal >= 0 && landedTotal + roundingTolerance >= paidTotal;
 }
+
+export function hasDuplicateTransporterBill(
+  rows: { id: string; transporterName?: string; transporterBillNo?: string }[],
+  currentId: string,
+  transporterName: string,
+  billNo: string,
+): boolean {
+  const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+  const transporter = normalize(transporterName);
+  const number = normalize(billNo);
+  if (!transporter || !number) return false;
+  return rows.some(row => row.id !== currentId && normalize(row.transporterName || "") === transporter && normalize(row.transporterBillNo || "") === number);
+}

@@ -1,15 +1,20 @@
+import DataTable from "./DataTable";
+import StatusBadge from "./StatusBadge";
 import { useEffect, useState, type FormEvent } from "react";
-import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2 } from "lucide-react";
+import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2,Clock,CheckCircle2,Boxes,ClipboardList } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
 import { BlockPurchaseWorkspace } from "./BlockPurchase";
 import Modal from "./Modal";
-import { PageHeading, StatCard } from "./ui";
+import { PageHeading, StatCard, GraniteSwatch,EmptyState,KanbanBoard,showToast } from "./ui";
 import { isBlank, hasDuplicateValue, isParseableDate, isValidMoney, isPercent, flagInvalid, fieldAt } from "../validation";
 import { sanitizeText } from "../security";
 import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRows, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { AuditTrail } from "./AuditTrail";
+import { BackupPanel } from "./BackupPanel";
+import { journalEntryForVoucher, postJournalEntry, commitInventoryMovementWithRows } from "../erpTransactions";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -120,8 +125,9 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const debouncedQuery = useDebouncedValue(query);
   const [notice,setNotice] = useState("");
   const storageKey = `stonexa-module-${page}-v1`;
-  const [localRows,setLocalRows] = useState<string[][]>(() => { try { const raw = localStorage.getItem(`stonexa-module-${page}-v1`); if (raw) { const parsed = JSON.parse(raw); if (Array.isArray(parsed) && parsed.every(r => Array.isArray(r) && r.every(c => typeof c === "string"))) return parsed as string[][]; } } catch { /* invalid stored data: fall back to demo rows */ } return (demo?.rows || []).map(r => [...r]); });
-  useEffect(()=>{ try { localStorage.setItem(storageKey,JSON.stringify(localRows)); } catch { /* storage unavailable (private mode/quota): demo data stays in memory */ } },[localRows,storageKey]);
+  const [localRows,setLocalRows] = useState<string[][]>(() => readStoredRowsOrSeed(storageKey, (demo?.rows || []).map(r => [...r])));
+  const [storageWarning, setStorageWarning] = useState(false);
+  useEffect(()=>{ setStorageWarning(!writeStoredRows(storageKey, localRows)); },[localRows,storageKey]);
   const columns = demo?.columns || ["ID","NAME","DETAILS","STATUS"];
   const [statusFilter,setStatusFilter] = useState(savedFilters.s);
   const [viewIdx,setViewIdx] = useState<number|null>(null);
@@ -147,7 +153,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const metrics = demo?.metrics || ["Total records","Updated today","Pending actions"];
   const metricValue = (label:string) => {
     if (page === "reports") {
-      const slabRows = (() => { const stored = readStoredRows("stonexa-module-slabInventory-v1"); return stored.length ? stored : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]); })();
+      const slabRows = (() => { return readStoredRowsOrSeed("stonexa-module-slabInventory-v1", (moduleDemo.slabInventory?.rows ?? []).map(r => [...r])); })();
       // v0.5: aggregate across demo stores instead of counting report rows
       if (label === "Slabs produced") { try { const j = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "{}") as { slabs?: unknown[] }; return String(Array.isArray(j.slabs) ? j.slabs.length : 0); } catch { return "0"; } }
       if (label === "Stock valuation (₹)") return `₹${stockValuation(slabRows).toLocaleString("en-IN")}`;
@@ -161,10 +167,11 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const [confirmRow,setConfirmRow] = useState<number|null>(null);
   useEffect(()=>{ if(!formOpen && viewIdx === null) return; const onKey=(e:KeyboardEvent)=>{ if(e.key==="Escape") { setFormOpen(false); setViewIdx(null); } }; window.addEventListener("keydown",onKey); return ()=>window.removeEventListener("keydown",onKey); },[formOpen,viewIdx]);
   const trapTab = (e:{key:string;shiftKey:boolean;preventDefault:()=>void;currentTarget:HTMLFormElement}) => { if(e.key!=="Tab") return; const els=[...e.currentTarget.querySelectorAll<HTMLElement>("input,select,textarea,button,[tabindex]:not([tabindex='-1'])")].filter(el=>!el.hasAttribute("disabled")); if(!els.length) return; const first=els[0], last=els[els.length-1]; if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); } else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); } };
-  const openAdd = () => { setEditIdx(null); setFormValues(columns.map(() => "")); setFormOpen(true); };
-  const openEdit = (idx:number) => { setEditIdx(idx); setFormValues(columns.map((_,j) => localRows[idx]?.[j] ?? "")); setFormOpen(true); };
+  const openAdd = () => { if (!canDo(role, page, "add")) return; setEditIdx(null); setFormValues(columns.map(() => "")); setFormOpen(true); };
+  const openEdit = (idx:number) => { if (!canDo(role, page, "edit")) return; setEditIdx(idx); setFormValues(columns.map((_,j) => localRows[idx]?.[j] ?? "")); setFormOpen(true); };
   const saveForm = (e:FormEvent) => {
     e.preventDefault();
+    if (!canDo(role, page, editIdx === null ? "add" : "edit")) { setNotice(isHindi ? "इस कार्रवाई की अनुमति नहीं है।" : "You do not have permission to perform this action."); return; }
     const vals = formValues.map(v => sanitizeText(v));
     if (page === "blockCosting") { const computed = blockCostingComputed(vals); vals[8] = computed.total; vals[10] = computed.perSqFt; }
     if (page === "costReconciliation") { vals[4] = costReconciliationVariance(vals); }
@@ -215,48 +222,44 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     if (page === "purchase") {
       const yr = yardRowFromPurchase(vals);
       if (yr) {
-        const storedYard = readStoredRows("stonexa-module-blockYard-v1");
-        const yard = storedYard.length ? storedYard : (moduleDemo.blockYard?.rows ?? []).map(r => [...r]);
+        const yard = readStoredRowsOrSeed("stonexa-module-blockYard-v1", (moduleDemo.blockYard?.rows ?? []).map(r => [...r]));
         const existing = yard.find(r => r[0] === yr[0]);
         writeStoredRows("stonexa-module-blockYard-v1", upsertRowById(yard, yardRowPreservingStatus(yr, existing)));
-        const storedBills = readStoredRows("stonexa-module-supplierBills-v1");
-        const billRows = storedBills.length ? storedBills : (moduleDemo.supplierBills?.rows ?? []).map(r => [...r]);
+        const billRows = readStoredRowsOrSeed("stonexa-module-supplierBills-v1", (moduleDemo.supplierBills?.rows ?? []).map(r => [...r]));
         const br = billRowForPurchase(billRows, vals);
         if (br) writeStoredRows("stonexa-module-supplierBills-v1", [...billRows, br]);
       }
       if (vals[4] === "Pending") createApproval("Purchase approval", vals[0] || "", `${vals[2] ?? ""} · ${vals[3] ?? ""}`);
     } else if (page === "quality") {
-      const storedInv = readStoredRows(invKey);
-      const invRows = storedInv.length ? storedInv : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
-      writeStoredRows(invKey, applyQcResult(invRows, vals[1] ?? "", vals[4] ?? "", vals[12] ?? ""));
+      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
+      const nextInvRows = applyQcResult(invRows, vals[1] ?? "", vals[4] ?? "", vals[12] ?? "");
+      if (vals[1] && /^(Passed|Pass|Rework|Rejected)$/i.test(vals[4] ?? "")) commitInventoryMovementWithRows(window.localStorage, invKey, nextInvRows, { sourceId: vals[0] || `QC-${vals[1]}`, itemId: vals[1], movement: "ADJUST", quantity: 1, unit: "slab", reason: `QC result: ${vals[4]}` });
+      else writeStoredRows(invKey, nextInvRows);
       if (vals[4] === "Rejected") createApproval("QC rejection", vals[1] || "", vals[0] || "");
       if (qcThicknessIssue(vals, invRows)) extraNotice = isHindi ? " चेतावनी: वास्तविक मोटाई सहनशीलता से बाहर है।" : " Warning: actual thickness is outside tolerance.";
     } else if (page === "accounting") {
       const pa = paymentApprovalFor(vals);
       if (pa) createApproval(pa.type, pa.entity, pa.detail);
-      const storedLed = readStoredRows("stonexa-module-ledger-v1");
-      const ledRows = storedLed.length ? storedLed : (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
+      const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
       const lr = ledgerRowForVoucher(ledRows, vals);
       if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]);
+      const journal = journalEntryForVoucher(vals);
+      if (journal) postJournalEntry(window.localStorage, journal);
     } else if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
-      const storedGst = readStoredRows("stonexa-module-gst-v1");
-      const gstRows = storedGst.length ? storedGst : (moduleDemo.gst?.rows ?? []).map(r => [...r]);
+      const gstRows = readStoredRowsOrSeed("stonexa-module-gst-v1", (moduleDemo.gst?.rows ?? []).map(r => [...r]));
       writeStoredRows("stonexa-module-gst-v1", applyInvoiceToGst(gstRows, vals));
       if (vals[3] === "Paid") {
-      const storedAcc = readStoredRows("stonexa-module-accounting-v1");
-      const accRows = storedAcc.length ? storedAcc : (moduleDemo.accounting?.rows ?? []).map(r => [...r]);
+      const accRows = readStoredRowsOrSeed("stonexa-module-accounting-v1", (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
       const vr = voucherRowForInvoice(accRows, vals);
-      if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const storedLed = readStoredRows("stonexa-module-ledger-v1"); const ledRows = storedLed.length ? storedLed : (moduleDemo.ledger?.rows ?? []).map(r => [...r]); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); } }
-    } else if (page === "enquiries" && vals[4] === "Converted") { const storedQuot = readStoredRows("stonexa-module-quotations-v1"); const quotRows = storedQuot.length ? storedQuot : (moduleDemo.quotations?.rows ?? []).map(r => [...r]); const validTill = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const qr = quotationRowForEnquiry(quotRows, vals, validTill); if (qr) writeStoredRows("stonexa-module-quotations-v1", [...quotRows, qr]);
+      if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r])); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); const journal = journalEntryForVoucher(vr); if (journal) postJournalEntry(window.localStorage, journal); } }
+    } else if (page === "enquiries" && vals[4] === "Converted") { const quotRows = readStoredRowsOrSeed("stonexa-module-quotations-v1", (moduleDemo.quotations?.rows ?? []).map(r => [...r])); const validTill = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const qr = quotationRowForEnquiry(quotRows, vals, validTill); if (qr) writeStoredRows("stonexa-module-quotations-v1", [...quotRows, qr]);
     } else if (page === "quotations" && vals[5] === "Accepted") {
-      const storedSales = readStoredRows("stonexa-module-sales-v1");
-      const salesRows = storedSales.length ? storedSales : (moduleDemo.sales?.rows ?? []).map(r => [...r]);
+      const salesRows = readStoredRowsOrSeed("stonexa-module-sales-v1", (moduleDemo.sales?.rows ?? []).map(r => [...r]));
       const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
       const orow = orderRowForQuotation(salesRows, vals, today);
       if (orow) writeStoredRows("stonexa-module-sales-v1", [...salesRows, orow]);
     } else if (page === "polishing" && (vals[5] === "Completed" || vals[5] === "Passed")) {
-      const storedInv = readStoredRows(invKey);
-      const invRows = storedInv.length ? storedInv : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
+      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
       writeStoredRows(invKey, applyPolishingDone(invRows, vals[1] ?? ""));
     } else if (page === "stockAdjustment") {
       createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""));
@@ -264,36 +267,43 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       createApproval("Stock transfer", vals[0] || "", vals[1] + " · " + (vals[2] ?? "") + " → " + (vals[3] ?? ""));
     } else if (page === "sales" && vals[4] === "Dispatched") {
       const qty = parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-      const storedInv = readStoredRows(invKey);
-      const invRows = storedInv.length ? storedInv : (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
-      writeStoredRows(invKey, dispatchSlabsForQty(invRows, qty));
+      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
+      const nextInvRows = dispatchSlabsForQty(invRows, qty);
+      if (qty > 0) commitInventoryMovementWithRows(window.localStorage, invKey, nextInvRows, { sourceId: vals[0] || `SALE-${vals[1]}`, itemId: "SLAB-STOCK-AGGREGATE", movement: "OUT", quantity: qty, unit: "sqft", reason: `Sales dispatch to ${vals[1] ?? "customer"}` });
+      else writeStoredRows(invKey, nextInvRows);
       const dispKey = "stonexa-module-dispatch-v1";
-      const storedDisp = readStoredRows(dispKey);
-      const dispRows = storedDisp.length ? storedDisp : (moduleDemo.dispatch?.rows ?? []).map(r => [...r]);
+      const dispRows = readStoredRowsOrSeed(dispKey, (moduleDemo.dispatch?.rows ?? []).map(r => [...r]));
       const dr = dispatchRowForSale(dispRows, vals[1] ?? "", vals[5] ?? "");
       if (dr) writeStoredRows(dispKey, [...dispRows, dr]);
     }
     }
-    if (page === "payroll" && vals[5] === "Paid") { const storedAcc = readStoredRows("stonexa-module-accounting-v1"); const accRows = storedAcc.length ? storedAcc : (moduleDemo.accounting?.rows ?? []).map(r => [...r]); const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const vr = payrollVoucherRowForPayroll(accRows, vals, today); if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const storedLed = readStoredRows("stonexa-module-ledger-v1"); const ledRows = storedLed.length ? storedLed : (moduleDemo.ledger?.rows ?? []).map(r => [...r]); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); } }
+    if (page === "payroll" && vals[5] === "Paid") { const accRows = readStoredRowsOrSeed("stonexa-module-accounting-v1", (moduleDemo.accounting?.rows ?? []).map(r => [...r])); const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const vr = payrollVoucherRowForPayroll(accRows, vals, today); if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r])); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); const journal = journalEntryForVoucher(vr); if (journal) postJournalEntry(window.localStorage, journal); } }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
-    setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice);
+    setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice); showToast(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
   };
-  const removeRow = (idx:number) => { logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setPageNum(current => Math.max(1, Math.min(current, Math.ceil(Math.max(0, indexed.length - 1) / pageSize) || 1))); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
+  const removeRow = (idx:number) => { if (!canDo(role, page, "delete")) { setNotice(isHindi ? "इस रिकॉर्ड को हटाने की अनुमति नहीं है।" : "This record cannot be deleted with the current permissions."); setConfirmRow(null); return; } logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setPageNum(current => Math.max(1, Math.min(current, Math.ceil(Math.max(0, indexed.length - 1) / pageSize) || 1))); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); showToast(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
   
   if (page === "purchase") return <BlockPurchaseWorkspace language={language} role={role} />;
-  if (page === "ledger") return <CreditorLedger language={language} />;
+  if (page === "ledger" || page === "supplierBills") return <CreditorLedger language={language} />;
+  if (page === "auditLog") return <AuditTrail language={language} />;
 
   
+  const statIcon = (label: string) => { const s = label.toLowerCase(); if (s.includes("pending")) return <Clock size={17}/>; if (/(paid|completed|received|approved)/.test(s)) return <CheckCircle2 size={17}/>; if (/(available|stock|blocks|slabs)/.test(s)) return <Boxes size={17}/>; if (/(orders|jobs|batches)/.test(s)) return <ClipboardList size={17}/>; return <Activity size={17}/>; };
+  const YardMap = () => { const locIdx = columns.findIndex(c => /YARD/i.test(c)); if (locIdx < 0 || statusColIdx < 0) return null; const groups = new Map<string, string[][]>(); rows.forEach(r => { const k = String(r[locIdx] ?? "—"); groups.set(k, [...(groups.get(k) ?? []), r]); }); return <div className="yard-map">{[...groups.entries()].map(([loc, rs]) => <div key={loc} className="yard-bay"><b>{loc}</b><div className="yard-chips">{rs.map(r => <span key={String(r[0])} className={`yard-chip ${/available/i.test(String(r[statusColIdx] ?? "")) ? "is-available" : /reserved/i.test(String(r[statusColIdx] ?? "")) ? "is-reserved" : ""}`}>{String(r[0] ?? "")}</span>)}</div></div>)}</div>; };
   return <div className="module-workspace" key={page}>
     <PageHeading icon={<Factory size={14}/>} eyebrow={isHindi ? "वर्कस्पेस" : "Workspace"} title={title} subtitle={isHindi ? desc[1] : desc[0]}><button className="primary-btn" onClick={openAdd} disabled={!canDo(role, page, "add")}>＋ {isHindi ? "नया जोड़ें" : (demo?.action || "Add new")}</button></PageHeading>
-    <div className="module-stat-grid">{metrics.map((label, i) => <StatCard key={`${page}-${label}`} label={isHindi ? (metricHi[label] || label) : label} icon={<Activity size={17}/>} tone={(["blue", "green", "amber"] as const)[i] ?? "blue"} value={demo ? metricValue(label) : "—"} />)}</div>
+    <div className="module-stat-grid">{metrics.map((label, i) => <StatCard key={`${page}-${label}`} label={isHindi ? (metricHi[label] || label) : label} icon={statIcon(label)} tone={(["blue", "green", "amber"] as const)[i] ?? "blue"} value={demo ? metricValue(label) : "—"} />)}</div>
     {((page as string) === "purchase" || page === "blockYard") && <section className="module-workflow-guide" aria-label={isHindi ? "कार्य प्रक्रिया" : "Workflow guide"}><div className="module-workflow-guide-head"><div><span className="module-guide-kicker">{isHindi ? "कार्य प्रक्रिया" : "WORKFLOW GUIDE"}</span><h2>{(page as string) === "purchase" ? (isHindi ? "खरीद से ब्लॉक आवक तक" : "Purchase to block inward") : (isHindi ? "ब्लॉक यार्ड नियंत्रण" : "Block yard control")}</h2></div><span className="module-guide-note">{isHindi ? "UI मार्गदर्शन" : "UI guidance"}</span></div><ol>{((page as string) === "purchase" ? (isHindi ? ["PO नंबर और सप्लायर दर्ज करें","ग्रेनाइट प्रकार, मात्रा और लैंडेड लागत भरें","Received होने पर ब्लॉक यार्ड में आवक जाँचें"] : ["Enter PO number and supplier","Add granite type, quantity and landed cost","When marked Received, verify the inward block in Block Yard"]) : (isHindi ? ["हर ब्लॉक का अलग Block ID रखें","माप, वजन और Yard Location अपडेट करें","कटिंग के बाद बचा उपयोगी हिस्सा Remnant के रूप में ट्रैक करें"] : ["Keep a unique Block ID for every block","Maintain dimensions, weight and yard location","Track usable leftover pieces as remnants after cutting"])).map((step,i)=><li key={step}><span>{i+1}</span>{step}</li>)}</ol><p>{(page as string) === "purchase" ? (isHindi ? "केवल Received खरीद से ब्लॉक यार्ड रिकॉर्ड बनता है; In Transit और Pending रिकॉर्ड अभी आवक नहीं हैं।" : "Only purchases marked Received create a Block Yard record; In Transit and Pending are not inward stock.") : (isHindi ? "ब्लॉक की स्थिति बदलने से पहले उसका वर्तमान स्थान और उत्पादन आवंटन जाँचें।" : "Check the current location and production allocation before changing a block's status.")}</p></section>}
+    {page === "settings" && <BackupPanel language={language} />}
+    {storageWarning && <div className="module-notice" role="alert">{isHindi ? "ब्राउज़र स्टोरेज में बदलाव सेव नहीं हो पाया। जगह खाली करें या डेटा बैकअप लें।" : "Changes could not be saved to browser storage. Free space or export a backup."}</div>}
     {notice && <div className="module-notice" role="status">{notice}</div>}
     <section className="panel module-records"><div className="module-records-head"><div><h2>{isHindi?"रिकॉर्ड":"Records"}</h2><p>{isHindi?`${rows.length} रिकॉर्ड दिखाए जा रहे हैं`:`Showing ${rows.length} records`}</p></div><label className="module-search"><Search size={16}/><input value={query} aria-label={isHindi?"रिकॉर्ड खोजें":"Search records"} onChange={e=>{setQuery(e.target.value); setPageNum(1);}} placeholder={isHindi?"रिकॉर्ड खोजें...":"Search records..."}/></label>{statusColIdx >= 0 && statusOptions.length > 1 && <select className="filter-select" aria-label={isHindi?"स्थिति से छाँटें":"Filter by status"} value={statusFilter} onChange={e=>{setStatusFilter(e.target.value); setPageNum(1);}}><option value="">{isHindi?"सभी स्थितियाँ":"All statuses"}</option>{statusOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>}{dateColIdx >= 0 && dateOptions.length > 1 && <select className="filter-select" aria-label={isHindi?"महीने से छाँटें":"Filter by month"} value={dateFilter} onChange={e=>{setDateFilter(e.target.value); setPageNum(1);}}><option value="">{isHindi?"सभी महीने":"All months"}</option>{dateOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>}<button type="button" className="secondary-btn" onClick={()=>downloadCsv(`stonexa-${page}.csv`, columns, rows)} aria-label={isHindi?"फ़िल्टर किए गए रिकॉर्ड CSV में निर्यात करें":"Export filtered records to CSV"}>{isHindi?"CSV निर्यात":"Export CSV"}</button>{(query || statusFilter || dateFilter) && <button type="button" className="text-link clear-filters-btn" onClick={()=>{setQuery("");setStatusFilter("");setDateFilter("");setPageNum(1);}}>{isHindi?"फ़िल्टर साफ़ करें":"Clear filters"}</button>}</div>
-      <div className="module-table-wrap"><table className="module-table"><thead><tr>{columns.map((col,j)=><th key={col} scope="col" aria-sort={sortCol === j ? (sortDir === 1 ? "ascending" : "descending") : "none"}><button type="button" className="table-sort-button" onClick={()=>toggleSort(j)} title={isHindi?"सॉर्ट करें":"Sort"}>{isHindi ? (colHi[col] || col) : col}{sortCol === j ? (sortDir === 1 ? " ▲" : " ▼") : ""}</button></th>)}<th scope="col">{isHindi?"एक्शन":"Actions"}</th></tr></thead><tbody>{paged.map(([row,idx])=><tr key={`${page}-${idx}`}>{columns.map((col,j)=><td key={`${page}-${idx}-${j}`}>{(col === "STATUS" || col === "RESULT") && row[j] ? <span className={`module-status-pill ${/received|available|approved|passed|completed|paid|dispatched/i.test(row[j]) ? "is-positive" : /pending|transit|reserved|progress|rework/i.test(row[j]) ? "is-progress" : /reject|cancel|overdue|failed/i.test(row[j]) ? "is-negative" : ""}`}>{row[j]}</span> : row[j] ?? "—"}</td>)}<td><div className="master-row-actions">{confirmRow===idx ? <><span className="master-confirm-text">{isHindi?"हटाएं?":"Delete?"}</span><button type="button" onClick={()=>removeRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Check size={15}/></button><button type="button" onClick={()=>setConfirmRow(null)} aria-label={isHindi?"रद्द करें":"Cancel"}><X size={15}/></button></> : <><button type="button" onClick={()=>setViewIdx(idx)} aria-label={(isHindi?"देखें":"View")+": "+(row[0] ?? idx)}><Eye size={15}/></button>{canDo(role, page, "edit") && <button type="button" onClick={()=>openEdit(idx)} aria-label={(isHindi?"संपादित करें":"Edit")+": "+(row[0] ?? idx)}><Pencil size={15}/></button>}{canDo(role, page, "delete") && <button type="button" onClick={()=>setConfirmRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Trash2 size={15}/></button>}</>}</div></td></tr>)}{paged.length===0&&<tr><td colSpan={columns.length+1} className="module-no-results">{isHindi?"कोई रिकॉर्ड नहीं मिला।":"No records found."}</td></tr>}</tbody></table></div>
+      {page === "productionBatches" && <KanbanBoard columns={[{id:"Pending",title:isHindi?"बाकी":"Pending"},{id:"Running",title:isHindi?"चल रहा":"Running"},{id:"QC",title:"QC"},{id:"Done",title:isHindi?"पूर्ण":"Done"}]} items={rows.map(r => ({ id: String(r[0] ?? ""), title: String(r[0] ?? ""), sub: `${r[2] ?? ""} · ${r[3] ?? ""}`, column: r[statusColIdx] === "Completed" ? "Done" : r[statusColIdx] === "Running" ? "Running" : "Pending" }))}/>}
+      {page === "blockYard" && <YardMap/>}
+      <DataTable columns={columns.map(c=>({key:c,label:isHindi ? (colHi[c] || c) : c}))} rows={paged} rowKey={([,idx])=>`${page}-${idx}`} cell={([row],j)=>(/GRANITE/i.test(columns[j]) && row[j] && row[j] !== "—") ? <span className="granite-cell"><GraniteSwatch name={row[j]}/>{row[j]}</span> : (columns[j] === "STATUS" || columns[j] === "RESULT") && row[j] ? <StatusBadge value={row[j]}/> : row[j] ?? "—"} actions={([row,idx])=><div className="master-row-actions">{confirmRow===idx ? <><span className="master-confirm-text">{isHindi?"हटाएं?":"Delete?"}</span><button type="button" onClick={()=>removeRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Check size={15}/></button><button type="button" onClick={()=>setConfirmRow(null)} aria-label={isHindi?"रद्द करें":"Cancel"}><X size={15}/></button></> : <><button type="button" onClick={()=>setViewIdx(idx)} aria-label={(isHindi?"देखें":"View")+": "+(row[0] ?? idx)}><Eye size={15}/></button>{canDo(role, page, "edit") && <button type="button" onClick={()=>openEdit(idx)} aria-label={(isHindi?"संपादित करें":"Edit")+": "+(row[0] ?? idx)}><Pencil size={15}/></button>}{canDo(role, page, "delete") && <button type="button" onClick={()=>setConfirmRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Trash2 size={15}/></button>}</>}</div>} actionsLabel={isHindi?"एक्शन":"Actions"} empty={<EmptyState title={isHindi?"कोई रिकॉर्ड नहीं मिला।":"No records found."} actionLabel={isHindi?"पहला रिकॉर्ड जोड़ें":"Add first record"} onAction={canDo(role, page, "add") ? () => openAdd() : undefined}/> } sortColumn={sortCol} sortDirection={sortDir} onSort={toggleSort} sortTitle={isHindi?"सॉर्ट करें":"Sort"} moreLabel={isHindi?"सभी कॉलम":"Show all columns"} lessLabel={isHindi?"कम कॉलम":"Show fewer columns"}/>
       <div className="module-records-foot"><span>{isHindi?"यह सूची केवल UI डेमो डेटा है।":"This list contains UI demo data only."}</span><span className="page-controls"><label className="page-size-control">{isHindi?"प्रति पृष्ठ":"Rows per page"}<select aria-label={isHindi?"प्रति पृष्ठ रिकॉर्ड":"Rows per page"} value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setPageNum(1);}}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option></select></label><button type="button" className="text-link" disabled={safePage <= 1} onClick={()=>setPageNum(safePage - 1)}>{isHindi?"पिछला":"Prev"}</button><span>{isHindi?`पृष्ठ ${safePage}/${totalPages}`:`Page ${safePage}/${totalPages}`}</span><button type="button" className="text-link" disabled={safePage >= totalPages} onClick={()=>setPageNum(safePage + 1)}>{isHindi?"अगला":"Next"}</button><span>{isHindi?`कुल मिलान: ${rows.length}`:`${rows.length} matching records`}</span></span></div>
-    {formOpen && <Modal title={editIdx===null ? (isHindi?"नया रिकॉर्ड जोड़ें":"Add new record") : (isHindi?"रिकॉर्ड संपादित करें":"Edit record")} description={title} ariaLabel={isHindi?"रिकॉर्ड फॉर्म":"Record form"} closeLabel={isHindi?"बंद करें":"Close"} onClose={()=>setFormOpen(false)} onSubmit={saveForm} onKeyDown={trapTab} footer={<><button type="button" className="secondary-btn" onClick={()=>setFormOpen(false)}>{isHindi?"रद्द करें":"Cancel"}</button><button type="submit" className="primary-btn"><Check size={15}/>{isHindi?"सेव करें":"Save record"}</button></>} footerNote={isHindi?"डेमो डेटा इस ब्राउज़र में सेव होता है; अभी सर्वर से कनेक्ट नहीं है।":"Demo records are stored in this browser only; no server connection yet."}><div className="master-form-grid">{columns.map((col,j)=>{ const baseOpts = editIdx !== null ? colOptions(j) : null;
-const opts = baseOpts && page === "sales" && col === "STATUS" && !baseOpts.includes("Dispatched") ? [...baseOpts, "Dispatched"] : baseOpts; return <label key={col}>{isHindi ? (colHi[col] || col) : col}{opts ? <select value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required={j===0} aria-required={j===0}>{[...new Set([formValues[j] ?? "", ...opts])].filter(Boolean).map(o=><option key={o} value={o}>{o}</option>)}</select> : <input autoFocus={j===0} value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required={j===0} aria-required={j===0}/>}</label>; })}</div></Modal>}
+    {formOpen && <Modal title={editIdx===null ? (isHindi?"नया रिकॉर्ड जोड़ें":"Add new record") : (isHindi?"रिकॉर्ड संपादित करें":"Edit record")} description={title} ariaLabel={isHindi?"रिकॉर्ड फॉर्म":"Record form"} closeLabel={isHindi?"बंद करें":"Close"} onClose={()=>setFormOpen(false)} onSubmit={saveForm} onKeyDown={trapTab} footer={<><button type="button" className="secondary-btn" onClick={()=>setFormOpen(false)}>{isHindi?"रद्द करें":"Cancel"}</button><button type="submit" className="primary-btn"><Check size={15}/>{isHindi?"सेव करें":"Save record"}</button></>} footerNote={isHindi?"डेमो डेटा इस ब्राउज़र में सेव होता है; अभी सर्वर से कनेक्ट नहीं है।":"Demo records are stored in this browser only; no server connection yet."}><div className="master-form-grid">{columns.map((col,j)=>{ const baseOpts = editIdx !== null || col === "STATUS" ? colOptions(j) : null;
+const opts = baseOpts && page === "sales" && col === "STATUS" && !baseOpts.includes("Dispatched") ? [...baseOpts, "Dispatched"] : baseOpts; return <label key={col}>{isHindi ? (colHi[col] || col) : col}{opts ? <select value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required={j===0} aria-required={j===0}>{[...new Set([formValues[j] ?? "", ...opts])].filter(Boolean).map(o=><option key={o} value={o}>{o}</option>)}</select> : <input inputMode={/WEIGHT|COST|AMOUNT|QTY|HOURS|RATE/.test(col) ? "decimal" : undefined} autoFocus={j===0} value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required={j===0} aria-required={j===0}/>}</label>; })}</div></Modal>}
     {viewIdx !== null && localRows[viewIdx] && <Modal title={localRows[viewIdx][0] ?? "—"} description={title} ariaLabel={isHindi?"रिकॉर्ड विवरण":"Record details"} closeLabel={isHindi?"बंद करें":"Close"} onClose={()=>setViewIdx(null)} footer={<button type="button" className="primary-btn" onClick={()=>setViewIdx(null)}>{isHindi?"ठीक है":"Got it"}</button>}><div className="detail-list">{columns.map((col,j)=><div key={col}><span>{isHindi ? (colHi[col] || col) : col}</span><b>{localRows[viewIdx][j] ?? "—"}</b></div>)}</div>{readActivity(localRows[viewIdx][0] ?? "").length > 0 && <div className="activity-box"><h3>{isHindi ? "गतिविधि" : "Activity"}</h3>{readActivity(localRows[viewIdx][0] ?? "").map((a,i)=><p key={i}>{a.action} · {new Date(a.at).toLocaleString()}</p>)}</div>}</Modal>}
     </section>
   </div>;
