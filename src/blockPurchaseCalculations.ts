@@ -157,3 +157,13 @@ export function hasDuplicatePaymentReference(reference: string, existingReferenc
   if (!normalized) return false;
   return existingReferences.some(item => item.trim().toLocaleLowerCase() === normalized);
 }
+
+/** Next accounting voucher row for one posting; null when invalid or an identical party+description+amount voucher already exists. */
+export function accountingVoucherRow(rows: string[][], prefix: string, party: string, description: string, amount: number, mode: string, date: string): string[] | null {
+  const name = party.trim();
+  if (!name || !Number.isFinite(amount) || amount <= 0) return null;
+  const rounded = Math.round(amount * 100) / 100;
+  if (rows.some(r => r[1] === name && r[2] === description && (parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === rounded)) return null;
+  const max = rows.reduce((m, r) => { const id = String(r[0] ?? ""); if (!id.startsWith(prefix + "-")) return m; const n = parseInt(id.slice(prefix.length + 1), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
+  return [prefix + "-" + String(max + 1).padStart(4, "0"), name, description, "₹" + Math.round(amount).toLocaleString("en-IN"), mode, date || "—", "Posted"];
+}

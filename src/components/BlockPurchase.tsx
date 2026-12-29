@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert } from "lucide-react";
 import type { Language, Role } from "../types";
-import { canDo, logActivity } from "../data";
-import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, truckWeighment, calculateBlockChargeBreakdown, purchaseGst, royaltyAmount, transportAmount, reconcilePurchaseBills, creditorOutstanding, hasDuplicatePaymentReference } from "../blockPurchaseCalculations";
+import { canDo, ledgerRowForVoucher, logActivity, moduleDemo, readStoredRows, writeStoredRows } from "../data";
+import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, truckWeighment, calculateBlockChargeBreakdown, purchaseGst, royaltyAmount, transportAmount, reconcilePurchaseBills, creditorOutstanding, hasDuplicatePaymentReference, accountingVoucherRow } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, isBillTotalSufficientForPayments, isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
 import Modal from "./Modal";
@@ -294,6 +294,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setPaymentEditingId(row.id); setPaymentForm(emptyPaymentForm()); setPaymentCreditor("supplier"); setPaymentNotice(""); setEditingPaymentId(null);
   };
   const startEditPayment = (payment: SupplierPayment) => { setPaymentForm({ date: payment.date, amount: String(Number(payment.amount) || ""), mode: payment.mode, reference: payment.reference, notes: payment.notes }); setEditingPaymentId(payment.id); setPaymentNotice(""); };
+  const postVoucher = (prefix: string, party: string, description: string, amount: number, mode: string, date: string) => { const storedAcc = readStoredRows("stonexa-module-accounting-v1"); const accRows = storedAcc.length ? storedAcc : (moduleDemo.accounting?.rows ?? []).map(r => [...r]); const vr = accountingVoucherRow(accRows, prefix, party, description, amount, mode, date); if (!vr) return; writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const storedLed = readStoredRows("stonexa-module-ledger-v1"); const ledRows = storedLed.length ? storedLed : (moduleDemo.ledger?.rows ?? []).map(r => [...r]); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); };
   const savePayment = () => {
     if (!canDo(role, "purchase", "add")) { setPaymentNotice(hi ? "आपको भुगतान दर्ज करने की अनुमति नहीं है।" : "You do not have permission to record payments."); return; }
     if (!paymentEditingId || !paymentDraft || paymentDraft.status !== "Inwarded" || !paymentDraft.supplierBill) return;
@@ -311,6 +312,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (hasDuplicatePaymentReference(reference, allRefs)) { setPaymentNotice(hi ? "यह transaction reference पहले दर्ज है।" : "This transaction reference is already recorded."); return; }
     const payment: SupplierPayment = editingOld ? { ...paymentForm, id: editingOld.id, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: editingOld.savedAt } : { ...paymentForm, id: `PAY-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: new Date().toISOString() };
     setDrafts(old => old.map(row => row.id === paymentEditingId ? (paymentCreditor === "supplier" ? { ...row, payments: editingOld ? (row.payments || []).map(item => item.id === editingOld.id ? payment : item) : [...(row.payments || []), payment] } : { ...row, transporterPayments: editingOld ? (row.transporterPayments || []).map(item => item.id === editingOld.id ? payment : item) : [...(row.transporterPayments || []), payment] }) : row));
+    if (!editingOld) postVoucher("PY", paymentCreditor === "supplier" ? paymentDraft.supplier : (paymentDraft.supplierBill?.transporterName || ""), "Block purchase payment" + (reference ? " " + reference : ""), amount, paymentForm.mode, paymentForm.date);
     logActivity(paymentEditingId, `${paymentCreditor} payment recorded`);
     setEditingPaymentId(null); setPaymentForm(emptyPaymentForm()); setPaymentNotice(hi ? "भुगतान दर्ज हो गया।" : "Payment recorded. You can record another payment or close.");
   };
@@ -338,7 +340,9 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     }
     if (billForm.freightMode === "transporter_bill" && Number(billForm.freight) > 0 && !billForm.transporterBillNo?.trim()) { setBillNotice(hi ? "अलग Transporter Bill चुनने पर उसका Bill No. भरें।" : "Enter the transporter bill number when freight is billed separately."); return; }
     const bill: SupplierBill = { ...billForm, taxableAmount: billValuation.toFixed(2), freight: computedFreight.toFixed(2), royalty: computedRoyalty.toFixed(2), invoiceNo: billForm.invoiceNo.trim(), transporterBillNo: billForm.transporterBillNo?.trim() || "", transporterName: billForm.transporterName?.trim() || "", notes: billForm.notes.trim(), savedAt: new Date().toISOString() };
+    const isFirstBill = !billDraft.supplierBill;
     setDrafts(old => old.map(row => row.id === billEditingId ? { ...row, supplierBill: bill } : row));
+    if (isFirstBill) { const supplierPayable = billLandedTotal - (billForm.freightMode === "transporter_bill" ? computedFreight : 0); postVoucher("JV", billDraft.supplier, "Block purchase bill " + bill.invoiceNo, supplierPayable, "Credit", billForm.billDate); if (billForm.freightMode === "transporter_bill" && computedFreight > 0 && bill.transporterName) postVoucher("JV", bill.transporterName, "Transporter freight " + (bill.transporterBillNo || bill.invoiceNo), computedFreight, "Credit", billForm.billDate); }
     logActivity(billEditingId, "supplier bill updated");
     setBillEditingId(null);
     setNotice(hi ? `Supplier Bill ${bill.invoiceNo} सेव हो गया।` : `Supplier bill ${bill.invoiceNo} saved.`);

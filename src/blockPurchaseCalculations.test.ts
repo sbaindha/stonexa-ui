@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, supplierOutstanding, truckWeighment } from "./blockPurchaseCalculations";
+import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, supplierOutstanding, truckWeighment, accountingVoucherRow } from "./blockPurchaseCalculations";
 
 describe("Block Purchase calculations", () => {
   it("values block purchase by TON multiplied by negotiated rate", () => {
@@ -33,5 +33,19 @@ describe("Block Purchase calculations", () => {
     expect(isPaymentWithinOutstanding(250.004, 250)).toBe(true);
     expect(isPaymentWithinOutstanding(250.01, 250)).toBe(false);
     expect(isPaymentWithinOutstanding(0, 250)).toBe(false);
+  });
+});
+
+describe('accountingVoucherRow (v0.49)', () => {
+  it('creates next JV voucher and dedupes identical posting', () => {
+    const row = accountingVoucherRow([], 'JV', 'Shree Marbles', 'Block purchase bill INV-1', 118000, 'Credit', '2026-12-21');
+    expect(row).toEqual(['JV-0001', 'Shree Marbles', 'Block purchase bill INV-1', '₹1,18,000', 'Credit', '2026-12-21', 'Posted']);
+    expect(accountingVoucherRow([row as string[]], 'JV', 'Shree Marbles', 'Block purchase bill INV-1', 118000, 'Credit', '2026-12-21')).toBeNull();
+  });
+  it('continues PY numbering from seeds and rejects invalid input', () => {
+    const seed = [['PY-0064', 'Shree Granite Suppliers', 'Block purchase payment', '₹ 1,80,000', 'NEFT', '26 Dec 2026', 'Posted']];
+    expect(accountingVoucherRow(seed, 'PY', 'Shree Granite Suppliers', 'Transporter freight TB-1', 5000, 'Credit', '2026-12-22')?.[0]).toBe('PY-0065');
+    expect(accountingVoucherRow(seed, 'PY', 'Shree Granite Suppliers', 'X', 0, 'Credit', '2026-12-22')).toBeNull();
+    expect(accountingVoucherRow(seed, 'PY', '', 'X', 100, 'Credit', '2026-12-22')).toBeNull();
   });
 });
