@@ -845,3 +845,16 @@ describe('reports deep-check (v0.46)', () => {
     expect(stockValuation([])).toBe(0);
   });
 });
+
+describe('attendance deep-check (v0.47)', () => {
+  const seedAtt = () => (moduleDemo.attendance?.rows ?? []).map(r => [...r]);
+  it('today metrics count only today-dated rows', () => {
+    expect(metricValueFor('Present today', seedAtt())).toBe('2');
+    expect(metricValueFor('On leave today', seedAtt())).toBe('1');
+    expect(metricValueFor('Total employees', seedAtt())).toBe('3');
+    const stale = [...seedAtt(), ['Old Person', 'Production', 'A', 'Present', '26 Dec 2026', '09:00 AM'], ['Leave Person', 'Production', 'A', 'On Leave', '25 Dec 2026', '—']];
+    expect(metricValueFor('Present today', stale)).toBe('2');
+    expect(metricValueFor('On leave today', stale)).toBe('1');
+    expect(metricValueFor('Total employees', stale)).toBe('5');
+  });
+});

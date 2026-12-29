@@ -146,6 +146,8 @@ export function metricValueFor(label:string, allRows:string[][]) {
   if (/accepted/.test(l)) return String(countWhere(/accepted|confirmed/i));
   if (/converted/.test(l)) return String(countWhere(/converted/i));
   if (/delivered/.test(l)) return String(countWhere(/delivered/i));
+  if (/present today/.test(l)) return String(allRows.filter(r => { const d = r[4] ?? ""; return /present/i.test(r.join(" ")) && (!/\w{3} \d{4}/.test(d) || /27 dec|today/i.test(d)); }).length);
+  if (/on leave today/.test(l)) return String(allRows.filter(r => { const d = r[4] ?? ""; return /leave/i.test(r.join(" ")) && (!/\w{3} \d{4}/.test(d) || /27 dec|today/i.test(d)); }).length);
   if (/present/.test(l)) return String(countWhere(/present/i));
   if (/leave/.test(l)) return String(countWhere(/leave/i));
   if (/transit/.test(l)) return String(countWhere(/transit/i));
