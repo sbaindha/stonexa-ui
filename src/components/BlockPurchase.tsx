@@ -5,6 +5,8 @@ import { canDo, ledgerRowForVoucher, logActivity, moduleDemo, readStoredRows, wr
 import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, truckWeighment, calculateBlockChargeBreakdown, purchaseGst, royaltyAmount, transportAmount, reconcilePurchaseBills, creditorOutstanding, hasDuplicatePaymentReference, accountingVoucherRow } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, isBillTotalSufficientForPayments, isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
+import { sanitizeText } from "../security";
+import { useDebouncedValue } from "../performance";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
 
@@ -113,6 +115,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   const [notice, setNotice] = useState("");
   const [search, setSearch] = useState("");
   const [reportSearch, setReportSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search); const debouncedReportSearch = useDebouncedValue(reportSearch);
   const [reportStatus, setReportStatus] = useState<"All" | "Draft" | "Inwarded">("All");
   const [form, setForm] = useState<PurchaseForm>(emptyForm);
   const [blockEntry, setBlockEntry] = useState<BlockMeasurement>(emptyBlock);
@@ -196,15 +199,15 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   }, [open, billEditingId, paymentEditingId]);
 
   const filteredDrafts = useMemo(() => {
-    const q = search.trim().toLocaleLowerCase();
+    const q = debouncedSearch.trim().toLocaleLowerCase();
     if (!q) return drafts;
     return drafts.filter(row => [row.id, row.date, row.supplier, row.granite, row.location].some(value => value.toLocaleLowerCase().includes(q)));
-  }, [drafts, search]);
+  }, [drafts, debouncedSearch]);
   
   const reportRows = useMemo(() => {
-    const q = reportSearch.trim().toLocaleLowerCase();
+    const q = debouncedReportSearch.trim().toLocaleLowerCase();
     return drafts.filter(row => (reportStatus === "All" || row.status === reportStatus) && (!q || [row.id, row.supplier, row.granite, row.location, row.supplierBill?.invoiceNo || ""].some(value => value.toLocaleLowerCase().includes(q))));
-  }, [drafts, reportSearch, reportStatus]);
+  }, [drafts, debouncedReportSearch, reportStatus]);
   const averageRate = useMemo(() => reportRows.length ? reportRows.reduce((sum, row) => sum + Number(row.rate), 0) / reportRows.length : 0, [reportRows]);
   const reportTotals = useMemo(() => reportRows.reduce((totals, row) => {
     const ton = (row.blocks || []).reduce((sum, block) => sum + (Number(block.weightTon) || 0), 0);
@@ -378,7 +381,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (hasDuplicateIds(form.blocks.map(block => block.id))) {
       setNotice(hi ? "ब्लॉक की Temporary ID दोहराई गई है।" : "Duplicate temporary block IDs detected."); return;
     }
-    const normalized: PurchaseForm = { ...form, blocks: form.blocks, supplier, granite, negotiatedBy: form.negotiatedBy.trim(), notes: form.notes.trim(), rate: String(rate) };
+    const normalized: PurchaseForm = { ...form, blocks: form.blocks, supplier: sanitizeText(supplier), granite: sanitizeText(granite), negotiatedBy: sanitizeText(form.negotiatedBy), notes: sanitizeText(form.notes), rate: String(rate) };
     if (editingId) {
       setDrafts(old => old.map(row => row.id === editingId ? { ...row, ...normalized } : row));
       logActivity(editingId, "updated");
