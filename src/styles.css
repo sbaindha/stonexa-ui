@@ -3938,13 +3938,15 @@ html[data-theme="dark"] .module-table th,html[data-theme="dark"] .master-table t
 html[data-theme="dark"] .master-modal,html[data-theme="dark"] .app-modal{background:#171e29;color:#e5edf7}
 html[data-theme="dark"] .secondary-btn{background:#171e29;border-color:#2b3a52;color:#e5edf7}
 @media (max-width: 760px) {
-  .bp-register-table { min-width: 0; }
-  .bp-register-table th, .bp-register-table td { font-size: 12px; padding: 7px 8px; white-space: normal; }
+  .bp-register-table { min-width: 560px; }
+  .bp-register-table th, .bp-register-table td { font-size: 12px; padding: 7px 8px; white-space: nowrap; }
   .bp-register-table td:last-child { min-width: 0; }
   .bp-register-table th:nth-child(7), .bp-register-table td:nth-child(7) { display: none; }
+  .bp-register-table th:nth-child(4), .bp-register-table td:nth-child(4) { display: none; }
 }
 @media (max-width: 480px) {
-  .bp-register-table th:nth-child(4), .bp-register-table td:nth-child(4) { display: none; }
+  .bp-register-table th:nth-child(5), .bp-register-table td:nth-child(5) { display: none; }
+  .bp-register-table th:nth-child(6), .bp-register-table td:nth-child(6) { display: none; }
 }
 
 /* v0.51 UI/UX a11y guard: touch targets, contrast, focus visibility */
