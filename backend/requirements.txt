@@ -1,0 +1,12 @@
+# Stonexa GraniteFlow API — Step 1 foundation dependencies
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+alembic>=1.13
+psycopg[binary]>=3.2
+pydantic>=2.7
+python-jose[cryptography]>=3.3
+passlib[bcrypt]>=1.7
+# Cache + background jobs (activate in deployment step — see docs/ROADMAP.md):
+redis>=5.0
+celery>=5.4
