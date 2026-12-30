@@ -3936,3 +3936,32 @@ html[data-theme="dark"] .secondary-btn{background:#171e29;border-color:#2b3a52;c
   .filter-select, .page-size-control select, .filter-date input { min-height: 44px; }
   .master-form-grid input, .master-form-grid select, .master-form-grid textarea, .module-search input { font-size: 16px; }
 }
+
+/* v0.71 — form-control baseline: sabhi input types, select/option, checkbox/radio, button variants, states.
+   Scoped grid rules (master-form-grid, wf-form, bp grids) zyada specific hain aur jeetenge;
+   ye section un control types/states ke liye hai jahan pehle koi rule hi nahi tha (radio, option, file button, readonly, aria-invalid, button variants). */
+input[type="radio"] { width:18px; height:18px; accent-color:#1c5fcf; flex:none; cursor:pointer; margin:0; vertical-align:middle; }
+input[type="checkbox"], input[type="radio"] { min-height:0; }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { outline:2px solid var(--accent, #4b83d1); outline-offset:2px; }
+label:has(> input[type="checkbox"]), label:has(> input[type="radio"]) { cursor:pointer; }
+input[type="number"] { font-variant-numeric:tabular-nums; }
+input[type="file"] { cursor:pointer; }
+input[type="file"]::file-selector-button { padding:6px 10px; border:1px solid #c9d4e3; border-radius:8px; background:#f3f6fb; cursor:pointer; font:inherit; }
+input[type="file"]::file-selector-button:hover { background:#e7eef8; }
+input[type="search"]::-webkit-search-cancel-button { cursor:pointer; }
+input::placeholder, textarea::placeholder { color:#94a3b8; opacity:1; }
+select option { color:var(--text-primary, #1d2939); background:var(--surface, #fff); }
+input[readonly], textarea[readonly] { background:#f1f5f9; color:#475467; }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] { border-color:#dc2626 !important; box-shadow:0 0 0 3px rgba(220,38,38,.15) !important; }
+input[type="date"], input[type="time"], input[type="month"], input[type="week"] { min-height:38px; }
+button { font:inherit; }
+/* button variants — existing primary/secondary/text/icon classes ke saath milake use karein */
+.danger-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:42px; padding:10px 18px; border:1px solid #b42318; border-radius:10px; background:#d92d20; color:#fff; font-size:14px; font-weight:600; cursor:pointer; transition:background .15s ease, transform .1s ease; }
+.danger-btn:hover { background:#b42318; }
+.danger-btn:active { transform:scale(.98); }
+.danger-btn:disabled { box-shadow:none; }
+.ghost-btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:40px; padding:8px 14px; border:0; border-radius:10px; background:transparent; color:#2457d6; font-size:14px; font-weight:600; cursor:pointer; }
+.ghost-btn:hover { background:#eef4ff; }
+.primary-btn.btn-sm, .secondary-btn.btn-sm, .danger-btn.btn-sm { min-height:32px; padding:4px 12px; font-size:13px; }
+.text-link:disabled { color:#98a2b3; cursor:not-allowed; }
+.icon-btn:disabled { opacity:.58; cursor:not-allowed; }
