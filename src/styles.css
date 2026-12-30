@@ -579,6 +579,7 @@ button {
   align-items: center;
   gap: 5px;
   padding: 6px 0;
+  min-height: 32px;
 }
 .table-panel {
   padding-bottom: 6px;
@@ -3436,7 +3437,10 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
 
 
 /* v0.48.6 — Step 6 supplier invoice and expense capture */
-.bp-bill-modal { width:min(100%, 760px) !important; }
+.bp-bill-modal { width:min(100%, 960px) !important; }
+.bp-landed-table { font-size:12.5px; }
+.bp-landed-table th, .bp-landed-table td { padding:7px 8px; }
+.bp-landed-table th:nth-child(n+2), .bp-landed-table td:nth-child(n+2) { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .bp-bill-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:14px; }
 .bp-bill-form-grid label { display:flex; flex-direction:column; gap:6px; min-width:0; color:var(--text-secondary, #475467); font-size:13px; font-weight:650; }
 .bp-bill-form-grid input,.bp-bill-form-grid textarea { width:100%; min-width:0; min-height:38px; padding:8px 10px; border:1px solid var(--border, #dce3ec); border-radius:8px; background:var(--surface, #fff); color:var(--text-primary, #1d2939); font:inherit; font-weight:450; }
@@ -3450,9 +3454,15 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
 
 /* v0.48.8 — Block Purchase reports */
 .bp-report-panel { margin-top:18px; padding-top:16px; border-top:1px solid var(--border, #dce3ec); }
-.bp-register-table .bp-num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bp-num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .bp-status-filter { display:flex; align-items:center; gap:8px; color:var(--text-secondary, #475467); font-size:13px; font-weight:650; }
 .bp-status-filter select { min-width:150px; min-height:36px; padding:7px 9px; border:1px solid var(--border, #dce3ec); border-radius:7px; background:var(--surface, #fff); color:var(--text-primary, #1d2939); font:inherit; }
+input[type="checkbox"] { width:18px; height:18px; accent-color:#1c5fcf; flex:none; cursor:pointer; }
+input[type="checkbox"]:disabled { cursor:not-allowed; }
+.bp-stepnav button.is-active { background:#1c5fcf; border-color:#1c5fcf; color:#fff; font-weight:700; }
+.bp-stepnav button.is-active .bp-step-num { background:#fff; color:#2457d6; }
+.bp-inward-reason { display:block; margin-top:8px; color:#b54747; font-size:12.5px; font-weight:600; }
+.primary-btn:focus-visible, .secondary-btn:focus-visible, .text-link:focus-visible, .bp-stepnav button:focus-visible { outline:2px solid var(--accent, #4b83d1); outline-offset:2px; }
 .bp-report-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .bp-report-actions .secondary-btn { min-height:34px; white-space:nowrap; }
 .bp-report-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
@@ -3644,6 +3654,9 @@ button.nav-group-title { display:flex; justify-content:space-between; width:100%
 .app-modal-footer .master-modal-actions { position: static; margin: 0; padding: 0; border: 0; background: transparent; }
 .app-modal .bp-bill-form-grid label { flex-direction: row; flex-wrap: wrap; column-gap: 4px; row-gap: 6px; }
 .app-modal .bp-bill-form-grid label > input, .app-modal .bp-bill-form-grid label > select, .app-modal .bp-bill-form-grid label > textarea { flex: 1 1 100%; }
+.app-modal .bp-bill-form-grid label.bp-checkbox-label { flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.app-modal .bp-bill-form-grid label.bp-checkbox-label > input[type="checkbox"] { flex: 0 0 auto; width: 18px; height: 18px; min-height: 0; padding: 0; border: 0; background: transparent; }
+.app-modal label > input[type="checkbox"] { flex: 0 0 auto; }
 .app-modal .bp-bill-form-grid input, .app-modal .bp-bill-form-grid select, .app-modal .bp-bill-form-grid textarea { min-height: 44px; border-radius: 10px; background: #fbfcfe; }
 .app-modal .bp-bill-form-grid input:focus, .app-modal .bp-bill-form-grid select:focus, .app-modal .bp-bill-form-grid textarea:focus { border-color: #2457d6; background: #fff; box-shadow: 0 0 0 4px rgba(36,87,214,.13); outline: 0; }
 @media (max-width: 680px) {
