@@ -221,9 +221,9 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     try { localStorage.setItem(KEY, JSON.stringify(drafts)); setStorageWarning(false); }
     catch { setStorageWarning(true); }
   }, [drafts]);
+  useEffect(() => { if (open) firstField.current?.focus(); }, [open]);
   useEffect(() => {
     if (!open) return;
-    firstField.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") requestCloseMain(); };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
