@@ -3360,6 +3360,8 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
 .block-purchase-row-actions { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
 .block-purchase-row-actions .text-link { display: inline-flex; align-items: center; gap: 5px; }
 .block-purchase-row-actions .danger-link { color: #b54747; }
+.bp-row-sub{display:block;margin-top:2px;font-size:11px;font-weight:500;line-height:1.35;color:var(--muted,#667085);white-space:normal}
+.bp-register-table .module-status-pill{white-space:nowrap}
 .block-purchase-workspace .module-notice { display: flex; align-items: center; gap: 8px; }
 .block-purchase-workspace .master-modal { max-height: min(92vh, 900px); overflow-y: auto; overscroll-behavior: contain; }
 .block-purchase-workspace .master-modal input:focus-visible,
@@ -3447,17 +3449,17 @@ button:disabled, input:disabled, select:disabled, textarea:disabled {
 @media (max-width:680px) { .bp-bill-form-grid,.bp-bill-summary { grid-template-columns:1fr; } .bp-bill-form-grid .full-width { grid-column:auto; } }
 
 /* v0.48.8 — Block Purchase reports */
-.bp-report-panel { margin-bottom:16px; }
+.bp-report-panel { margin-top:18px; padding-top:16px; border-top:1px solid var(--border, #dce3ec); }
+.bp-register-table .bp-num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.bp-status-filter { display:flex; align-items:center; gap:8px; color:var(--text-secondary, #475467); font-size:13px; font-weight:650; }
+.bp-status-filter select { min-width:150px; min-height:36px; padding:7px 9px; border:1px solid var(--border, #dce3ec); border-radius:7px; background:var(--surface, #fff); color:var(--text-primary, #1d2939); font:inherit; }
 .bp-report-actions { display:flex; flex-wrap:wrap; gap:8px; }
 .bp-report-actions .secondary-btn { min-height:34px; white-space:nowrap; }
-.bp-report-filters { display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:12px 0; }
-.bp-report-filters > label:not(.block-purchase-search) { display:flex; flex-direction:column; gap:5px; color:var(--text-secondary, #475467); font-size:13px; font-weight:650; }
-.bp-report-filters select { min-width:150px; min-height:36px; padding:7px 9px; border:1px solid var(--border, #dce3ec); border-radius:7px; background:var(--surface, #fff); color:var(--text-primary, #1d2939); font:inherit; }
 .bp-report-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; }
 .bp-report-grid .stat-card { min-width:0; }
 .bp-report-grid .stat-value { overflow-wrap:anywhere; font-size:clamp(17px,2vw,23px); }
 @media (max-width:760px) { .bp-report-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .bp-report-actions { width:100%; } }
-@media (max-width:480px) { .bp-report-grid { grid-template-columns:1fr; } .bp-report-filters > label { width:100%; } .bp-report-filters select { width:100%; } }
+@media (max-width:480px) { .bp-report-grid { grid-template-columns:1fr; } }
 .bp-supplier-report { margin-top:16px; }
 .bp-supplier-report h3 { margin:0 0 9px; color:var(--text-primary, #1d2939); font-size:13px; }
 .bp-supplier-report .bp-block-table-wrap { overflow-x:auto; }
@@ -3781,7 +3783,9 @@ button.nav-group-title { display:flex; justify-content:space-between; width:100%
 .page-heading { margin-bottom: 18px; }
 .stat-grid, .module-stat-grid, .ref-kpis, .worker-stats, .quick-actions { grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); }
 .module-stat-grid { margin: 14px 0; }
-.bp-report-grid { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.bp-report-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .bp-report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .bp-report-grid { grid-template-columns: 1fr; } }
 .dashboard-grid { grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); }
 .module-records { margin-top: 14px; }
 .module-records-head { gap: 12px; }
@@ -3800,7 +3804,7 @@ button.nav-group-title { display:flex; justify-content:space-between; width:100%
   .page-controls .text-link { min-height: 40px; }
   .filter-date { flex-wrap: wrap; }
   .filter-date input { flex: 1 1 130px; min-width: 0; }
-  .bp-report-filters select { min-height: 40px; }
+  .bp-status-filter select { min-height: 40px; }
 }
 @media (max-width: 480px) {
   .breadcrumb > span:first-child, .breadcrumb b { display: none; }

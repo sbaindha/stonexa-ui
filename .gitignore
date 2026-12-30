@@ -1,0 +1,13 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Test / tool caches
+coverage/
+.vite/
+
+# Nested independent repo (commit separately in its own folder)
+desktop-tutorial/
