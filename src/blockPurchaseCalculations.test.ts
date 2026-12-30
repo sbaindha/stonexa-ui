@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, supplierOutstanding, truckWeighment, accountingVoucherRow } from "./blockPurchaseCalculations";
+import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, supplierOutstanding, truckWeighment, accountingVoucherRow, transportAmount, allocatePurchaseLandedCosts } from "./blockPurchaseCalculations";
 
 describe("Block Purchase calculations", () => {
   it("values block purchase by TON multiplied by negotiated rate", () => {
@@ -16,6 +16,42 @@ describe("Block Purchase calculations", () => {
   it("rejects invalid truck weighment values", () => {
     expect(truckWeighment(8, 8, 0).valid).toBe(false);
     expect(truckWeighment(20, -1, 21).valid).toBe(false);
+  });
+  it("uses TON × rate when KM is blank/zero and TON × rate × KM when supplied", () => {
+    expect(transportAmount(20, 500, 0)).toBe(10000);
+    expect(transportAmount(20, 500, 100)).toBe(1000000);
+  });
+  it("allocates all supplier bills and non-GST expenses across every block by TON", () => {
+    const result = allocatePurchaseLandedCosts(
+      [{ id: "B1", weightTon: 10 }, { id: "B2", weightTon: 20 }],
+      [
+        { taxableAfterDiscount: 100000, freight: 3000, royalty: 1000, loadingExpense: 500 },
+        { taxableAfterDiscount: 50000, freight: 2000, ownTruckFreight: 500 },
+      ],
+    );
+    expect(result.valid).toBe(true);
+    expect(result.purchaseValue).toBe(150000);
+    expect(result.sharedExpenses).toBe(7000);
+    expect(result.landedTotal).toBe(157000);
+    expect(result.rows).toEqual([
+      { id: "B1", allocatedPurchaseValue: 50000, allocatedExpenses: 2333.33, landedCost: 52333.33 },
+      { id: "B2", allocatedPurchaseValue: 100000, allocatedExpenses: 4666.67, landedCost: 104666.67 },
+    ]);
+    expect(result.rows.reduce((sum, row) => sum + row.landedCost, 0)).toBe(result.landedTotal);
+  });
+  it("keeps trip-specific shared expenses on blocks assigned to that truck", () => {
+    const result = allocatePurchaseLandedCosts(
+      [{ id: "B1", weightTon: 10 }, { id: "B2", weightTon: 20 }],
+      [{ taxableAfterDiscount: 30000, freight: 3000 }],
+      { B1: 500, B2: 1000 },
+    );
+    expect(result.tripExpenses).toBe(1500);
+    expect(result.landedTotal).toBe(34500);
+    expect(result.rows.map(row => row.landedCost)).toEqual([11500, 23000]);
+  });
+  it("rejects invalid landed-cost allocations instead of writing zero costs", () => {
+    expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 0 }], [{ taxableAfterDiscount: 100 }]).valid).toBe(false);
+    expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 1 }], [{ taxableAfterDiscount: -100 }]).valid).toBe(false);
   });
   it("calculates GST and separate additional expenses", () => {
     expect(supplierBillAmounts({ taxableAmount: 100000, gstRate: 18, freight: 2000, loadingExpense: 500, royalty: 1000, otherExpense: 250 }))

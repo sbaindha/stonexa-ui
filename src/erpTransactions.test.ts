@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, reverseJournalEntry, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -27,6 +27,14 @@ describe('ERP transaction primitives', () => {
     expect(() => reverseInventoryMovement(s, move)).toThrow(/already been reversed/);
     const adjust = postInventoryMovement(s, { sourceId: 'QC-1', itemId: 'SLAB-2', movement: 'ADJUST', quantity: 1, unit: 'slab', reason: 'QC status' });
     expect(reverseInventoryMovement(s, adjust).quantity).toBe(-1);
+  });
+
+  it('builds a purchase return OUT movement and an exact IN reversal', () => {
+    const out = createInventoryMovementEntry({ sourceId: 'PUR-1:RETURN-1', itemId: 'BLK-1', movement: 'OUT', quantity: 2.5, unit: 'TON', from: 'Yard A · Bay 01', reason: 'Purchase return' });
+    const back = reverseInventoryMovementEntry(out);
+    expect(out).toMatchObject({ sourceId: 'PUR-1:RETURN-1', itemId: 'BLK-1', movement: 'OUT', quantity: 2.5, unit: 'TON' });
+    expect(back).toMatchObject({ itemId: 'BLK-1', movement: 'IN', quantity: 2.5, reverses: out.id, to: 'Yard A · Bay 01' });
+    expect(() => createInventoryMovementEntry({ sourceId: 'X', itemId: '', movement: 'OUT', quantity: 1, unit: 'TON', reason: 'Return' })).toThrow();
   });
 
   it('commits stock rows and movement journal together', () => {

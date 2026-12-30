@@ -79,11 +79,30 @@ export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: b
   return { ok: true, duplicate: false };
 }
 
+export function createInventoryMovementEntry(movement: Omit<InventoryMovement, "id" | "createdAt">, now = new Date().toISOString()): InventoryMovement {
+  if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error("Inventory movement requires an item and positive quantity.");
+  return { ...movement, id: safeId(), createdAt: now };
+}
+
+export function reverseInventoryMovementEntry(movement: InventoryMovement, now = new Date().toISOString()): InventoryMovement {
+  return {
+    ...movement,
+    id: safeId(),
+    sourceId: movement.sourceId + ":REV:" + movement.id,
+    movement: movement.movement === "IN" ? "OUT" : movement.movement === "OUT" ? "IN" : "ADJUST",
+    quantity: movement.movement === "ADJUST" ? -movement.quantity : movement.quantity,
+    from: movement.to,
+    to: movement.from,
+    reverses: movement.id,
+    reason: "Reversal: " + movement.reason,
+    createdAt: now,
+  };
+}
+
 export function postInventoryMovement(storage: Storage, movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
-  if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error('Inventory movement requires an item and positive quantity.');
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
   if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error('Duplicate inventory movement for this source and item.');
-  const entry: InventoryMovement = { ...movement, id: safeId(), createdAt: new Date().toISOString() };
+  const entry = createInventoryMovementEntry(movement);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move', movement.sourceId);
   return entry;
 }

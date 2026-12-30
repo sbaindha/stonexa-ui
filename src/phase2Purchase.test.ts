@@ -36,6 +36,13 @@ describe("Phase 2 complete purchase operations", () => {
     expect(validatePhase2(row)).toEqual([]);
   });
 
+  it("uses a manually entered GST amount without recalculating it from the percentage", () => {
+    const amounts = billStatutoryAmounts({ invoiceNo: "MANUAL", billDate: "2026-01-03", taxableAmount: "100000", gstRate: "5", gstMode: "manual", gstAmount: "12345" });
+    expect(amounts.gst).toBe(12345);
+    expect(amounts.itc).toBe(12345);
+    expect(amounts.supplierPayable).toBe(112345);
+  });
+
   it("applies configurable GST treatment and blocks ITC on non-taxable or blocked bills", () => {
     const exempt = billStatutoryAmounts({ invoiceNo: "EX", billDate: "2026-01-03", taxableAmount: "10000", gstRate: "18", gstTreatment: "exempt" });
     expect(exempt.gst).toBe(0);
@@ -75,9 +82,27 @@ describe("Phase 2 complete purchase operations", () => {
     expect(result.warnings).toEqual([]);
     expect(result.trips.map(t => t.rows[0].allocatedExpense)).toEqual([1000, 2000]);
     row.trips[1].blockIds = ["B1", "B2"];
+    row.trips[1].grossWeightTon = "21"; // duplicate B1 is excluded, so remaining 20 TON must fail this weighment
     const warnings = validatePhase2(row);
     expect(warnings).toContain("Duplicate block assignment in trip T2");
     expect(warnings).toContain("Trip T2 weighment does not match assigned blocks");
+  });
+
+  it("detects duplicate block IDs repeated inside the same trip without double-counting weight", () => {
+    const row = draft();
+    row.trips = [{ id: "T1", date: "2026-01-02", vehicleNo: "RJ-01", blockIds: ["B1", "B1"] }];
+    const result = tripAllocations(row);
+    expect(result.warnings).toContain("Duplicate block assignment in trip T1");
+    expect(result.trips[0].weightTon).toBe(10);
+  });
+
+  it("detects unknown block IDs and still reports genuinely unassigned blocks", () => {
+    const row = draft();
+    row.trips = [{ id: "T1", date: "2026-01-02", vehicleNo: "RJ-01", blockIds: ["B1", "MISSING"] }];
+    const result = tripAllocations(row);
+    expect(result.warnings).toContain("Unknown block assignment in trip T1: MISSING");
+    expect(result.warnings.some(message => message.includes("B2"))).toBe(true);
+    expect(result.trips[0].weightTon).toBe(10);
   });
 
   it("reduces net payable by returns and credit notes, increases by debit notes", () => {

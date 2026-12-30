@@ -15,7 +15,7 @@ export function Login({language,setLanguage,onLogin}:{language:Language;setLangu
     <div className="login-form-wrap">
       <button type="button" className="language-btn login-language" onClick={()=>setLanguage(language==="en"?"hi":"en")} aria-label={language === "hi" ? "Switch language to English" : "भाषा हिंदी करें"}><Globe2 size={16}/>{language.toUpperCase()}</button>
       <form className="login-form" onSubmit={e=>{e.preventDefault();onLogin();}}>
-        <div className="eyebrow"><ShieldCheck size={14}/> {language === "hi" ? "सुरक्षित वर्कस्पेस" : "SECURE WORKSPACE"}</div>
+        <div className="eyebrow"><ShieldCheck size={14}/> {language === "hi" ? "डेमो वर्कस्पेस" : "DEMO WORKSPACE"}</div>
         <h2>{t.login}</h2><p>{t.loginSub}</p>
         <label htmlFor="login-email">{t.email}</label>
         <input id="login-email" type="email" required autoComplete="username" placeholder="admin@stonexa.in" />

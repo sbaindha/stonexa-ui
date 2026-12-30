@@ -76,7 +76,8 @@ export function royaltyAmount(totalTon: number, royaltyRatePerTon: number): numb
 /** Transport = total TON × rate per TON per KM × distance in KM. */
 export function transportAmount(totalTon: number, transportRatePerTonKm: number, distanceKm: number): number {
   if (![totalTon, transportRatePerTonKm, distanceKm].every(Number.isFinite) || totalTon < 0 || transportRatePerTonKm < 0 || distanceKm < 0) return 0;
-  return Number((totalTon * transportRatePerTonKm * distanceKm).toFixed(2));
+  const distanceMultiplier = distanceKm > 0 ? distanceKm : 1;
+  return Number((totalTon * transportRatePerTonKm * distanceMultiplier).toFixed(2));
 }
 
 
@@ -110,7 +111,8 @@ export function calculateBlockChargeBreakdown(
     const purchaseValue = Number((block.weightTon * block.negotiatedRate).toFixed(2));
     const gst = Number((purchaseValue * gstRate / 100).toFixed(2));
     const royalty = Number((block.weightTon * royaltyRatePerTon).toFixed(2));
-    const transport = Number((block.weightTon * transportRatePerTonKm * distanceKm).toFixed(2));
+    const distanceMultiplier = distanceKm > 0 ? distanceKm : 1;
+    const transport = Number((block.weightTon * transportRatePerTonKm * distanceMultiplier).toFixed(2));
     const otherExpense = index === blocks.length - 1
       ? Number((otherSharedExpense - otherAllocated).toFixed(2))
       : Number((otherSharedExpense * block.weightTon / totalTon).toFixed(2));
@@ -166,4 +168,43 @@ export function accountingVoucherRow(rows: string[][], prefix: string, party: st
   if (rows.some(r => r[1] === name && r[2] === description && Math.round((parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) * 100) / 100 === rounded)) return null;
   const max = rows.reduce((m, r) => { const id = String(r[0] ?? ""); if (!id.startsWith(prefix + "-")) return m; const n = parseInt(id.slice(prefix.length + 1), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
   return [prefix + "-" + String(max + 1).padStart(4, "0"), name, description, "₹" + rounded.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }), mode, date || "—", "Posted"];
+}
+
+export type PurchaseLandedCostBlock = { id: string; weightTon: number };
+export type PurchaseLandedCostBill = {
+  taxableAfterDiscount: number;
+  freight?: number;
+  loadingExpense?: number;
+  royalty?: number;
+  otherExpense?: number;
+  ownTruckFreight?: number;
+};
+
+/** Allocates all supplier-bill purchase value and non-GST costs across the purchase blocks by TON. */
+export function allocatePurchaseLandedCosts(blocks: PurchaseLandedCostBlock[], bills: PurchaseLandedCostBill[], tripExpenseByBlock: Record<string, number> = {}) {
+  const validBlocks = blocks.length > 0 && blocks.every(block => block.id.trim() && Number.isFinite(block.weightTon) && block.weightTon > 0);
+  const validTripExpenses = Object.entries(tripExpenseByBlock).every(([id, value]) => id.trim() && Number.isFinite(value) && value >= 0);
+  const validBills = bills.length > 0 && bills.every(bill =>
+    [bill.taxableAfterDiscount, bill.freight ?? 0, bill.loadingExpense ?? 0, bill.royalty ?? 0, bill.otherExpense ?? 0, bill.ownTruckFreight ?? 0]
+      .every(value => Number.isFinite(value) && value >= 0));
+  const totalTon = blocks.reduce((sum, block) => sum + (Number.isFinite(block.weightTon) ? block.weightTon : 0), 0);
+  if (!validBlocks || !validBills || !validTripExpenses || totalTon <= 0) {
+    return { valid: false, totalTon, purchaseValue: 0, sharedExpenses: 0, landedTotal: 0, rows: [] as Array<{ id: string; allocatedPurchaseValue: number; allocatedExpenses: number; landedCost: number }> };
+  }
+  const purchaseValue = Number(bills.reduce((sum, bill) => sum + bill.taxableAfterDiscount, 0).toFixed(2));
+  const sharedExpenses = Number(bills.reduce((sum, bill) => sum + (bill.freight ?? 0) + (bill.loadingExpense ?? 0) + (bill.royalty ?? 0) + (bill.otherExpense ?? 0) + (bill.ownTruckFreight ?? 0), 0).toFixed(2));
+  const tripExpenses = Number(Object.values(tripExpenseByBlock).reduce((sum, value) => sum + value, 0).toFixed(2));
+  const landedTotal = Number((purchaseValue + sharedExpenses + tripExpenses).toFixed(2));
+  let allocatedPurchase = 0;
+  let allocatedExpenses = 0;
+  const rows = blocks.map((block, index) => {
+    const last = index === blocks.length - 1;
+    const allocatedPurchaseValue = last ? Number((purchaseValue - allocatedPurchase).toFixed(2)) : Number((purchaseValue * block.weightTon / totalTon).toFixed(2));
+    const allocatedExpense = last ? Number((sharedExpenses - allocatedExpenses).toFixed(2)) : Number((sharedExpenses * block.weightTon / totalTon).toFixed(2));
+    allocatedPurchase += allocatedPurchaseValue;
+    allocatedExpenses += allocatedExpense;
+    const tripExpense = Number((tripExpenseByBlock[block.id] || 0).toFixed(2));
+    return { id: block.id, allocatedPurchaseValue, allocatedExpenses: Number((allocatedExpense + tripExpense).toFixed(2)), landedCost: Number((allocatedPurchaseValue + allocatedExpense + tripExpense).toFixed(2)) };
+  });
+  return { valid: true, totalTon, purchaseValue, sharedExpenses, tripExpenses, landedTotal, rows };
 }
