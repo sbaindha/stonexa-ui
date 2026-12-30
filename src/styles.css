@@ -3906,3 +3906,16 @@ html[data-theme="dark"] .module-table td,html[data-theme="dark"] .master-table t
 html[data-theme="dark"] .module-table th,html[data-theme="dark"] .master-table th{background:#131a26;color:#9db1cc}
 html[data-theme="dark"] .master-modal,html[data-theme="dark"] .app-modal{background:#171e29;color:#e5edf7}
 html[data-theme="dark"] .secondary-btn{background:#171e29;border-color:#2b3a52;color:#e5edf7}
+
+/* v0.51 UI/UX a11y guard: touch targets, contrast, focus visibility */
+:root { --text-faint: #63748c; }
+:focus-visible { outline: 2px solid var(--brand, #2563eb); outline-offset: 2px; }
+@media (pointer: coarse), (max-width: 760px) {
+  .icon-btn { min-width: 44px; min-height: 44px; }
+  .bp-stepnav button { min-height: 44px; }
+  .page-controls .text-link { min-height: 44px; }
+  .wf-mini { min-height: 44px; }
+  .round-arrow { min-width: 44px; min-height: 44px; }
+  .filter-select, .page-size-control select, .filter-date input { min-height: 44px; }
+  .master-form-grid input, .master-form-grid select, .master-form-grid textarea, .module-search input { font-size: 16px; }
+}
