@@ -3948,6 +3948,14 @@ html[data-theme="dark"] .secondary-btn{background:#171e29;border-color:#2b3a52;c
   .bp-register-table th:nth-child(5), .bp-register-table td:nth-child(5) { display: none; }
   .bp-register-table th:nth-child(6), .bp-register-table td:nth-child(6) { display: none; }
 }
+@media (max-width: 760px) {
+  .bp-stepnav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .bp-stepnav button { flex: 0 0 auto; white-space: nowrap; }
+}
+@media (max-width: 640px) {
+  .app-modal-footer { flex-wrap: wrap; }
+  .bp-block-table-wrap .module-table { min-width: 560px; }
+}
 
 /* v0.51 UI/UX a11y guard: touch targets, contrast, focus visibility */
 :root { --text-faint: #63748c; }
