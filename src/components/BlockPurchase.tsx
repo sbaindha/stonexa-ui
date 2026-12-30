@@ -185,6 +185,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [submitSummary, setSubmitSummary] = useState<{ draftId: string; created: string[]; pending: string[]; actionKind?: "inward" | "bill" | "payment" } | null>(null);
   const [search, setSearch] = useState("");
   const [reportSearch, setReportSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search); const debouncedReportSearch = useDebouncedValue(reportSearch);
@@ -420,6 +421,20 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const flipped = lines?.length ? lines.map(line => ({ account: line.account, debit: line.credit, credit: line.debit })) : undefined;
     return postVoucher("RV", party, `Reversal of ${description} [${reference}]`, amount, "Reversal", date, flipped);
   };
+  const pendingStepsFor = (draft: PurchaseDraft): Array<{ kind: "inward" | "bill" | "payment"; text: string }> => {
+    const steps: Array<{ kind: "inward" | "bill" | "payment"; text: string }> = [];
+    const notInwarded = (draft.blocks || []).filter(block => !block.permanentBlockId).length;
+    if (notInwarded > 0) steps.push({ kind: "inward", text: hi ? `${notInwarded} ब्लॉक का inward बाकी है` : `Inward pending for ${notInwarded} block(s)` });
+    if (draft.status === "Inwarded" && draftBills(draft).length === 0) steps.push({ kind: "bill", text: hi ? "Supplier Bill डालना बाकी है" : "Supplier Bill pending" });
+    const summary = phase2Summary(draft);
+    if (summary.supplierOutstanding > 0.005) steps.push({ kind: "payment", text: hi ? `Supplier भुगतान बाकी है: ₹${money(summary.supplierOutstanding)}` : `Supplier payment pending: ₹${money(summary.supplierOutstanding)}` });
+    if (summary.transporterOutstanding > 0.005) steps.push({ kind: "payment", text: hi ? `Transporter भुगतान बाकी है: ₹${money(summary.transporterOutstanding)}` : `Transporter payment pending: ₹${money(summary.transporterOutstanding)}` });
+    return steps;
+  };
+  const showSubmitSummary = (draft: PurchaseDraft, created: string[]) => {
+    const pending = pendingStepsFor(draft);
+    setSubmitSummary({ draftId: draft.id, created, pending: pending.map(step => step.text), actionKind: pending[0]?.kind });
+  };
   const savePayment = () => {
     if (!canDo(role, "purchase", "add")) { setPaymentNotice(hi ? "आपको भुगतान दर्ज करने की अनुमति नहीं है।" : "You do not have permission to record payments."); return; }
     if (!paymentEditingId || !paymentDraft || paymentDraft.status !== "Inwarded") return;
@@ -454,6 +469,8 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setDrafts(old => old.map(row => row.id === paymentEditingId ? (paymentCreditor === "supplier" ? { ...row, payments: editingOld ? (row.payments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(row.payments || []), savedPayment] } : { ...row, transporterPayments: editingOld ? (row.transporterPayments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(row.transporterPayments || []), savedPayment] }) : row));
     logActivity(paymentEditingId, `${paymentCreditor} payment recorded`);
     if (amount > 100000) createApproval("Payment approval", payment.id, `${creditorName} ₹${amount.toFixed(2)}`);
+    const nextPaymentDraft: PurchaseDraft = { ...paymentDraft, ...(paymentCreditor === "supplier" ? { payments: editingOld ? (paymentDraft.payments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(paymentDraft.payments || []), savedPayment] } : { transporterPayments: editingOld ? (paymentDraft.transporterPayments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(paymentDraft.transporterPayments || []), savedPayment] }) };
+    showSubmitSummary(nextPaymentDraft, [`${voucherId} — ${hi ? "भुगतान पोस्ट हुआ" : "payment posted"} ₹${amount.toFixed(2)}${editingOld ? ` (${hi ? "पुराना voucher reverse हुआ" : "previous voucher reversed"})` : ""}`, hi ? "Ledger और Journal अपडेट हुए" : "Ledger and Journal updated"]);
     setEditingPaymentId(null); setPaymentForm(emptyPaymentForm()); newPaymentIdRef.current = `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; setPaymentNotice(hi ? "भुगतान दर्ज हो गया।" : "Payment recorded. You can record another payment or close.");
   };
   const applyAdvanceAdjustment = () => {
@@ -572,6 +589,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     }
     setDrafts(old => old.map(row => row.id === billEditingId ? { ...row, supplierBill: bill, supplierBills: row.supplierBills?.length ? [bill, ...row.supplierBills.slice(1)] : undefined, payments: previousBill ? row.payments : (row.payments || []).map(payment => ({ ...payment, isAdvance: true })) } : row));
     logActivity(billEditingId, "supplier bill updated");
+    showSubmitSummary({ ...billDraft, supplierBill: bill, supplierBills: billDraft.supplierBills?.length ? [bill, ...billDraft.supplierBills.slice(1)] : undefined, payments: previousBill ? billDraft.payments : (billDraft.payments || []).map(payment => ({ ...payment, isAdvance: true })) }, [hi ? `Supplier Bill ${bill.invoiceNo} सेव हुआ` : `Supplier bill ${bill.invoiceNo} saved`, ...postedNew.map(item => `${item.vid} — ${item.spec.description}`), ...(reversedOld.length ? [hi ? `पुराने bill के ${reversedOld.length} voucher reverse हुए: ${reversedOld.map(item => item.vid).join(", ")}` : `Reversed ${reversedOld.length} voucher(s) of previous bill: ${reversedOld.map(item => item.vid).join(", ")}`] : []), ...(yardCostWarning ? [] : [hi ? "Block Yard landed cost अपडेट हुआ" : "Block Yard landed cost updated"])]);
     if (previousBill && billTotalTon > 0) { const impliedRate = billBase / billTotalTon; const negotiatedRate = Number(billDraft.rate) || 0; if (Math.abs(impliedRate - negotiatedRate) > 0.01) logActivity(billEditingId, `bill rate revised: negotiated ₹${negotiatedRate}/TON, billed ₹${impliedRate.toFixed(2)}/TON`); }
     setBillEditingId(null);
     setNotice(yardCostWarning
@@ -616,6 +634,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       if (existingRow?.blocks?.some(block => block.permanentBlockId)) { setNotice(hi ? "Inward हो चुके ब्लॉक वाली खरीद edit नहीं हो सकती; Block Yard रिकॉर्ड पहले से पोस्ट हैं।" : "A purchase with inwarded blocks cannot be edited; Block Yard rows are already posted."); return; }
       setDrafts(old => old.map(row => row.id === editingId ? { ...row, ...normalized } : row));
       logActivity(editingId, "updated");
+      showSubmitSummary({ ...existingRow, ...normalized } as PurchaseDraft, [hi ? `Purchase Draft ${editingId} अपडेट हुआ` : `Purchase Draft ${editingId} updated`]);
       setNotice(hi ? `ड्राफ्ट ${editingId} अपडेट हुआ।` : `Draft ${editingId} updated.`);
     } else {
       const id = nextPurchaseId(drafts, Number(form.date.slice(0, 4)) || undefined);
@@ -624,6 +643,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       }
       setDrafts(old => [{ id, ...normalized, status: "Draft" }, ...old]);
       logActivity(id, "created");
+      showSubmitSummary({ id, ...normalized, status: "Draft" } as PurchaseDraft, [hi ? `Purchase Draft ${id} बनाया गया` : `Purchase Draft ${id} created`, hi ? `${normalized.blocks.length} ब्लॉक दर्ज हुए` : `${normalized.blocks.length} block(s) recorded`]);
       setNotice(hi ? `ड्राफ्ट ${id} सेव हुआ।` : `Draft ${id} saved.`);
     }
     setOpen(false); setEditingId(null);
@@ -706,6 +726,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     for (const block of freshBlocks) { try { postInventoryMovement(window.localStorage, { sourceId: purchaseId, itemId: block.permanentBlockId || block.id, movement: "IN", quantity: Number(block.weightTon) || 0, unit: "TON", to: "Yard A · Bay 01", reason: "Purchase inward" }); } catch { /* best-effort, duplicate-safe */ } }
     setDrafts(nextDrafts);
     logActivity(purchaseId, allInwarded ? "inwarded and posted to Block Yard" : `partially inwarded (${freshBlocks.length} of ${blocks.length} blocks) and posted to Block Yard`);
+    showSubmitSummary(normalized, [hi ? `Permanent Block ID जारी हुईं: ${freshBlocks.map(block => block.permanentBlockId || block.id).join(", ")}` : `Permanent Block IDs issued: ${freshBlocks.map(block => block.permanentBlockId || block.id).join(", ")}`, hi ? `Block Yard में ${freshBlocks.length} ब्लॉक जोड़े गए` : `Block Yard: ${freshBlocks.length} block(s) added`, hi ? "Inventory Movement (IN) entries पोस्ट हुए" : "Inventory Movement (IN) entries posted"]);
     setNotice(allInwarded
       ? (hi ? `${purchaseId} का Inward पूरा हुआ। ${freshBlocks.length} ब्लॉक ID जारी हुईं।` : `${purchaseId} inward completed. ${freshBlocks.length} permanent block ID(s) assigned.`)
       : (hi ? `${purchaseId}: ${freshBlocks.length} of ${blocks.length} blocks inward हुए। खरीद अभी Draft है; बाकी ब्लॉक बाद में inward करें।` : `${purchaseId}: ${freshBlocks.length} of ${blocks.length} blocks inwarded. The purchase remains Draft; inward the rest later.`));
@@ -821,6 +842,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     try { const yardRowsNow = readStoredRowsOrSeed("stonexa-module-blockYard-v1", (moduleDemo.blockYard?.rows ?? []).map(r => [...r])); const blockByDraftId = new Map((phase2Draft.blocks || []).map(block => [block.id, block.permanentBlockId])); const returnedPerms = new Set((stamped.purchaseReturns || []).map(ret => blockByDraftId.get(ret.blockId || "")).filter(Boolean)); const previouslyReturnedPerms = new Set((phase2Draft.purchaseReturns || []).map(ret => blockByDraftId.get(ret.blockId || "")).filter(Boolean)); let yardChanged = false; const updatedYardRows = yardRowsNow.map(row => { const pid = row[0]; if (returnedPerms.has(pid) && row[5] !== "Returned") { yardChanged = true; const copy = [...row]; copy[5] = "Returned"; return copy; } if (!returnedPerms.has(pid) && previouslyReturnedPerms.has(pid) && row[5] === "Returned") { yardChanged = true; const copy = [...row]; copy[5] = "Available"; return copy; } return row; }); if (yardChanged) writeStoredRows("stonexa-module-blockYard-v1", updatedYardRows); } catch { /* best-effort */ }
     setDrafts(old => old.map(row => row.id === phase2Draft.id ? { ...row, ...stamped, supplierBill: (next.supplierBills?.length ? stamped.supplierBills?.[0] : (next.supplierBills ? undefined : row.supplierBill)) as SupplierBill | undefined } as PurchaseDraft : row));
     logActivity(phase2Draft.id, "updated");
+    { const postedVids = executed.filter(item => item.action.action === "post").map(item => item.voucherId); const reversedVids = executed.filter(item => item.action.action !== "post").map(item => item.voucherId); showSubmitSummary(stamped, [...(postedVids.length ? [(hi ? "नए voucher पोस्ट हुए: " : "New vouchers posted: ") + postedVids.join(", ")] : []), ...(reversedVids.length ? [(hi ? "पुराने voucher reverse हुए: " : "Previous vouchers reversed: ") + reversedVids.join(", ")] : []), ...(postedVids.length || reversedVids.length ? [] : [hi ? "कोई voucher बदलाव नहीं (केवल रिकॉर्ड अपडेट)" : "No voucher change (records only)"])]); }
     setNotice(hi ? "Phase 2 रिकॉर्ड सेव हो गए।" : "Phase 2 records saved.");
   };
   const inwardReady = !isBlank(form.date) && !isFutureDate(form.date) && !isBlank(form.supplier) && !isBlank(form.granite) && isValidDateOnly(form.date) && !isBlank(form.rate) && isPositiveNumber(form.rate) && toFiniteNumber(form.rate) <= 100000000 && form.blocks.length > 0 && form.blocks.every(b => [b.length, b.width, b.height].every(v => isPositiveNumber(v) && toFiniteNumber(v) <= 500) && isPositiveNumber(b.weightTon) && toFiniteNumber(b.weightTon) <= 10000) && (form.weighmentMode !== "truck" || truckCheck.valid);
@@ -959,5 +981,13 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       <p className="bp-measurement-footnote">{hi ? "GST discount के बाद taxable amount पर calculate होगा। Royalty = कुल TON × Royalty Rate और Transport = कुल TON × Transport Rate × KM। यदि freight/loading/royalty पहले से supplier invoice या negotiated rate में शामिल हैं तो उन्हें दोबारा दर्ज न करें। Bill स्थानीय accounting/ledger में JV पोस्ट करेगा।" : "GST is calculated on the taxable amount after discount. Royalty = total TON × royalty rate; transport = total TON × transport rate × KM. Freight is counted once: in the supplier bill or as a separate transporter bill. Do not duplicate freight/loading/royalty already included in the negotiated rate or invoice. The bill posts JV entries to the local accounting/ledger."}</p>
     </Modal>}
     {phase2Draft && <PurchasePhase2Panel language={language} role={role} draft={phase2Draft} allDrafts={drafts} onClose={() => setPhase2Id(null)} onSave={savePhase2} />}
+    {submitSummary && <Modal className="bp-submit-summary-modal" title={hi ? `खरीद ${submitSummary.draftId} सबमिट हुई` : `Purchase ${submitSummary.draftId} submitted`} description={hi ? "इस submit से बनी entries और बाकी pending entries" : "Entries created by this submit and entries still pending"} labelledBy="bp-submit-summary-title" describedBy="bp-submit-summary-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={() => setSubmitSummary(null)} footer={<><button type="button" className="secondary-btn" onClick={() => setSubmitSummary(null)}>{hi ? "बंद करें" : "Close"}</button>{submitSummary.actionKind && <button type="button" className="primary-btn" onClick={() => { const row = drafts.find(item => item.id === submitSummary.draftId); setSubmitSummary(null); if (!row) return; if (submitSummary.actionKind === "inward") edit(row); else if (submitSummary.actionKind === "bill") openBill(row); else openPayments(row); }}>{submitSummary.actionKind === "inward" ? (hi ? "Inward करें" : "Do Inward") : submitSummary.actionKind === "bill" ? (hi ? "Bill जोड़ें" : "Add Bill") : (hi ? "Payment करें" : "Record Payment")}</button>}</>}>
+      <div className="bp-submit-summary">
+        <h3>{hi ? "इस submit से बनी entries" : "Entries created by this submit"}</h3>
+        <ul>{submitSummary.created.map(line => <li key={line}>✅ {line}</li>)}</ul>
+        <h3>{hi ? "अभी बाकी entries" : "Entries still pending"}</h3>
+        {submitSummary.pending.length ? <ul>{submitSummary.pending.map(line => <li key={line}>⏳ {line}</li>)}</ul> : <p>✅ {hi ? "सारी मुख्य entries complete हैं।" : "All main entries are complete."}</p>}
+      </div>
+    </Modal>}
   </div>;
 } 
