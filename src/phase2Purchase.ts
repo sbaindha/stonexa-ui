@@ -8,7 +8,7 @@ export type Phase2Bill = {
   invoiceNo?: string; billDate?: string; taxableAmount?: string | number; gstRate?: string | number;
   freightMode?: string; freight?: string | number;
   loadingExpense?: string | number; royalty?: string | number; otherExpense?: string | number;
-  discount?: string | number; roundOff?: string | number; ownTruckFreight?: string | number;
+  discount?: string | number; roundOff?: string | number; ownTruckFreight?: string | number; gstInclusive?: boolean;
   transporterName?: string; transporterBillNo?: string; notes?: string; savedAt?: string;
   ewayBillNo?: string; accountingVoucherId?: string; transporterVoucherId?: string; tdsVoucherId?: string;
   voucherSignature?: string;
@@ -52,11 +52,13 @@ export function billStatutoryAmounts(bill: Phase2Bill, defaults: StatutoryDefaul
   const treatment = bill.gstTreatment ?? defaults.gstTreatment ?? "taxable";
   const taxable = money(bill.taxableAmount);
   const discount = money(bill.discount);
-  const taxableAfterDiscount = Math.max(0, round2(taxable - discount));
   const roundOffRaw = Number(bill.roundOff ?? 0);
   const roundOff = Number.isFinite(roundOffRaw) ? round2(roundOffRaw) : 0;
   const effectiveGstRate = treatment === "taxable" ? rate(bill.gstRate) : 0;
-  const gst = round2(taxableAfterDiscount * effectiveGstRate / 100);
+  const inclusive = !!bill.gstInclusive && treatment === "taxable" && effectiveGstRate > 0;
+  const grossAmount = Math.max(0, round2(taxable - discount));
+  const taxableAfterDiscount = inclusive ? round2(grossAmount / (1 + effectiveGstRate / 100)) : grossAmount;
+  const gst = inclusive ? round2(grossAmount - taxableAfterDiscount) : round2(taxableAfterDiscount * effectiveGstRate / 100);
   const itcEligible = (bill.itcEligible ?? defaults.itcEligible ?? treatment === "taxable") && treatment === "taxable";
   const itc = itcEligible ? gst : 0;
   const tdsRate = rate(bill.tdsRate ?? defaults.tdsRate);

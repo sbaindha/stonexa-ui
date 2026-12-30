@@ -54,6 +54,17 @@ describe("Phase 2 complete purchase operations", () => {
     expect(amounts.tdsSection).toBe("194Q");
   });
 
+  it("extracts taxable and GST from a GST-inclusive bill amount", () => {
+    const amounts = billStatutoryAmounts({ invoiceNo: "INC", billDate: "2026-01-03", taxableAmount: "105000", gstRate: "5", gstInclusive: true });
+    expect(amounts.taxableAfterDiscount).toBe(100000);
+    expect(amounts.gst).toBe(5000);
+    expect(amounts.invoiceTotal).toBe(105000);
+    expect(amounts.supplierPayable).toBe(105000);
+    const exclusive = billStatutoryAmounts({ invoiceNo: "EXC", billDate: "2026-01-03", taxableAmount: "100000", gstRate: "5" });
+    expect(exclusive.gst).toBe(5000);
+    expect(exclusive.invoiceTotal).toBe(105000);
+  });
+
   it("allocates multiple trips by TON and flags weighment or duplicate block assignment", () => {
     const row = draft();
     row.trips = [
