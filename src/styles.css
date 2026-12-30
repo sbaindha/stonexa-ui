@@ -4058,3 +4058,32 @@ button { font:inherit; }
 .module-table-wrap { max-height: 68vh; max-height: 68dvh; }
 .bp-report-grid .stat-card { overflow: hidden; }
 .stat-value, .stat-foot, .page-heading p { overflow-wrap: anywhere; }
+
+/* Mobile fit: page screen se chaudi na ho, steps poore dikhein */
+@media (max-width: 760px) {
+  html, body { max-width: 100%; overflow-x: hidden; overflow-x: clip; }
+  .app-shell, .main-area, .content, .content > *, .detail-grid, .detail-grid > * { min-width: 0; max-width: 100%; }
+  .content input, .content select, .content textarea, [role="dialog"] input, [role="dialog"] select, [role="dialog"] textarea { min-width: 0; max-width: 100%; }
+  .detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .bp-stepnav { display: flex; flex-wrap: wrap; overflow: visible; }
+  .bp-stepnav button { flex: 1 1 auto; justify-content: center; }
+  .module-tabs { max-width: 100%; overflow-x: auto; }
+}
+
+/* Phone par Block Purchase modal chhota header/footer */
+@media (max-width: 480px) {
+  .bp-purchase-modal .master-modal-head { align-items: center; }
+  .bp-purchase-modal .master-modal-head p,
+  .bp-purchase-modal .app-modal-icon,
+  .bp-purchase-modal .app-modal-footer > small { display: none; }
+  .bp-purchase-modal .master-modal-head h2 { font-size: 17px; margin: 0; }
+  .bp-purchase-modal .master-modal-head > div { flex: 1; min-width: 0; }
+}
+@media (max-width: 760px) {
+  .bp-purchase-modal .bp-stepnav { flex-wrap: wrap; overflow: visible; }
+  .bp-purchase-modal .bp-stepnav button { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 480px) {
+  .bp-purchase-modal .bp-stepnav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; }
+  .bp-purchase-modal .bp-stepnav button { min-width: 0; gap: 4px; padding: 4px; font-size: 11.5px; }
+}
