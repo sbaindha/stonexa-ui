@@ -185,7 +185,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
-  const [submitSummary, setSubmitSummary] = useState<{ draftId: string; created: string[]; pending: string[]; actionKind?: "inward" | "bill" | "payment" } | null>(null);
+  const [submitSummary, setSubmitSummary] = useState<{ draftId: string; created: string[]; already: string[]; pending: string[]; actionKind?: "inward" | "bill" | "payment" } | null>(null);
   const [search, setSearch] = useState("");
   const [reportSearch, setReportSearch] = useState("");
   const debouncedSearch = useDebouncedValue(search); const debouncedReportSearch = useDebouncedValue(reportSearch);
@@ -421,6 +421,28 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const flipped = lines?.length ? lines.map(line => ({ account: line.account, debit: line.credit, credit: line.debit })) : undefined;
     return postVoucher("RV", party, `Reversal of ${description} [${reference}]`, amount, "Reversal", date, flipped);
   };
+  const createdStepsFor = (draft: PurchaseDraft): string[] => {
+    const lines: string[] = [];
+    lines.push(hi ? `Purchase Draft ${draft.id} बनाया गया` : `Purchase Draft ${draft.id} created`);
+    const permanentIds = (draft.blocks || []).map(block => block.permanentBlockId).filter(Boolean) as string[];
+    if (permanentIds.length) {
+      lines.push(hi ? `Permanent Block ID जारी हुईं: ${permanentIds.join(", ")}` : `Permanent Block IDs issued: ${permanentIds.join(", ")}`);
+      lines.push(hi ? `Block Yard में ${permanentIds.length} ब्लॉक जोड़े गए` : `Block Yard: ${permanentIds.length} block(s) added`);
+      lines.push(hi ? "Inventory Movement (IN) entries पोस्ट हुए" : "Inventory Movement (IN) entries posted");
+    }
+    draftBills(draft).forEach(bill => {
+      if (bill.invoiceNo) lines.push(hi ? `Supplier Bill ${bill.invoiceNo} सेव हुआ` : `Supplier bill ${bill.invoiceNo} saved`);
+      const vids = [bill.accountingVoucherId, bill.transporterVoucherId, bill.tdsVoucherId].filter(Boolean) as string[];
+      if (vids.length) lines.push(`${hi ? "Bill voucher" : "Bill vouchers"}: ${vids.join(", ")}`);
+    });
+    const paymentVids = [...(draft.payments || []), ...(draft.transporterPayments || [])].map(payment => payment.accountingVoucherId).filter(Boolean) as string[];
+    if (paymentVids.length) lines.push(hi ? `भुगतान voucher पोस्ट हुए: ${paymentVids.join(", ")}` : `Payment vouchers posted: ${paymentVids.join(", ")}`);
+    const returnVids = ((draft.purchaseReturns || []) as Array<{ accountingVoucherId?: string }>).map(ret => ret.accountingVoucherId).filter(Boolean) as string[];
+    if (returnVids.length) lines.push(hi ? `Purchase return voucher: ${returnVids.join(", ")}` : `Purchase return vouchers: ${returnVids.join(", ")}`);
+    const noteVids = ((draft.supplierNotes || []) as Array<{ accountingVoucherId?: string }>).map(note => note.accountingVoucherId).filter(Boolean) as string[];
+    if (noteVids.length) lines.push(hi ? `Debit/Credit note voucher: ${noteVids.join(", ")}` : `Debit/Credit note vouchers: ${noteVids.join(", ")}`);
+    return lines;
+  };
   const pendingStepsFor = (draft: PurchaseDraft): Array<{ kind: "inward" | "bill" | "payment"; text: string }> => {
     const steps: Array<{ kind: "inward" | "bill" | "payment"; text: string }> = [];
     const notInwarded = (draft.blocks || []).filter(block => !block.permanentBlockId).length;
@@ -433,7 +455,8 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   };
   const showSubmitSummary = (draft: PurchaseDraft, created: string[]) => {
     const pending = pendingStepsFor(draft);
-    setSubmitSummary({ draftId: draft.id, created, pending: pending.map(step => step.text), actionKind: pending[0]?.kind });
+    const already = createdStepsFor(draft).filter(line => !created.includes(line));
+    setSubmitSummary({ draftId: draft.id, created, already, pending: pending.map(step => step.text), actionKind: pending[0]?.kind });
   };
   const savePayment = () => {
     if (!canDo(role, "purchase", "add")) { setPaymentNotice(hi ? "आपको भुगतान दर्ज करने की अनुमति नहीं है।" : "You do not have permission to record payments."); return; }
@@ -985,6 +1008,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       <div className="bp-submit-summary">
         <h3>{hi ? "इस submit से बनी entries" : "Entries created by this submit"}</h3>
         <ul>{submitSummary.created.map(line => <li key={line}>✅ {line}</li>)}</ul>
+        {submitSummary.already.length > 0 && <><h3>{hi ? "पहले से बनी हुई entries" : "Entries already created"}</h3><ul>{submitSummary.already.map(line => <li key={line}>✅ {line}</li>)}</ul></>}
         <h3>{hi ? "अभी बाकी entries" : "Entries still pending"}</h3>
         {submitSummary.pending.length ? <ul>{submitSummary.pending.map(line => <li key={line}>⏳ {line}</li>)}</ul> : <p>✅ {hi ? "सारी मुख्य entries complete हैं।" : "All main entries are complete."}</p>}
       </div>
