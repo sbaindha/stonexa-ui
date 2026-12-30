@@ -4024,3 +4024,25 @@ button { font:inherit; }
   .bp-report-grid .stat-card { overflow: hidden; min-width: 0; }
   .bp-report-grid .stat-top > span { min-width: 0; overflow-wrap: anywhere; }
 }
+@media (max-width: 760px) {
+  .bp-register-table { min-width: 0; }
+  .bp-register-table thead { display: none; }
+  .bp-register-table, .bp-register-table tbody, .bp-register-table tr, .bp-register-table td { display: block; width: 100%; }
+  .bp-register-table tr { position: relative; border: 1px solid var(--border-soft); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--surface); }
+  .bp-register-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 3px 0; white-space: normal; border: 0; position: static; }
+  .bp-register-table td:first-child { position: static; }
+  .bp-register-table td::before { content: ""; color: var(--text-faint); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; flex: 0 0 auto; }
+  .bp-register-table td:nth-child(1)::before { content: "Purchase No."; }
+  .bp-register-table td:nth-child(2)::before { content: "Date"; }
+  .bp-register-table td:nth-child(3)::before { content: "Supplier"; }
+  .bp-register-table td:nth-child(4)::before { content: "Granite"; }
+  .bp-register-table td:nth-child(5)::before { content: "Rate (₹/TON)"; }
+  .bp-register-table td:nth-child(6)::before { content: "Blocks"; }
+  .bp-register-table td:nth-child(7)::before { content: "Location"; }
+  .bp-register-table td:nth-child(9)::before { content: "Paid"; }
+  .bp-register-table td:nth-child(10)::before { content: "Outstanding"; }
+  .bp-register-table td:nth-child(3) { font-weight: 700; font-size: 14px; }
+  .bp-register-table td:nth-child(8) { display: block; }
+  .bp-register-table td:nth-child(11) { position: absolute; top: 6px; right: 6px; width: auto; display: block; padding: 0; }
+  .bp-register-table td:nth-child(4), .bp-register-table td:nth-child(5), .bp-register-table td:nth-child(6), .bp-register-table td:nth-child(7) { display: flex; }
+}
