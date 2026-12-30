@@ -8,10 +8,11 @@ export type Phase2Bill = {
   invoiceNo?: string; billDate?: string; taxableAmount?: string | number; gstRate?: string | number;
   freightMode?: string; freight?: string | number;
   loadingExpense?: string | number; royalty?: string | number; otherExpense?: string | number;
-  discount?: string | number; roundOff?: string | number; ownTruckFreight?: string | number; gstInclusive?: boolean;
+  discount?: string | number; roundOff?: string | number; ownTruckFreight?: string | number; varianceReason?: string; gstInclusive?: boolean;
   transporterName?: string; transporterBillNo?: string; notes?: string; savedAt?: string;
   ewayBillNo?: string; accountingVoucherId?: string; transporterVoucherId?: string; tdsVoucherId?: string;
   voucherSignature?: string;
+  gstMode?: "rate" | "manual"; gstAmount?: string | number;
 } & StatutoryDefaults;
 export type PurchaseTrip = {
   id: string; date: string; vehicleNo: string; blockIds: string[];
@@ -19,7 +20,7 @@ export type PurchaseTrip = {
   freight?: string | number; royalty?: string | number; loadingExpense?: string | number; otherExpense?: string | number;
   notes?: string;
 };
-export type PurchaseReturn = { id: string; date: string; blockId: string; weightTon: string | number; amount: string | number; reason: string; notes?: string; createdAt?: string; accountingVoucherId?: string };
+export type PurchaseReturn = { id: string; date: string; blockId: string; weightTon: string | number; amount: string | number; reason: string; notes?: string; createdAt?: string; accountingVoucherId?: string; inventoryMovementId?: string };
 export type SupplierAdjustmentNote = { id: string; kind: "DEBIT" | "CREDIT"; number: string; date: string; billId?: string; amount: string | number; reason: string; notes?: string; createdAt?: string; accountingVoucherId?: string };
 export type Phase2PurchaseDraft = {
   id?: string; date?: string; supplier?: string; rate?: string | number; status?: string;
@@ -58,7 +59,11 @@ export function billStatutoryAmounts(bill: Phase2Bill, defaults: StatutoryDefaul
   const inclusive = !!bill.gstInclusive && treatment === "taxable" && effectiveGstRate > 0;
   const grossAmount = Math.max(0, round2(taxable - discount));
   const taxableAfterDiscount = inclusive ? round2(grossAmount / (1 + effectiveGstRate / 100)) : grossAmount;
-  const gst = inclusive ? round2(grossAmount - taxableAfterDiscount) : round2(taxableAfterDiscount * effectiveGstRate / 100);
+  const gstMode = bill.gstMode === "manual" ? "manual" : "rate";
+  const manualGst = Number(bill.gstAmount ?? 0);
+  const gst = treatment !== "taxable" ? 0 : gstMode === "manual"
+    ? (Number.isFinite(manualGst) && manualGst >= 0 ? round2(manualGst) : 0)
+    : inclusive ? round2(grossAmount - taxableAfterDiscount) : round2(taxableAfterDiscount * effectiveGstRate / 100);
   const itcEligible = (bill.itcEligible ?? defaults.itcEligible ?? treatment === "taxable") && treatment === "taxable";
   const itc = itcEligible ? gst : 0;
   const tdsRate = rate(bill.tdsRate ?? defaults.tdsRate);
@@ -70,7 +75,7 @@ export function billStatutoryAmounts(bill: Phase2Bill, defaults: StatutoryDefaul
   const invoiceTotal = round2(taxableAfterDiscount + gst + roundOff);
   const grossPayable = round2(invoiceTotal + expenses);
   return {
-    taxable, taxableAfterDiscount, discount, roundOff, treatment, effectiveGstRate, gst, itcEligible, itc, tdsRate, tds,
+    taxable, taxableAfterDiscount, discount, roundOff, treatment, effectiveGstRate, gstMode, gst, itcEligible, itc, tdsRate, tds,
     tdsSection: (bill.tdsSection || defaults.tdsSection || "").trim(),
     invoiceTotal, expenses, grossPayable,
     supplierPayable: Math.max(0, round2(grossPayable - tds)),
@@ -82,14 +87,26 @@ export function billStatutoryAmounts(bill: Phase2Bill, defaults: StatutoryDefaul
 export function tripAllocations(draft: Phase2PurchaseDraft) {
   const blocks = draft.blocks || [];
   const byId = new Map(blocks.map(block => [block.id, block]));
-  const seen = new Set<string>();
+  const assignedAcrossTrips = new Set<string>();
   const warnings: string[] = [];
   const trips = (draft.trips || []).map(trip => {
     const blockIds = trip.blockIds || [];
-    const assigned = blockIds.map(id => byId.get(id)).filter((b): b is NonNullable<typeof b> => !!b);
-    const duplicates = blockIds.filter(id => seen.has(id));
-    if (duplicates.length) warnings.push(`Duplicate block assignment in trip ${trip.id}`);
-    blockIds.forEach(id => seen.add(id));
+    const withinTrip = new Set<string>();
+    const assigned: typeof blocks = [];
+    for (const id of blockIds) {
+      if (!byId.has(id)) {
+        warnings.push(`Unknown block assignment in trip ${trip.id}: ${id}`);
+        continue;
+      }
+      if (withinTrip.has(id) || assignedAcrossTrips.has(id)) {
+        warnings.push(`Duplicate block assignment in trip ${trip.id}`);
+        continue;
+      }
+      withinTrip.add(id);
+      assignedAcrossTrips.add(id);
+      const block = byId.get(id);
+      if (block) assigned.push(block);
+    }
     const gross = money(trip.grossWeightTon);
     const tare = money(trip.tareWeightTon);
     const allocatedTon = round2(assigned.reduce((sum, block) => sum + money(block.weightTon), 0));
@@ -99,7 +116,8 @@ export function tripAllocations(draft: Phase2PurchaseDraft) {
     const allocation = allocateTripLandedCost(assigned.map(block => ({ id: block.id, weightTon: money(block.weightTon), purchaseValue: round2(money(block.weightTon) * money(draft.rate)) })), sharedExpense);
     return { id: trip.id, date: trip.date, vehicleNo: trip.vehicleNo, weightTon: allocatedTon, netTon: weighment?.netTon ?? 0, weighmentValid: weighment?.valid ?? true, sharedExpense, rows: allocation.rows };
   });
-  if ((draft.trips || []).length && seen.size < blocks.length) warnings.push("Some blocks are not assigned to a trip");
+  const unassigned = blocks.filter(block => !assignedAcrossTrips.has(block.id));
+  if ((draft.trips || []).length && unassigned.length) warnings.push(`Some blocks are not assigned to a trip: ${unassigned.map(block => block.id).join(", ")}`);
   return { trips, sharedExpense: round2(trips.reduce((sum, t) => sum + t.sharedExpense, 0)), warnings };
 }
 
@@ -119,6 +137,7 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
     if (bill.gstTreatment !== undefined && !TREATMENTS.includes(bill.gstTreatment)) warnings.push(`Invalid GST treatment: ${label}`);
     if (bill.tdsRate !== undefined && Number(bill.tdsRate) > 100) warnings.push(`Invalid TDS rate: ${label}`);
     if (bill.gstRate !== undefined && Number(bill.gstRate) > 100) warnings.push(`Invalid GST rate: ${label}`);
+    if (bill.gstMode === "manual" && (!Number.isFinite(Number(bill.gstAmount)) || Number(bill.gstAmount) < 0 || Number(bill.gstAmount) > 100000000)) warnings.push(`Invalid manual GST amount: ${label}`);
     const invoiceKey = `${supplier}::${key(bill.invoiceNo || "")}`;
     if (invoiceSeen.has(invoiceKey)) warnings.push(`Duplicate supplier invoice in this purchase: ${label}`);
     invoiceSeen.add(invoiceKey);

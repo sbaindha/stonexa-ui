@@ -3923,6 +3923,7 @@ html, body { overflow-x: clip; }
 .skeleton-wrap{display:flex;flex-direction:column;gap:14px;padding:8px 2px}
 .skeleton-block{height:110px;border-radius:14px;background:linear-gradient(100deg,#eaeff6 40%,#f5f8fb 50%,#eaeff6 60%);background-size:200% 100%;animation:skeleton-pulse 1.4s infinite}
 @keyframes skeleton-pulse{0%{background-position:100% 0}100%{background-position:-100% 0}}
+html[data-theme="dark"]{--surface:#171e29;--surface-muted:#232f45;--ink:#e9eef7;--text-strong:#dbe4f0;--text-body:#c3cede;--text-faint:#8fa0b5;--line:#33415a;--border-soft:#2c3a52;--muted:#9fb0c7}
 html[data-theme="dark"] body{background:#0f141c;color:#e5edf7}
 html[data-theme="dark"] .panel,html[data-theme="dark"] .stat-card,html[data-theme="dark"] .topbar,html[data-theme="dark"] .today-card,html[data-theme="dark"] .kanban-col,html[data-theme="dark"] .kanban-card,html[data-theme="dark"] .yard-bay{background:#171e29;border-color:#263144;color:#e5edf7}
 html[data-theme="dark"] .page-heading h1,html[data-theme="dark"] .panel-heading h2,html[data-theme="dark"] .module-records-head h2{color:#eef3fa}
