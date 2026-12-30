@@ -4,6 +4,7 @@ import type { Language, Role } from "../types";
 import type { T } from "../copy";
 import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, setApprovalStatus, TREND_TARGET, moduleDemo } from "../data";
 import { PageHeading, StatCard, GraniteSwatch } from "./ui";
+import { phase2Summary } from "../phase2Purchase";
 
 function ApprovalPanel({role, language}:{role:Role; language:Language}) {
   const isHindi = language === "hi";
@@ -47,7 +48,10 @@ function TodayCards({ language, onOpenModule }: { language: Language; onOpenModu
   const approvals = readApprovals().filter(a => a.status === "Pending").length;
   const billRows = readStoredRows("stonexa-module-supplierBills-v1");
   const bills = billRows.length ? billRows : (moduleDemo.supplierBills?.rows ?? []);
-  const payments = bills.filter(r => r[6] === "Pending").length;
+  const legacyPayments = bills.filter(r => r[6] === "Pending").length;
+  const bpDrafts = (() => { try { const v: unknown = JSON.parse(localStorage.getItem("stonexa-block-purchase-drafts-v1") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
+  const bpPending = bpDrafts.filter((d: unknown) => { const s = phase2Summary(d as Parameters<typeof phase2Summary>[0]); return s.supplierOutstanding > 0.005 || s.transporterOutstanding > 0.005; }).length;
+  const payments = bpDrafts.length ? bpPending : legacyPayments;
   const jobsLeft = (moduleDemo.productionBatches?.rows ?? []).filter(r => r[7] !== "Completed").length;
   const card = (label: string, count: number, sub: string, onClick: () => void) => (
     <button type="button" className="today-card" onClick={onClick}><span>{label}</span><b>{count}</b><small>{sub}</small></button>

@@ -11,7 +11,7 @@ import Modal from "./Modal";
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const uid = (prefix: string) => `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
 type Tab = "bills" | "trips" | "returns" | "notes";
-const emptyBill = (): Omit<Phase2Bill, "savedAt"> => ({ invoiceNo: "", billDate: today(), taxableAmount: "", gstRate: "0", gstTreatment: "taxable", itcEligible: true, tdsRate: "0", tdsSection: "", freightMode: "purchase_bill", freight: "0", loadingExpense: "0", royalty: "0", otherExpense: "0", notes: "" });
+const emptyBill = (): Omit<Phase2Bill, "savedAt"> => ({ invoiceNo: "", billDate: today(), taxableAmount: "", discount: "0", roundOff: "0", gstRate: "0", gstTreatment: "taxable", itcEligible: true, tdsRate: "0", tdsSection: "", freightMode: "purchase_bill", freight: "0", loadingExpense: "0", royalty: "0", otherExpense: "0", notes: "" });
 const emptyTrip = (): Omit<PurchaseTrip, "id"> => ({ date: today(), vehicleNo: "", grossWeightTon: "", tareWeightTon: "", freight: "0", royalty: "0", loadingExpense: "0", otherExpense: "0", blockIds: [], notes: "" });
 const emptyReturn = (): Omit<PurchaseReturn, "id" | "createdAt"> => ({ date: today(), blockId: "", weightTon: "", amount: "", reason: "" });
 const emptyNote = (): Omit<SupplierAdjustmentNote, "id" | "createdAt"> => ({ kind: "CREDIT", number: "", date: today(), billId: "", amount: "", reason: "" });
@@ -37,7 +37,7 @@ export function PurchasePhase2Panel({ language, role, draft, allDrafts, onSave, 
   const commit = (next: Phase2PurchaseDraft, message: string) => {
     const found = validatePhase2(next, allDrafts);
     if (found.length) return fail(hi ? `सेव नहीं हुआ: ${found[0]}` : `Not saved: ${found[0]}`);
-    onSave({ ...next, supplierBill: draftBills(next)[0] || next.supplierBill });
+    onSave({ ...next, supplierBill: (next.supplierBills && next.supplierBills.length) ? draftBills(next)[0] : (next.supplierBills ? undefined : next.supplierBill) });
     setNotice(message);
   };
 
@@ -46,6 +46,10 @@ export function PurchasePhase2Panel({ language, role, draft, allDrafts, onSave, 
     if (!editable) return;
     if (!bill.invoiceNo?.trim() || !validDate(bill.billDate || "") || !isPositiveNumber(bill.taxableAmount ?? "")) return fail(hi ? "Invoice नंबर, तारीख और सटीक Taxable राशि दर्ज करें।" : "Enter invoice number, valid date and positive taxable amount.");
     if (!isNonNegativeNumber(bill.gstRate ?? "0") || Number(bill.gstRate) > 100 || !isNonNegativeNumber(bill.tdsRate || "0") || Number(bill.tdsRate || "0") > 100) return fail(hi ? "GST / TDS दर 0–100 के बीच होनी चाहिए।" : "GST and TDS rates must be between 0 and 100.");
+    if (Number(bill.taxableAmount) > 100000000) return fail(hi ? "Taxable राशि बहुत अधिक है।" : "Taxable amount is too large.");
+    const discountNum = Number(bill.discount || 0); const roundOffNum = Number(bill.roundOff || 0);
+    if (!Number.isFinite(discountNum) || discountNum < 0 || discountNum > Number(bill.taxableAmount)) return fail(hi ? "Discount taxable राशि से अधिक नहीं हो सकता।" : "Discount cannot exceed taxable amount.");
+    if (!Number.isFinite(roundOffNum) || Math.abs(roundOffNum) > 100000000) return fail(hi ? "Round-off राशि अमान्य है।" : "Round-off amount is invalid.");
     const nextBill: Phase2Bill = { ...bill, invoiceNo: bill.invoiceNo.trim(), savedAt: new Date().toISOString() };
     const nextBills = [...bills, nextBill];
     commit({ ...draft, supplierBills: nextBills }, hi ? "Supplier bill जोड़ दिया गया।" : "Supplier bill added.");
@@ -77,13 +81,25 @@ export function PurchasePhase2Panel({ language, role, draft, allDrafts, onSave, 
   };
   const remove = (key: "supplierBills" | "trips" | "purchaseReturns" | "supplierNotes", id: string, label: string) => {
     if (!editable) return;
-    if (!window.confirm(hi ? `${label} हटाएँ?` : `Remove ${label}?`)) return;
     const current = key === "supplierBills" ? bills : (draft[key] || []);
     const filtered = key === "supplierBills" ? bills.filter((_, i) => String(i) !== id) : current.filter(item => (item as { id: string }).id !== id);
-    commit({ ...draft, [key]: filtered }, hi ? "रिकॉर्ड हटाया गया।" : "Record removed.");
+    const nextDraft: Phase2PurchaseDraft = { ...draft, [key]: filtered };
+    const nextSummary = phase2Summary(nextDraft);
+    const supplierPaid = (draft.payments || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    const transporterPaid = (draft.transporterPayments || []).reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+    if (nextSummary.netSupplierPayable + 0.005 < supplierPaid || nextSummary.transporterPayable + 0.005 < transporterPaid) return fail(hi ? "पहले से भुगतान राशि बिल राशि से अधिक हो जाएगी; हटाया नहीं गया।" : "Removing would make this bill less than the amount already paid; not removed.");
+    if (!window.confirm(hi ? `${label} हटाएँ?` : `Remove ${label}?`)) return;
+    commit(nextDraft, hi ? "रिकॉर्ड हटाया गया।" : "Record removed.");
   };
 
-  return <Modal className="bp-bill-modal" title={hi ? "चरण 8 · Complete Purchase Operations (Phase 2)" : "Step 8 · Complete Purchase Operations (Phase 2)"} description={`${draft.id || ""} · ${draft.supplier || ""}`} labelledBy="bp-phase2-title" describedBy="bp-phase2-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={onClose} footer={<button type="button" className="primary-btn" onClick={onClose}>{hi ? "पूर्ण" : "Done"}</button>}>
+  const closePanel = () => {
+    if ((bill.invoiceNo || "").trim() || trip.vehicleNo.trim() || ret.reason.trim() || note.number.trim()) {
+      if (!window.confirm(hi ? "अधूरा फॉर्म बंद करने से दर्ज जानकारी खो जाएगी। बंद करें?" : "Closing will discard the incomplete form entry. Close?")) return;
+    }
+    onClose();
+  };
+
+  return <Modal className="bp-bill-modal" title={hi ? "चरण 8 · Complete Purchase Operations (Phase 2)" : "Step 8 · Complete Purchase Operations (Phase 2)"} description={`${draft.id || ""} · ${draft.supplier || ""}`} labelledBy="bp-phase2-title" describedBy="bp-phase2-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={closePanel} footer={<button type="button" className="primary-btn" onClick={closePanel}>{hi ? "पूर्ण" : "Done"}</button>}>
     <nav className="bp-stepnav" aria-label={hi ? "Phase 2 टैब" : "Phase 2 tabs"}>{(["bills", "trips", "returns", "notes"] as Tab[]).map(item => <button key={item} type="button" className={tab === item ? "active" : ""} onClick={() => { setTab(item); setNotice(""); }}>{hi ? { bills: "कई बिल", trips: "कई ट्रिप", returns: "रिटर्न", notes: "Debit / Credit" }[item] : { bills: "Multiple Bills", trips: "Multiple Trips", returns: "Purchase Returns", notes: "Debit / Credit Notes" }[item]}</button>)}</nav>
     <div className="bp-bill-summary">
       <span>{hi ? "बिल" : "Bills"}<strong>{bills.length}</strong></span>
@@ -102,6 +118,8 @@ export function PurchasePhase2Panel({ language, role, draft, allDrafts, onSave, 
         <label>{hi ? "Supplier Invoice No." : "Supplier Invoice No."} *<input value={bill.invoiceNo} maxLength={80} onChange={e => setBill(old => ({ ...old, invoiceNo: e.target.value }))}/></label>
         <label>{hi ? "बिल तारीख" : "Bill Date"} *<input type="date" value={bill.billDate} onChange={e => setBill(old => ({ ...old, billDate: e.target.value }))}/></label>
         <label>{hi ? "Taxable राशि (₹)" : "Taxable Amount (₹)"} *<input type="number" min="0.01" step="0.01" value={bill.taxableAmount} onChange={e => setBill(old => ({ ...old, taxableAmount: e.target.value }))}/></label>
+        <label>{hi ? "Discount (₹)" : "Discount (₹)"}<input type="number" min="0" step="0.01" value={bill.discount || "0"} onChange={e => setBill(old => ({ ...old, discount: e.target.value }))}/></label>
+        <label>{hi ? "Round Off (₹)" : "Round Off (₹)"}<input type="number" step="0.01" value={bill.roundOff || "0"} onChange={e => setBill(old => ({ ...old, roundOff: e.target.value }))}/></label>
         <label>GST Rate (%)<input type="number" min="0" max="100" step="0.01" value={bill.gstRate} onChange={e => setBill(old => ({ ...old, gstRate: e.target.value }))}/></label>
         <label>{hi ? "GST Treatment" : "GST Treatment"}<select value={bill.gstTreatment} onChange={e => setBill(old => ({ ...old, gstTreatment: e.target.value as GstTreatment }))}><option value="taxable">Taxable</option><option value="exempt">Exempt</option><option value="zero_rated">Zero-rated</option><option value="composition">Composition</option></select></label>
         <label>{hi ? "ITC पात्रता" : "ITC Eligibility"}<select value={String(bill.itcEligible ?? true)} onChange={e => setBill(old => ({ ...old, itcEligible: e.target.value === "true" }))}><option value="true">Eligible</option><option value="false">Blocked</option></select></label>
@@ -109,7 +127,13 @@ export function PurchasePhase2Panel({ language, role, draft, allDrafts, onSave, 
         <label>TDS Section<input value={bill.tdsSection || ""} maxLength={40} placeholder="194Q / 194C" onChange={e => setBill(old => ({ ...old, tdsSection: e.target.value }))}/></label>
         <label>{hi ? "Freight Billing" : "Freight Billing"}<select value={bill.freightMode || "purchase_bill"} onChange={e => setBill(old => ({ ...old, freightMode: e.target.value as "purchase_bill" | "transporter_bill" }))}><option value="purchase_bill">Included in Supplier Bill</option><option value="transporter_bill">Separate Transporter Bill</option></select></label>
         <label>Freight (₹)<input type="number" min="0" step="0.01" value={bill.freight || "0"} onChange={e => setBill(old => ({ ...old, freight: e.target.value }))}/></label>
-        <label>{hi ? "अन्य खर्च (₹)" : "Loading + Royalty + Other (₹)"}<input type="number" min="0" step="0.01" value={bill.loadingExpense || "0"} onChange={e => setBill(old => ({ ...old, loadingExpense: e.target.value }))}/></label>
+        {bill.freightMode === "transporter_bill" && <>
+          <label>{hi ? "Transporter नाम" : "Transporter Name"}<input value={bill.transporterName || ""} maxLength={120} onChange={e => setBill(old => ({ ...old, transporterName: e.target.value }))}/></label>
+          <label>{hi ? "Transporter बिल नंबर" : "Transporter Bill No."}<input value={bill.transporterBillNo || ""} maxLength={80} onChange={e => setBill(old => ({ ...old, transporterBillNo: e.target.value }))}/></label>
+        </>}
+        <label>{hi ? "Loading खर्च (₹)" : "Loading Expense (₹)"}<input type="number" min="0" step="0.01" value={bill.loadingExpense || "0"} onChange={e => setBill(old => ({ ...old, loadingExpense: e.target.value }))}/></label>
+        <label>{hi ? "Royalty (₹)" : "Royalty (₹)"}<input type="number" min="0" step="0.01" value={bill.royalty || "0"} onChange={e => setBill(old => ({ ...old, royalty: e.target.value }))}/></label>
+        <label>{hi ? "अन्य खर्च (₹)" : "Other Expense (₹)"}<input type="number" min="0" step="0.01" value={bill.otherExpense || "0"} onChange={e => setBill(old => ({ ...old, otherExpense: e.target.value }))}/></label>
         <button type="submit" className="primary-btn" disabled={!editable}><Plus size={14}/>{hi ? "बिल जोड़ें" : "Add Bill"}</button>
       </form>
       <div className="bp-block-table-wrap"><table className="module-table"><thead><tr><th>Invoice</th><th>Date</th><th>Taxable</th><th>GST</th><th>ITC</th><th>TDS</th><th>{hi ? "शुद्ध देय" : "Net Payable"}</th><th>{hi ? "कार्रवाई" : "Action"}</th></tr></thead><tbody>{summary.bills.map((item, index) => <tr key={`${item.invoiceNo}-${index}`}><td>{item.invoiceNo}</td><td>{item.billDate}</td><td>{money(item.taxable)}</td><td>{money(item.gst)}</td><td>{money(item.itc)}</td><td>{money(item.tds)}</td><td>{money(item.supplierPayable)}</td><td><button type="button" className="text-link danger-link" disabled={!editable} onClick={() => remove("supplierBills", String(index), item.invoiceNo || "")}><Trash2 size={13}/>{hi ? "हटाएँ" : "Remove"}</button></td></tr>)}{!bills.length && <tr><td colSpan={8} className="module-no-results">{hi ? "अभी कोई supplier bill नहीं।" : "No supplier bills yet."}</td></tr>}</tbody></table></div>
@@ -133,7 +157,7 @@ export function PurchasePhase2Panel({ language, role, draft, allDrafts, onSave, 
     {tab === "returns" && <>
       <form className="bp-bill-form-grid" onSubmit={addReturn}>
         <label>{hi ? "रिटर्न तारीख" : "Return Date"} *<input type="date" value={ret.date} onChange={e => setRet(old => ({ ...old, date: e.target.value }))}/></label>
-        <label>{hi ? "ब्लॉक" : "Block"} *<select value={ret.blockId} onChange={e => setRet(old => ({ ...old, blockId: e.target.value }))}><option value="">—</option>{blocks.map(block => <option key={block.id} value={block.id}>{block.permanentBlockId || block.supplierMark || block.id} ({block.weightTon || "—"} TON)</option>)}</select></label>
+        <label>{hi ? "ब्लॉक" : "Block"} *<select value={ret.blockId} onChange={e => { const chosen = blocks.find(b => b.id === e.target.value); setRet(old => ({ ...old, blockId: e.target.value, amount: chosen && Number(draft.rate) > 0 ? String(((Number(chosen.weightTon) || 0) * Number(draft.rate)).toFixed(2)) : old.amount })); }}><option value="">—</option>{blocks.map(block => <option key={block.id} value={block.id}>{block.permanentBlockId || block.supplierMark || block.id} ({block.weightTon || "—"} TON)</option>)}</select></label>
         <label>{hi ? "वजन (TON)" : "Weight (TON)"} *<input type="number" min="0.001" step="0.001" value={ret.weightTon} onChange={e => setRet(old => ({ ...old, weightTon: e.target.value }))}/></label>
         <label>{hi ? "राशि (₹)" : "Amount (₹)"} *<input type="number" min="0.01" step="0.01" value={ret.amount} onChange={e => setRet(old => ({ ...old, amount: e.target.value }))}/></label>
         <label className="full-width">{hi ? "कारण" : "Reason"} *<input value={ret.reason} maxLength={200} onChange={e => setRet(old => ({ ...old, reason: e.target.value }))}/></label>

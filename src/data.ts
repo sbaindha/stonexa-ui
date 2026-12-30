@@ -250,7 +250,7 @@ export function blockCostFromBlockPurchaseDrafts(drafts: unknown, blockCode: str
   if (!Array.isArray(drafts) || !blockCode) return 0;
   for (const candidate of drafts) {
     if (!candidate || typeof candidate !== "object") continue;
-    const draft = candidate as { status?: unknown; rate?: unknown; blocks?: unknown; supplierBill?: { freight?: unknown; royalty?: unknown; loadingExpense?: unknown; otherExpense?: unknown } };
+    const draft = candidate as { status?: unknown; rate?: unknown; blocks?: unknown; supplierBill?: { freight?: unknown; royalty?: unknown; loadingExpense?: unknown; otherExpense?: unknown; taxableAmount?: unknown; discount?: unknown; ownTruckFreight?: unknown }; supplierBills?: unknown };
     if (draft.status !== "Inwarded" || !Array.isArray(draft.blocks)) continue;
     const blocks = draft.blocks as unknown[];
     const block = blocks.find(item => !!item && typeof item === "object" && ((item as { permanentBlockId?: unknown }).permanentBlockId === blockCode));
@@ -260,8 +260,11 @@ export function blockCostFromBlockPurchaseDrafts(drafts: unknown, blockCode: str
     if (!Number.isFinite(weight) || weight <= 0 || !Number.isFinite(rate) || rate <= 0) return 0;
     const totalWeight = blocks.reduce((sum: number, item: unknown) => sum + (item && typeof item === "object" ? Math.max(0, Number((item as { weightTon?: unknown }).weightTon) || 0) : 0), 0);
     const bill = draft.supplierBill;
-    const shared = bill ? [bill.freight, bill.royalty, bill.loadingExpense, bill.otherExpense].reduce((sum: number, value: unknown) => sum + Math.max(0, Number(value) || 0), 0) : 0;
-    const landed = weight * rate + (totalWeight > 0 ? shared * weight / totalWeight : 0);
+    const bills = (Array.isArray(draft.supplierBills) && draft.supplierBills.length ? draft.supplierBills : (bill ? [bill] : [])) as NonNullable<typeof bill>[];
+    const baseNet = bills.reduce((sum: number, b) => sum + Math.max(0, (Number(b.taxableAmount) || 0) - Math.max(0, Number(b.discount) || 0)), 0);
+    const shared = bills.reduce((sum: number, b) => sum + [b.freight, b.royalty, b.loadingExpense, b.otherExpense, b.ownTruckFreight].reduce((s2: number, value: unknown) => s2 + Math.max(0, Number(value) || 0), 0), 0);
+    const baseTotal = baseNet > 0 ? baseNet : rate * totalWeight;
+    const landed = bills.length && totalWeight > 0 ? (baseTotal + shared) * weight / totalWeight : weight * rate;
     return Math.round(landed * 100) / 100;
   }
   return 0;

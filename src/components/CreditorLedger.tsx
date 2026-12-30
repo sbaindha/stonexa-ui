@@ -10,7 +10,7 @@ import { readJournal } from "../erpTransactions";
 import { readStoredRowsOrSeed } from "../data";
 import { billStatutoryAmounts, draftBills, type GstTreatment, type Phase2PurchaseDraft } from "../phase2Purchase";
 
-type Payment = { id?: string; date?: string; amount?: string; mode?: string; reference?: string; isAdvance?: boolean };
+type Payment = { id?: string; date?: string; amount?: string; mode?: string; reference?: string; isAdvance?: boolean; party?: string };
 type Party = { id: number; name: string; type?: string; openingBalance?: string };
 type BillLike = { invoiceNo?: string; billDate?: string; taxableAmount?: string; gstRate?: string; freight?: string; freightMode?: string; loadingExpense?: string; royalty?: string; otherExpense?: string; transporterBillNo?: string; transporterName?: string; gstTreatment?: GstTreatment; itcEligible?: boolean; tdsRate?: string; tdsSection?: string };
 type Draft = { id?: string; date?: string; supplier?: string; status?: string; supplierBill?: BillLike; supplierBills?: BillLike[]; purchaseReturns?: { id?: string; date?: string; amount?: string | number; blockId?: string }[]; supplierNotes?: { id?: string; kind?: string; number?: string; date?: string; amount?: string | number }[]; payments?: Payment[]; transporterPayments?: Payment[]; advanceAdjustments?: { amount?: string; reversedAt?: string }[] };
@@ -34,7 +34,7 @@ function makeEntries(drafts: Draft[], parties: Party[]): Entry[] {
   for (const d of drafts) {
     if (d.status !== "Inwarded") continue;
     const bills = draftBills(d as unknown as Phase2PurchaseDraft);
-    if (!bills.length) continue;
+    if (!bills.length && !(d.payments || []).length && !(d.transporterPayments || []).length) continue;
     const supplier = d.supplier || "Unknown supplier"; const sp = findParty(supplier, "Supplier");
     const supplierId = sp ? `Supplier:${sp.id}` : `Supplier:name:${norm(supplier)}`;
     let firstTransporter: { name: string; id: string } | null = null;
@@ -49,7 +49,7 @@ function makeEntries(drafts: Draft[], parties: Party[]): Entry[] {
         out.push({ date, party: transporter, partyId: transporterId, type: "Transporter", ref: b.transporterBillNo || d.id || "—", narration: `Freight bill · ${d.id || ""}`, debit: 0, credit: a.transporterPayable, purchaseId: d.id || "", mode: "Bill" });
       }
     }
-    if (firstTransporter) for (const payment of d.transporterPayments || []) out.push({ date: payment.date || "", party: firstTransporter.name, partyId: firstTransporter.id, type: "Transporter", ref: payment.reference || payment.id || "—", narration: `Freight payment · ${d.id || ""}`, debit: Math.max(0, num(payment.amount)), credit: 0, purchaseId: d.id || "", mode: payment.mode || "Payment" });
+    for (const payment of d.transporterPayments || []) { const partyName = (payment.party || "").trim(); const tp2 = partyName ? findParty(partyName, "Transporter") : undefined; const tName = partyName || firstTransporter?.name || "Unmapped transporter"; const tId = tp2 ? `Transporter:${tp2.id}` : (firstTransporter && norm(tName) === norm(firstTransporter.name) ? firstTransporter.id : `Transporter:name:${norm(tName)}`); out.push({ date: payment.date || "", party: tName, partyId: tId, type: "Transporter", ref: payment.reference || payment.id || "—", narration: `Freight payment · ${d.id || ""}`, debit: Math.max(0, num(payment.amount)), credit: 0, purchaseId: d.id || "", mode: payment.mode || "Payment" }); }
     for (const ret of d.purchaseReturns || []) { const amount = Math.max(0, num(ret.amount)); if (amount > 0) out.push({ date: ret.date || d.date || "", party: supplier, partyId: supplierId, type: "Supplier", ref: ret.blockId || ret.id || "—", narration: `Purchase return · ${d.id || ""}`, debit: amount, credit: 0, purchaseId: d.id || "", mode: "Return" }); }
     for (const note of d.supplierNotes || []) { const amount = Math.max(0, num(note.amount)); if (amount <= 0) continue; const isCredit = note.kind === "CREDIT"; out.push({ date: note.date || d.date || "", party: supplier, partyId: supplierId, type: "Supplier", ref: note.number || note.id || "—", narration: `${isCredit ? "Credit" : "Debit"} note · ${d.id || ""}`, debit: isCredit ? amount : 0, credit: isCredit ? 0 : amount, purchaseId: d.id || "", mode: "Note" }); }
     for (const payment of d.payments || []) out.push({ date: payment.date || "", party: supplier, partyId: supplierId, type: "Supplier", ref: payment.reference || payment.id || "—", narration: `Payment · ${d.id || ""}`, debit: Math.max(0, num(payment.amount)), credit: 0, purchaseId: d.id || "", mode: payment.mode || "Payment" });

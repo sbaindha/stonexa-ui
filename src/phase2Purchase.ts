@@ -8,6 +8,7 @@ export type Phase2Bill = {
   invoiceNo?: string; billDate?: string; taxableAmount?: string | number; gstRate?: string | number;
   freightMode?: string; freight?: string | number;
   loadingExpense?: string | number; royalty?: string | number; otherExpense?: string | number;
+  discount?: string | number; roundOff?: string | number; ownTruckFreight?: string | number;
   transporterName?: string; transporterBillNo?: string; notes?: string; savedAt?: string;
   ewayBillNo?: string; accountingVoucherId?: string; transporterVoucherId?: string; tdsVoucherId?: string;
   voucherSignature?: string;
@@ -50,20 +51,24 @@ export function draftBills(draft: Phase2PurchaseDraft): Phase2Bill[] {
 export function billStatutoryAmounts(bill: Phase2Bill, defaults: StatutoryDefaults = DEFAULT_STATUTORY) {
   const treatment = bill.gstTreatment ?? defaults.gstTreatment ?? "taxable";
   const taxable = money(bill.taxableAmount);
+  const discount = money(bill.discount);
+  const taxableAfterDiscount = Math.max(0, round2(taxable - discount));
+  const roundOffRaw = Number(bill.roundOff ?? 0);
+  const roundOff = Number.isFinite(roundOffRaw) ? round2(roundOffRaw) : 0;
   const effectiveGstRate = treatment === "taxable" ? rate(bill.gstRate) : 0;
-  const gst = round2(taxable * effectiveGstRate / 100);
+  const gst = round2(taxableAfterDiscount * effectiveGstRate / 100);
   const itcEligible = (bill.itcEligible ?? defaults.itcEligible ?? treatment === "taxable") && treatment === "taxable";
   const itc = itcEligible ? gst : 0;
   const tdsRate = rate(bill.tdsRate ?? defaults.tdsRate);
-  const tds = round2(taxable * tdsRate / 100);
+  const tds = round2(taxableAfterDiscount * tdsRate / 100);
   const validFreightMode = bill.freightMode === undefined || bill.freightMode === "purchase_bill" || bill.freightMode === "transporter_bill";
   const separateFreight = validFreightMode && bill.freightMode === "transporter_bill";
   const freight = validFreightMode ? money(bill.freight) : 0;
   const expenses = round2((separateFreight ? 0 : freight) + money(bill.loadingExpense) + money(bill.royalty) + money(bill.otherExpense));
-  const invoiceTotal = round2(taxable + gst);
+  const invoiceTotal = round2(taxableAfterDiscount + gst + roundOff);
   const grossPayable = round2(invoiceTotal + expenses);
   return {
-    taxable, treatment, effectiveGstRate, gst, itcEligible, itc, tdsRate, tds,
+    taxable, taxableAfterDiscount, discount, roundOff, treatment, effectiveGstRate, gst, itcEligible, itc, tdsRate, tds,
     tdsSection: (bill.tdsSection || defaults.tdsSection || "").trim(),
     invoiceTotal, expenses, grossPayable,
     supplierPayable: Math.max(0, round2(grossPayable - tds)),
@@ -106,6 +111,9 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
     if (!bill.invoiceNo?.trim()) warnings.push("Missing supplier invoice number");
     if (!validDate(bill.billDate)) warnings.push(`Invalid bill date: ${label}`);
     if (money(bill.taxableAmount) <= 0) warnings.push(`Invalid taxable amount: ${label}`);
+    if (money(bill.taxableAmount) > 100000000) warnings.push(`Taxable amount too large: ${label}`);
+    if (money(bill.discount) > money(bill.taxableAmount)) warnings.push(`Discount exceeds taxable amount: ${label}`);
+    if (validDate(bill.billDate) && draft.date && bill.billDate < draft.date) warnings.push(`Bill date before purchase date: ${label}`);
     if (bill.gstTreatment !== undefined && !TREATMENTS.includes(bill.gstTreatment)) warnings.push(`Invalid GST treatment: ${label}`);
     if (bill.tdsRate !== undefined && Number(bill.tdsRate) > 100) warnings.push(`Invalid TDS rate: ${label}`);
     if (bill.gstRate !== undefined && Number(bill.gstRate) > 100) warnings.push(`Invalid GST rate: ${label}`);
@@ -113,7 +121,7 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
     if (invoiceSeen.has(invoiceKey)) warnings.push(`Duplicate supplier invoice in this purchase: ${label}`);
     invoiceSeen.add(invoiceKey);
     if (invoiceKey !== `${supplier}::`) {
-      const others = allDrafts.filter(item => item !== draft && key(item.supplier || "Unknown supplier") === supplier && draftBills(item).some(b => key(b.invoiceNo || "") === key(bill.invoiceNo || "")));
+      const others = allDrafts.filter(item => item !== draft && item.id !== draft.id && key(item.supplier || "Unknown supplier") === supplier && draftBills(item).some(b => key(b.invoiceNo || "") === key(bill.invoiceNo || "")));
       if (others.length) warnings.push(`Duplicate supplier invoice: ${label}`);
     }
   }
@@ -121,41 +129,55 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
   if (hasDuplicateIds(trips.map(t => t.id || ""))) warnings.push("Duplicate trip ID");
   for (const trip of trips) {
     if (!validDate(trip.date)) warnings.push(`Invalid trip date: ${trip.id}`);
+    if (validDate(trip.date) && draft.date && trip.date < draft.date) warnings.push(`Trip date before purchase date: ${trip.id}`);
     if (!trip.vehicleNo?.trim()) warnings.push(`Missing vehicle number: ${trip.id}`);
   }
   warnings.push(...tripAllocations(draft).warnings);
   const blocks = draft.blocks || [];
   const returnedTon = new Map<string, number>();
+  const returnedAmount = new Map<string, number>();
   for (const ret of draft.purchaseReturns || []) {
     if (!validDate(ret.date)) warnings.push(`Invalid return date: ${ret.id}`);
+    if (validDate(ret.date) && draft.date && ret.date < draft.date) warnings.push(`Return date before purchase date: ${ret.id}`);
     if (!ret.reason?.trim()) warnings.push(`Missing return reason: ${ret.id}`);
     if (money(ret.amount) <= 0) warnings.push(`Invalid return amount: ${ret.id}`);
     const purchased = money(blocks.find(b => b.id === ret.blockId)?.weightTon);
     if (!ret.blockId || purchased <= 0) warnings.push(`Unknown block for return: ${ret.blockId || ""}`);
-    else returnedTon.set(ret.blockId, round2((returnedTon.get(ret.blockId) || 0) + money(ret.weightTon)));
+    else {
+      returnedTon.set(ret.blockId, round2((returnedTon.get(ret.blockId) || 0) + money(ret.weightTon)));
+      returnedAmount.set(ret.blockId, round2((returnedAmount.get(ret.blockId) || 0) + money(ret.amount)));
+    }
   }
   for (const [blockId, ton] of returnedTon) {
     const purchased = money(blocks.find(b => b.id === blockId)?.weightTon);
     if (ton > purchased + 0.001) warnings.push(`Return weight exceeds purchased weight for block ${blockId}`);
+    const rate = money(draft.rate);
+    if (rate > 0 && (returnedAmount.get(blockId) || 0) > purchased * rate + 0.005) warnings.push(`Return amount exceeds block value: ${blockId}`);
   }
   const noteKeys = new Set<string>();
+  const creditByTarget = new Map<string, number>();
   const grossBills = bills.map(bill => ({ invoiceNo: bill.invoiceNo, ...billStatutoryAmounts(bill) }));
   for (const note of draft.supplierNotes || []) {
     const label = note.number?.trim() || note.id;
     if (note.kind !== "DEBIT" && note.kind !== "CREDIT") warnings.push(`Invalid note kind: ${label}`);
     if (!validDate(note.date)) warnings.push(`Invalid note date: ${label}`);
+    if (validDate(note.date) && draft.date && note.date < draft.date) warnings.push(`Note date before purchase date: ${label}`);
     if (!note.reason?.trim()) warnings.push(`Missing note reason: ${label}`);
     if (money(note.amount) <= 0) warnings.push(`Invalid note amount: ${label}`);
     const noteKey = `${supplier}::${note.kind}::${key(note.number || "")}`;
     if (noteKeys.has(noteKey)) warnings.push(`Duplicate debit/credit note in this purchase: ${label}`);
     noteKeys.add(noteKey);
-    const otherDrafts = allDrafts.filter(item => item !== draft && key(item.supplier || "Unknown supplier") === supplier);
+    const otherDrafts = allDrafts.filter(item => item !== draft && item.id !== draft.id && key(item.supplier || "Unknown supplier") === supplier);
     if (note.number?.trim() && (otherDrafts.some(item => (item.supplierNotes || []).some(n => n.kind === note.kind && key(n.number || "") === key(note.number || ""))))) warnings.push(`Duplicate debit/credit note: ${label}`);
     if (note.kind === "CREDIT") {
       const targetBillId = note.billId;
       const target = targetBillId ? grossBills.filter(b => key(b.invoiceNo || "") === key(targetBillId)) : grossBills;
       const capacity = round2(target.reduce((sum, b) => sum + b.grossPayable, 0));
       if (capacity > 0 && money(note.amount) > capacity + 0.005) warnings.push(`Credit note exceeds bill payable: ${label}`);
+      const targetKey = targetBillId ? key(targetBillId) : "ALL";
+      const running = round2((creditByTarget.get(targetKey) || 0) + money(note.amount));
+      creditByTarget.set(targetKey, running);
+      if (capacity > 0 && running > capacity + 0.005) warnings.push(`Credit notes exceed bill payable: ${label}`);
     }
   }
   return warnings;
@@ -179,6 +201,8 @@ export function phase2Summary(draft: Phase2PurchaseDraft, defaults: StatutoryDef
   const transporterPaid = sum((draft.transporterPayments || []).map(p => money(p.amount)));
   return {
     bills, grossPayable, supplierPayable, transporterPayable, gst, itc, tds,
+    discount: sum(bills.map(b => b.discount)), roundOff: sum(bills.map(b => b.roundOff)),
+    ownTruckFreight: sum(draftBills(draft).map(b => money(b.ownTruckFreight))),
     purchaseReturns, creditNotes, debitNotes, netSupplierPayable, supplierPaid, transporterPaid,
     supplierOutstanding: Math.max(0, round2(netSupplierPayable - supplierPaid)),
     transporterOutstanding: Math.max(0, round2(transporterPayable - transporterPaid)),
