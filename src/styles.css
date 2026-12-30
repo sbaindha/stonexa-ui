@@ -4044,5 +4044,10 @@ button { font:inherit; }
   .bp-register-table td:nth-child(3) { font-weight: 700; font-size: 14px; }
   .bp-register-table td:nth-child(8) { display: block; }
   .bp-register-table td:nth-child(11) { position: absolute; top: 6px; right: 6px; width: auto; display: block; padding: 0; }
+  .bp-register-table tbody tr { position: relative; overflow: hidden; }
+  .bp-register-table td:nth-child(11) { top: 8px; right: 10px; margin: 0; }
+  .bp-register-table td:nth-child(1), .bp-register-table td:nth-child(2) { padding-right: 40px; }
+  .bp-register-table td:nth-child(10) { flex-wrap: wrap; row-gap: 2px; }
+  .bp-register-table td:nth-child(10) > * { white-space: nowrap; }
   .bp-register-table td:nth-child(4), .bp-register-table td:nth-child(5), .bp-register-table td:nth-child(6), .bp-register-table td:nth-child(7) { display: flex; }
 }
