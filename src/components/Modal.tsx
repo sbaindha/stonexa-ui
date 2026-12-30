@@ -13,6 +13,8 @@ type ModalProps = {
   footer?: ReactNode;
   footerNote?: ReactNode;
   headerExtra?: ReactNode;
+  onHelp?: () => void;
+  helpLabel?: string;
   className?: string;
   labelledBy?: string;
   describedBy?: string;
@@ -21,13 +23,14 @@ type ModalProps = {
   onKeyDown?: (e: TrapEvent) => void;
 };
 
-export default function Modal({ title, description, icon, onClose, closeLabel, children, footer, footerNote, headerExtra, className, labelledBy, describedBy, ariaLabel, onSubmit, onKeyDown }: ModalProps) {
+export default function Modal({ title, description, icon, onClose, closeLabel, children, footer, footerNote, headerExtra, onHelp, helpLabel, className, labelledBy, describedBy, ariaLabel, onSubmit, onKeyDown }: ModalProps) {
   const shell = (
     <>
       <div className="app-modal-top">
         <div className="master-modal-head">
           {icon && <span className="app-modal-icon" aria-hidden="true">{icon}</span>}
           <div><h2 id={labelledBy}>{title}</h2>{description && <p id={describedBy}>{description}</p>}</div>
+          {onHelp && <button type="button" className="icon-btn" aria-label={helpLabel ?? "Help"} onClick={onHelp}>?</button>}
           <button type="button" className="icon-btn" aria-label={closeLabel ?? "Close"} onClick={onClose}><X size={18} /></button>
         </div>
         {headerExtra}
