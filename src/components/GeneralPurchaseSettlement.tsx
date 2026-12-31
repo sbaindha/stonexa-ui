@@ -53,7 +53,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     document.body.classList.add("stonexa-printing-return-register");
     const cleanup = () => document.body.classList.remove("stonexa-printing-return-register");
     window.addEventListener("afterprint", cleanup, { once: true });
-    window.print();
+    try { window.print(); } catch (error) { cleanup(); throw error; }
   };
   const printPurchaseHistory = () => {
     document.body.classList.add("stonexa-printing-purchase-history");
