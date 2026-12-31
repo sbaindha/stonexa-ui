@@ -534,20 +534,22 @@ export function quotationRowForEnquiry(rows: string[][], enq: string[], validTil
 
 export function payrollVoucherRowForPayroll(rows: string[][], pay: string[], date: string): string[] | null {
   const party = (pay[0] ?? "").trim();
-  const amount = parseFloat((pay[4] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (!party || amount <= 0) return null;
+  const gross = parseFloat((pay[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const deductions = parseFloat((pay[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const net = parseFloat((pay[4] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  if (!party || gross <= 0 || net <= 0 || deductions < 0 || Math.abs(gross - deductions - net) > 1) return null;
   const datePeriod = /([A-Za-z]{3})\s+(\d{4})/.exec(date)?.slice(1).join(" ") || date.trim();
   const period = (pay[6] ?? "").trim() || datePeriod;
   const description = `Salary payment - ${period}`;
   if (rows.some(row => row[1] === party && row[2] === description)) return null;
   const hasLegacySamePeriod = rows.some(row => {
     if (row[1] !== party || row[2] !== "Salary payment" ||
-        (parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) !== amount) return false;
+        (parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) !== net) return false;
     return /([A-Za-z]{3})\s+(\d{4})/.exec(row[5] ?? "")?.slice(1).join(" ") === period;
   });
   if (hasLegacySamePeriod) return null;
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^PY-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 64);
-  return ["PY-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", date || "—", "Posted"];
+  return ["PY-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(net).toLocaleString("en-IN"), "Bank transfer", date || "—", "Posted", String(Math.round(gross * 100) / 100), String(Math.round(deductions * 100) / 100)];
 }
 
 export function blockCostingComputed(row: string[]): { total: string; perSqFt: string } {

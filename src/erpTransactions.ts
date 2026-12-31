@@ -191,6 +191,22 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
   else if (payment) { debitAccount = `Accounts Payable - ${party}`; creditAccount = 'Cash / Bank'; }
   else if (sale) { debitAccount = `Accounts Receivable - ${party}`; creditAccount = 'Sales Revenue'; }
   else { debitAccount = 'Inventory / Purchase'; creditAccount = `Accounts Payable - ${party}`; }
+  const payroll = /salary|payroll/.test(lower);
+  if (payroll) {
+    const gross = Number(voucher[7]);
+    const deductions = Number(voucher[8]);
+    const netPay = Number.isFinite(gross) && Number.isFinite(deductions) ? money(gross - deductions) : 0;
+    if (Number.isFinite(gross) && Number.isFinite(deductions) && gross > 0 && deductions >= 0 && netPay > 0 && Math.abs(netPay - amount) <= 1) {
+      const lines: JournalLine[] = [
+        { account: "Salary Expense", debit: reversal ? 0 : gross, credit: reversal ? gross : 0 },
+        ...(deductions > 0 ? [{ account: "Salary Deductions Payable", debit: reversal ? deductions : 0, credit: reversal ? 0 : deductions }] : []),
+        { account: "Cash / Bank", debit: reversal ? netPay : 0, credit: reversal ? 0 : netPay },
+      ];
+      const payrollCheck = validateJournalLines(lines);
+      if (!payrollCheck.ok) throw new Error(`Payroll journal invalid: ${JSON.stringify({ gross, deductions, amount, netPay, reversal, lines, difference: payrollCheck.difference })}`);
+      return createJournalEntry({ sourceId, sourceModule: "accounting", type: reversal ? "REVERSAL" : type, date: voucher[5] || new Date().toISOString().slice(0, 10), description: `${type}: ${party}`, lines });
+    }
+  }
   if (sale) {
     const taxable = Number(voucher[8]) > 0 ? Number(voucher[8]) : amount;
     const gst = Number(voucher[9]) > 0 ? Number(voucher[9]) : Math.max(0, amount - taxable);

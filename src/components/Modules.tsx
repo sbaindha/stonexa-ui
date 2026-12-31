@@ -410,7 +410,40 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       showToast(isHindi ? "Invoice reversal सेव हो गया।" : "Invoice reversal saved.");
       return;
     }
-    if (page === "payroll" && vals[5] === "Paid") { const accRows = readStoredRowsOrSeed("stonexa-module-accounting-v1", (moduleDemo.accounting?.rows ?? []).map(r => [...r])); const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const vr = payrollVoucherRowForPayroll(accRows, vals, today); if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r])); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); const journal = journalEntryForVoucher(vr); if (journal) postJournalEntry(window.localStorage, journal); } }
+    if (page === "payroll" && vals[5] === "Paid") {
+      const accountingKey = "stonexa-module-accounting-v1";
+      const ledgerKey = "stonexa-module-ledger-v1";
+      const accRows = readStoredRowsOrSeed(accountingKey, (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
+      const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+      const voucher = payrollVoucherRowForPayroll(accRows, vals, today);
+      if (!voucher) {
+        setLocalRows(old => editIdx === null ? old.filter(row => row[0] !== finalVals[0]) : old.map((row, index) => index === editIdx ? localRows[editIdx] : row));
+        setNotice(isHindi ? "Payroll voucher नहीं बन पाया। समान वेतन अवधि का duplicate या Gross − Deduction = Net Pay mismatch जाँचें।" : "Payroll voucher was not created. Check for a duplicate pay period or ensure Gross − Deductions = Net Pay.");
+        return;
+      }
+      const mapped = journalEntryForVoucher(voucher);
+      if (!mapped) {
+        setLocalRows(old => editIdx === null ? old.filter(row => row[0] !== finalVals[0]) : old.map((row, index) => index === editIdx ? localRows[editIdx] : row));
+        setNotice(isHindi ? "Payroll journal entry तैयार नहीं हुई; payroll सेव नहीं किया गया।" : "Payroll journal entry could not be created; payroll was not saved.");
+        return;
+      }
+      const journal = createJournalEntry({ sourceId: mapped.sourceId, sourceModule: mapped.sourceModule, type: mapped.type, date: mapped.date, description: mapped.description, lines: mapped.lines });
+      const ledRows = readStoredRowsOrSeed(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
+      const ledgerRow = ledgerRowForVoucher(ledRows, voucher);
+      const nextLedger = ledgerRow ? [...ledRows, ledgerRow] : ledRows;
+      const nextPayrollRows = editIdx === null ? [...localRows, finalVals] : localRows.map((row, index) => index === editIdx ? finalVals : row);
+      try {
+        postJournalEntriesWithChanges(window.localStorage, [journal], {
+          [storageKey]: JSON.stringify(nextPayrollRows),
+          [accountingKey]: JSON.stringify([...accRows, voucher]),
+          [ledgerKey]: JSON.stringify(nextLedger),
+        }, "payroll.salary.post", vals[0] || "payroll");
+      } catch (error) {
+        setLocalRows(old => editIdx === null ? old.filter(row => row[0] !== finalVals[0]) : old.map((row, index) => index === editIdx ? localRows[editIdx] : row));
+        setNotice(isHindi ? `Payroll और Accounting सेव नहीं हुए: ${error instanceof Error ? error.message : "Journal जाँचें"}` : `Payroll and Accounting were not saved: ${error instanceof Error ? error.message : "review the Journal"}`);
+        return;
+      }
+    }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice); showToast(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
   };
