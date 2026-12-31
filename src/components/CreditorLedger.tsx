@@ -38,8 +38,8 @@ function makeGeneralPurchaseJournalEntries(journal: JournalEntry[]): Entry[] {
       date: entry.date, party: supplier, partyId: `Supplier:name:${norm(supplier)}`,
       type: "Supplier", ref: entry.id, narration: entry.type === "REVERSAL"
         ? `General Purchase reversal · ${entry.description}`
-        : `General Purchase bill · ${entry.description}`,
-      debit, credit, purchaseId, mode: entry.type === "REVERSAL" ? "Reversal" : "Bill",
+        : entry.type === "PURCHASE_RETURN" ? `Supplier return · ${entry.description}` : `General Purchase bill · ${entry.description}`,
+      debit, credit, purchaseId, mode: entry.type === "REVERSAL" ? "Reversal" : entry.type === "PURCHASE_RETURN" ? "Purchase Return" : "Bill",
     });
   }
   return out;
