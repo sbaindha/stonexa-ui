@@ -1,4 +1,4 @@
-export type NumberedRecord = { id: string; date: string; documentNo?: string };
+export type NumberedRecord = { id: string; date?: string; createdAt?: string; documentNo?: string };
 
 const SEQUENCE_KEY = "stonexa-document-sequences-v1";
 type SequenceState = Record<string, number>;
@@ -21,10 +21,10 @@ function parseSequence(value: string, series: string, year: string): number {
 
 /** Assigns and persists a human-readable document number without changing the internal ID. */
 export function assignDocumentNumber<T extends NumberedRecord>(
-  storage: Storage, record: T, series: string, existing: NumberedRecord[] = []
+  storage: Storage, record: T, series: string, existing: T[] = []
 ): T {
   if (record.documentNo) return record;
-  const year = yearOf(record.date);
+  const year = yearOf(record);
   const key = `${series}:${year}`;
   const state = readSequences(storage);
   const highestExisting = existing.reduce((max, row) => Math.max(max, parseSequence(row.documentNo || "", series, year)), 0);
@@ -40,7 +40,7 @@ export function assignDocumentNumbers<T extends NumberedRecord>(
   let next = records.slice();
   const ordered = records.map((record, index) => ({ record, index }))
     .filter(({ record }) => !record.documentNo)
-    .sort((a, b) => a.record.date.localeCompare(b.record.date) || a.record.id.localeCompare(b.record.id));
+    .sort((a, b) => (a.record.date || a.record.createdAt || "").localeCompare(b.record.date || b.record.createdAt || "") || a.record.id.localeCompare(b.record.id));
   for (const item of ordered) {
     const series = seriesFor(item.record);
     const numbered = assignDocumentNumber(storage, item.record, series, next);
