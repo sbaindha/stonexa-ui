@@ -51,7 +51,7 @@ export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPu
     description: `Supplier payment for bill ${purchase.billNo || purchase.id} · ${mode}${reference ? ` · Ref ${reference}` : ""}`,
     lines: [
       { account: `Accounts Payable - ${purchase.supplier.trim()}`, debit: amount, credit: 0 },
-      { account: mode === "Cash" ? "Cash" : "Bank" , debit: 0, credit: amount },
+      { account: "Cash & Bank" , debit: 0, credit: amount },
     ],
   });
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.payment", paymentId);
