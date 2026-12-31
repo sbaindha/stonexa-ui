@@ -97,8 +97,8 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Enter a valid return date.");
   const movements = readInventoryMovements(storage);
   const inwardSource = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
-  const inwardRows = movements.filter(row => row.sourceId === inwardSource && row.itemId === purchase.id);
-  const receivedBalance = round2(inwardRows.reduce((sum, row) => sum + (row.movement === "IN" ? row.quantity : row.movement === "OUT" ? -row.quantity : 0), 0));
+  const inwardRows = movements.filter(row => row.sourceId === inwardSource && row.itemId === purchase.id && row.movement === "IN" && !movements.some(reversal => reversal.reverses === row.id));
+  const receivedBalance = round2(inwardRows.reduce((sum, row) => sum + row.quantity, 0));
   const previousReturns = movements.filter(row => row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.itemId === purchase.id);
   const returnedBalance = round2(previousReturns.reduce((sum, row) => sum + (row.movement === "OUT" ? row.quantity : row.movement === "IN" ? -row.quantity : 0), 0));
   const available = round2(receivedBalance - returnedBalance);
@@ -138,8 +138,8 @@ export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: str
   const journal = readJournal(storage);
   const movements = readInventoryMovements(storage);
   const sourceId = `GENERAL-PURCHASE:${purchaseId}`;
-  const posted = journal.filter(row => row.sourceId === sourceId && row.type === "PURCHASE");
-  const stock = movements.filter(row => row.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && row.movement === "IN");
+  const posted = journal.filter(row => (row.sourceId === sourceId && row.type === "PURCHASE") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.type === "PURCHASE_RETURN"));
+  const stock = movements.filter(row => (row.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && row.movement === "IN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.movement === "OUT"));
   const nextJournal = [...journal];
   const nextMovements = [...movements];
   let journalReversed = false;
