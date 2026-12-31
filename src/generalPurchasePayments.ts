@@ -17,8 +17,7 @@ export type GeneralPurchasePaymentInput = {
 
 export function generalPurchaseOutstanding(journal: JournalEntry[], purchaseId: string): number {
   const base = `GENERAL-PURCHASE:${purchaseId}`;
-  const related = journal.filter(entry =>
-    entry.sourceId === base ||
+  const related = journal.filter(entry => entry.type !== "REVERSAL" && (\n    entry.sourceId === base ||
     entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) ||
     entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`)
   );
