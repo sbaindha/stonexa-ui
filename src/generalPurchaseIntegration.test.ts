@@ -103,7 +103,7 @@ describe("General Purchase integration", () => {
     }, 0);
     expect(payableBalance).toBe(590);
     const supplierSummary = buildGeneralPurchaseSupplierReconciliation(journal);
-    expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, purchaseReturnDebits: 0, netPayable: 590, entries: 3 }]);
+    expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, reversalCredits: 0, purchaseReturnDebits: 0, netPayable: 590, entries: 3 }]);
   });
 
 
@@ -156,6 +156,8 @@ describe("General Purchase integration", () => {
       return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
     }, 0);
     expect(payableBalance).toBe(0);
+    const summary = buildGeneralPurchaseSupplierReconciliation(journal);
+    expect(summary[0]).toMatchObject({ billCredits: 1180, reversalDebits: 1180, reversalCredits: 590, purchaseReturnDebits: 590, netPayable: 0 });
   });
 
   it("rejects inconsistent purchase totals before posting", () => {
