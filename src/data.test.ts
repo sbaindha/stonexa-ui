@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { journalEntryForVoucher } from "./erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -677,6 +677,20 @@ describe("sales deep-check (v0.30)", () => {
     const rows = [["SLB-0421","Black Galaxy","C","10.2 × 5.4 ft","18 mm","Available","BLK-0012","CUT-1"],["SLB-0423","Tan Brown","P","9.8 × 5.0 ft","18 mm","Available","BLK-0018","CUT-3"]];
     const once = dispatchSlabsForQty(rows, 420);
     expect(dispatchSlabsForQty(once, 420)).toEqual(once);
+  });
+  it("plans dispatch only when whole-slab stock covers the order and cost is known", () => {
+    const rows = [
+      ["SLB-1","Black Galaxy","Polished","10.2 × 5.4 ft","18 mm","Available","","","","","", "₹6,120","₹111"],
+      ["SLB-2","Tan Brown","Polished","9.8 × 5.0 ft","18 mm","Available","","","","","", "₹5,880","₹120"],
+      ["SLB-3","Reserved","Polished","10 × 5 ft","18 mm","Reserved","","","","","", "₹5,000","₹100"],
+    ];
+    const plan = planSlabDispatch(rows, 50);
+    expect(plan).toMatchObject({ valid: true, area: 55.08, cost: 6120, slabIds: ["SLB-1"] });
+    expect(plan.nextRows[0][5]).toBe("Dispatched");
+    expect(plan.nextRows[1][5]).toBe("Available");
+    expect(planSlabDispatch(rows, 120)).toMatchObject({ valid: false, reason: "insufficient-stock", nextRows: rows });
+    expect(planSlabDispatch([["SLB-4","No cost","Polished","10 × 5 ft","18 mm","Available"]], 10)).toMatchObject({ valid: false, reason: "missing-cost" });
+    expect(planSlabDispatch(rows, 0)).toMatchObject({ valid: false, reason: "invalid-quantity" });
   });
 });
 

@@ -13,8 +13,8 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { createJournalEntry, journalEntryForVoucher, postJournalEntry, postJournalEntriesWithChanges, commitInventoryMovementWithRows } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { createJournalEntry, journalEntryForVoucher, postJournalEntry, postJournalEntriesWithChanges, commitInventoryMovementAndJournalWithRows, readInventoryMovements, commitInventoryMovementWithRows } from "../erpTransactions";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -212,6 +212,34 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       }
     }
     const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;
+    let dispatchPlan: { nextRows: string[][]; area: number; cost: number } | null = null;
+    if (page === "sales" && editIdx !== null && localRows[editIdx]?.[4] === "Dispatched") {
+      const previous = localRows[editIdx];
+      if (vals[4] !== "Dispatched" || vals[1] !== previous[1] || vals[3] !== previous[3]) {
+        setNotice(isHindi ? "डिस्पैच हो चुके ऑर्डर का ग्राहक, मात्रा या स्थिति सीधे नहीं बदल सकते। पहले Dispatch reversal करें।" : "A dispatched order's customer, quantity or status cannot be changed directly. Reverse the dispatch first.");
+        return;
+      }
+    }
+    if (page === "sales" && vals[4] === "Dispatched") {
+      const saleId = vals[0];
+      const alreadyDispatched = readInventoryMovements(window.localStorage).some(move => move.sourceId === saleId && move.movement === "OUT");
+      if (!alreadyDispatched) {
+        const qty = parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+        if (qty <= 0) { setNotice(isHindi ? "डिस्पैच के लिए ऑर्डर मात्रा शून्य से अधिक होनी चाहिए।" : "Order quantity must be greater than zero before dispatch."); return; }
+        const inventoryRows = readStoredRowsOrSeed("stonexa-module-slabInventory-v1", (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
+        const plan = planSlabDispatch(inventoryRows, qty);
+        if (!plan.valid) {
+          const message = plan.reason === "insufficient-stock"
+            ? (isHindi ? `पर्याप्त उपलब्ध स्लैब नहीं हैं। आवश्यक: ${qty.toFixed(2)} sq.ft, उपलब्ध: ${plan.area.toFixed(2)} sq.ft।` : `Insufficient available slab stock. Required: ${qty.toFixed(2)} sq.ft; available: ${plan.area.toFixed(2)} sq.ft.`)
+            : plan.reason === "missing-cost"
+              ? (isHindi ? "चुने गए स्लैब का लागत मूल्य उपलब्ध नहीं है। पहले Slab Cost अपडेट करें।" : "The selected slabs have no usable cost value. Update slab cost before dispatch.")
+              : (isHindi ? "डिस्पैच मात्रा मान्य नहीं है।" : "Dispatch quantity is invalid.");
+          setNotice(message);
+          return;
+        }
+        dispatchPlan = { nextRows: plan.nextRows, area: plan.area, cost: plan.cost };
+      }
+    }
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
     // Cross-module side effects are create-only; editing a record must not
     // create duplicate supplier bills, vouchers, quotations or dispatches.
@@ -261,17 +289,39 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""));
     } else if (page === "stockTransfer") {
       createApproval("Stock transfer", vals[0] || "", vals[1] + " · " + (vals[2] ?? "") + " → " + (vals[3] ?? ""));
-    } else if (page === "sales" && vals[4] === "Dispatched") {
-      const qty = parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
-      const nextInvRows = dispatchSlabsForQty(invRows, qty);
-      if (qty > 0) commitInventoryMovementWithRows(window.localStorage, invKey, nextInvRows, { sourceId: vals[0] || `SALE-${vals[1]}`, itemId: "SLAB-STOCK-AGGREGATE", movement: "OUT", quantity: qty, unit: "sqft", reason: `Sales dispatch to ${vals[1] ?? "customer"}` });
-      else writeStoredRows(invKey, nextInvRows);
-      const dispKey = "stonexa-module-dispatch-v1";
-      const dispRows = readStoredRowsOrSeed(dispKey, (moduleDemo.dispatch?.rows ?? []).map(r => [...r]));
-      const dr = dispatchRowForSale(dispRows, vals[1] ?? "", vals[5] ?? "");
-      if (dr) writeStoredRows(dispKey, [...dispRows, dr]);
     }
+    }
+    if (page === "sales" && vals[4] === "Dispatched" && dispatchPlan) {
+      const saleId = vals[0];
+      const dispatchKey = "stonexa-module-dispatch-v1";
+      const dispatchRows = readStoredRowsOrSeed(dispatchKey, (moduleDemo.dispatch?.rows ?? []).map(r => [...r]));
+      const dispatchRow = dispatchRowForSale(dispatchRows, vals[1] ?? "", vals[5] ?? "");
+      const nextSalesRows = editIdx === null ? [...localRows, finalVals] : localRows.map((row, index) => index === editIdx ? finalVals : row);
+      const journal = createJournalEntry({
+        sourceId: `${saleId}:DISPATCH-COGS`, sourceModule: "sales", type: "DISPATCH_COGS",
+        date: new Date().toISOString().slice(0, 10), description: `Cost of goods sold on dispatch ${saleId}`,
+        lines: [
+          { account: "Cost of Goods Sold", debit: dispatchPlan.cost, credit: 0 },
+          { account: "Inventory", debit: 0, credit: dispatchPlan.cost },
+        ],
+      });
+      try {
+        commitInventoryMovementAndJournalWithRows(
+          window.localStorage,
+          "stonexa-module-slabInventory-v1",
+          dispatchPlan.nextRows,
+          { sourceId: saleId, itemId: "SLAB-STOCK-AGGREGATE", movement: "OUT", quantity: dispatchPlan.area, unit: "sqft", reason: `Sales dispatch to ${vals[1] ?? "customer"}` },
+          journal,
+          {
+            [storageKey]: JSON.stringify(nextSalesRows),
+            ...(dispatchRow ? { [dispatchKey]: JSON.stringify([...dispatchRows, dispatchRow]) } : {}),
+          },
+        );
+      } catch (error) {
+        setLocalRows(old => editIdx === null ? old.filter(row => row[0] !== saleId) : old.map((row, index) => index === editIdx ? localRows[editIdx] : row));
+        setNotice(isHindi ? `Dispatch accounting सेव नहीं हुआ: ${error instanceof Error ? error.message : "Journal जाँचें"}` : `Dispatch accounting was not saved: ${error instanceof Error ? error.message : "review the Journal"}`);
+        return;
+      }
     }
     if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
       const accountingKey = "stonexa-module-accounting-v1";
