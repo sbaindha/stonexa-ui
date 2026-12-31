@@ -100,15 +100,22 @@ export function CreditorLedger({ language }: { language: Language }) {
   const journal = useMemo(() => { try { return readJournal(localStorage); } catch { return []; } }, [refresh]);
   const supplierAdvances = useMemo(() => {
     const merged = new Map(buildSupplierAdvances(drafts).map(row => [row.supplier.toLocaleLowerCase().replace(/\s+/g, " "), { ...row }]));
+    const general = new Map<string, { supplier: string; received: number }>();
     for (const entry of listGeneralPurchaseAdvances(journal)) {
       const account = entry.lines.find(line => line.account.startsWith("Supplier Advances - "));
       const supplier = account?.account.slice("Supplier Advances - ".length).trim();
       if (!supplier) continue;
       const key = supplier.toLocaleLowerCase().replace(/\s+/g, " ");
-      const row = merged.get(key) ?? { supplier, purchases: 0, advanceReceived: 0, advanceAdjusted: 0, advanceAvailable: 0 };
-      row.advanceReceived += account?.debit ?? 0;
-      row.advanceAvailable = generalPurchaseSupplierAdvanceBalance(journal, supplier);
-      row.advanceAdjusted = Math.max(0, row.advanceReceived - row.advanceAvailable);
+      const row = general.get(key) ?? { supplier, received: 0 };
+      row.received += account?.debit ?? 0;
+      general.set(key, row);
+    }
+    for (const [key, advance] of general) {
+      const row = merged.get(key) ?? { supplier: advance.supplier, purchases: 0, advanceReceived: 0, advanceAdjusted: 0, advanceAvailable: 0 };
+      const available = generalPurchaseSupplierAdvanceBalance(journal, advance.supplier);
+      row.advanceReceived += advance.received;
+      row.advanceAvailable += available;
+      row.advanceAdjusted += Math.max(0, advance.received - available);
       merged.set(key, row);
     }
     return [...merged.values()].sort((a,b)=>a.supplier.localeCompare(b.supplier));
