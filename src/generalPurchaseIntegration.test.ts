@@ -132,7 +132,7 @@ describe("General Purchase integration", () => {
     ]);
     const summary = buildGeneralPurchaseSupplierReconciliation(journal);
     expect(summary[0].netPayable).toBe(590);
-    expect(summary[0].reversalDebits).toBe(590);
+    expect(summary[0].reversalDebits).toBe(0);\n    expect(summary[0].purchaseReturnDebits).toBe(590);
     expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-12-31")).toThrow(/available inward stock/);
   });
 
