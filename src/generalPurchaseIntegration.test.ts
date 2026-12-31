@@ -213,6 +213,18 @@ describe("General Purchase integration", () => {
     expect(() => allocateGeneralPurchaseAdvance(s, row, 681, "2026-12-31")).toThrow(/available supplier advance/);
   });
 
+  it("matches supplier advances across case and whitespace differences", () => {
+    const s = storage();
+    const row = purchase({ supplier: "shree   stone suppliers" });
+    postGeneralPurchaseAccounting(s, row);
+    postGeneralPurchaseAdvance(s, { supplier: "Shree Stone Suppliers", date: "2026-12-31", amount: 700, mode: "Bank" });
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(s), row.supplier)).toBe(700);
+    allocateGeneralPurchaseAdvance(s, row, 500, "2026-12-31");
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(s), "SHREE STONE SUPPLIERS")).toBe(200);
+    const adjustment = readJournal(s).find(entry => entry.type === "PURCHASE_ADVANCE_ADJUSTMENT");
+    expect(adjustment?.lines.find(line => line.account.startsWith("Supplier Advances - "))?.account).toBe("Supplier Advances - Shree Stone Suppliers");
+  });
+
   it("restores supplier advance when an adjusted purchase is reversed", () => {
     const s = storage();
     const row = purchase();
