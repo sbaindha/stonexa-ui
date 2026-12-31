@@ -5,9 +5,10 @@ import { BlockPurchaseWorkspace } from "./BlockPurchase";
 import { createGeneralPurchaseJournal, generalPurchaseIsStockItem, postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, returnGeneralPurchaseStock, reverseGeneralPurchasePostings, replaceGeneralPurchasePostings } from "../generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
 import { GeneralPurchaseSettlement } from "./GeneralPurchaseSettlement";
+import { assignDocumentNumber, assignDocumentNumbers } from "../documentNumbering";
 
 type GeneralPurchase = {
-  id: string; date: string; supplier: string; billNo: string; category: string; item: string;
+  id: string; documentNo?: string; date: string; supplier: string; billNo: string; category: string; item: string;
   quantity: number; unit: string; rate: number; gstMode: "rate" | "manual";
   gstRate: number; gstAmount: number; total: number; notes: string;
 };
@@ -36,9 +37,12 @@ function readGeneralPurchases(): GeneralPurchase[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(GENERAL_KEY) || "[]");
     if (!Array.isArray(value)) return [];
-    return value.filter((row): row is GeneralPurchase => !!row && typeof row === "object" &&
+    const rows = value.filter((row): row is GeneralPurchase => !!row && typeof row === "object" &&
       typeof (row as GeneralPurchase).id === "string" && typeof (row as GeneralPurchase).date === "string" &&
       typeof (row as GeneralPurchase).supplier === "string" && Number.isFinite(Number((row as GeneralPurchase).total)));
+    const numbered = assignDocumentNumbers(localStorage, rows, () => "GP");
+    if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) localStorage.setItem(GENERAL_KEY, JSON.stringify(numbered));
+    return numbered;
   } catch { return []; }
 }
 function readSupplierNames(): string[] {
@@ -169,12 +173,14 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     if (duplicate) { setNotice(hi ? "इस सप्लायर का यह बिल नंबर पहले से दर्ज है।" : "This bill number is already recorded for this supplier."); return; }
     const computedTaxable = quantity * rate;
     const computedGst = form.gstMode === "manual" ? enteredGst : computedTaxable * enteredGstRate / 100;
-    const record: GeneralPurchase = {
-      ...form, id: editingId || `GP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    const existing = editingId ? generalRows.find(row => row.id === editingId) : undefined;
+    const recordBase: GeneralPurchase = {
+      ...form, id: editingId || `GP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, documentNo: existing?.documentNo,
       date, supplier, billNo, item, notes: form.notes.trim(),
       quantity, rate, gstRate: form.gstMode === "rate" ? enteredGstRate : 0,
       gstAmount: computedGst, total: computedTaxable + computedGst
     };
+    const record = existing?.documentNo ? recordBase : assignDocumentNumber(localStorage, recordBase, "GP", generalRows);
     try {
       // Commit the purchase register and accounting together; edits also reverse prior linked postings atomically.
       createGeneralPurchaseJournal(record);
