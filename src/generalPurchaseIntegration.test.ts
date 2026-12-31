@@ -9,7 +9,8 @@ import {
   type GeneralPurchasePosting,
 } from "./generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "./erpTransactions";
-import { buildGeneralPurchaseSupplierReconciliation } from "./generalPurchaseIntegration";\nimport { generalPurchaseOutstanding, postGeneralPurchasePayment, listGeneralPurchasePayments } from "./generalPurchasePayments";
+import { buildGeneralPurchaseSupplierReconciliation } from "./generalPurchaseIntegration";
+import { generalPurchaseOutstanding, postGeneralPurchasePayment, listGeneralPurchasePayments } from "./generalPurchasePayments";
 
 function storage(): Storage {
   const map = new Map<string, string>();
@@ -160,7 +161,33 @@ describe("General Purchase integration", () => {
     expect(summary[0]).toMatchObject({ billCredits: 1180, reversalDebits: 1180, reversalCredits: 590, purchaseReturnDebits: 590, paymentDebits: 0, netPayable: 0 });
   });
 
-  it("records partial and full supplier payments and prevents overpayment", () => {\n    const s = storage();\n    const row = purchase();\n    postGeneralPurchaseAccounting(s, row);\n    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(1180);\n    postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 500, mode: "UPI", reference: "UTR-1" });\n    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(680);\n    expect(listGeneralPurchasePayments(readJournal(s), row.id)).toHaveLength(1);\n    postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 680, mode: "Bank" });\n    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(0);\n    expect(() => postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 1, mode: "Cash" })).toThrow(/no outstanding/);\n    expect(buildGeneralPurchaseSupplierReconciliation(readJournal(s))[0].paymentDebits).toBe(1180);\n  });\n\n  it("reverses supplier payments when a purchase is edited or deleted", () => {\n    const s = storage();\n    const row = purchase();\n    postGeneralPurchaseAccounting(s, row);\n    postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 300, mode: "Bank" });\n    reverseGeneralPurchasePostings(s, row.id);\n    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(0);\n    expect(listGeneralPurchasePayments(readJournal(s), row.id)).toHaveLength(0);\n    const payable = readJournal(s).reduce((sum, entry) => { const line = entry.lines.find(item => item.account === "Accounts Payable - Shree Stone Suppliers"); return sum + (line?.credit ?? 0) - (line?.debit ?? 0); }, 0);\n    expect(payable).toBe(0);\n  });\n\n  it("rejects inconsistent purchase totals before posting", () => {
+  it("records partial and full supplier payments and prevents overpayment", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(1180);
+    postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 500, mode: "UPI", reference: "UTR-1" });
+    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(680);
+    expect(listGeneralPurchasePayments(readJournal(s), row.id)).toHaveLength(1);
+    postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 680, mode: "Bank" });
+    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(0);
+    expect(() => postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 1, mode: "Cash" })).toThrow(/no outstanding/);
+    expect(buildGeneralPurchaseSupplierReconciliation(readJournal(s))[0].paymentDebits).toBe(1180);
+  });
+
+  it("reverses supplier payments when a purchase is edited or deleted", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 300, mode: "Bank" });
+    reverseGeneralPurchasePostings(s, row.id);
+    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(0);
+    expect(listGeneralPurchasePayments(readJournal(s), row.id)).toHaveLength(0);
+    const payable = readJournal(s).reduce((sum, entry) => { const line = entry.lines.find(item => item.account === "Accounts Payable - Shree Stone Suppliers"); return sum + (line?.credit ?? 0) - (line?.debit ?? 0); }, 0);
+    expect(payable).toBe(0);
+  });
+
+  it("rejects inconsistent purchase totals before posting", () => {
     expect(() => createGeneralPurchaseJournal(purchase({ total: 900 }))).toThrow(/Invalid General Purchase totals/);
   });
 });
