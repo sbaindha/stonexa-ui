@@ -135,7 +135,8 @@ describe("General Purchase integration", () => {
     expect(summary[0].netPayable).toBe(590);
     expect(summary[0].reversalDebits).toBe(0);
     expect(summary[0].purchaseReturnDebits).toBe(590);
-    expect(() => returnGeneralPurchaseStock(s, row, 6, "2026-12-31")).toThrow(/available inward stock/);\n    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-99-99")).toThrow(/valid return date/);
+    expect(() => returnGeneralPurchaseStock(s, row, 6, "2026-12-31")).toThrow(/available inward stock/);
+    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-99-99")).toThrow(/valid return date/);
   });
 
 
