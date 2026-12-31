@@ -1,0 +1,119 @@
+import { commitStorageTransaction, createJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
+import type { GeneralPurchasePosting } from "./generalPurchaseIntegration";
+
+const JOURNAL_KEY = "stonexa-accounting-journal-v1";
+const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const validDate = (value: string) => {
+  if (value.length !== 10 || value[4] !== "-" || value[7] !== "-") return false;
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+const supplierAccount = (supplier: string) => `Supplier Advances - ${supplier.trim()}`;
+const payableAccount = (supplier: string) => `Accounts Payable - ${supplier.trim()}`;
+const advancePrefix = (supplier: string) => `GENERAL-PURCHASE-ADVANCE:${supplier.trim().toLocaleLowerCase()}:`;
+
+export type GeneralPurchasePaymentMode = "Cash" | "Bank" | "UPI" | "Cheque" | "NEFT/RTGS";
+export type GeneralPurchasePaymentInput = { purchaseId: string; supplier: string; date: string; amount: number; mode: GeneralPurchasePaymentMode; reference?: string };
+
+export function generalPurchaseOutstanding(journal: JournalEntry[], purchaseId: string): number {
+  const base = `GENERAL-PURCHASE:${purchaseId}`;
+  const related = journal.filter(entry => entry.type !== "REVERSAL" && (
+    entry.sourceId === base ||
+    entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) ||
+    entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) ||
+    entry.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchaseId}:`)
+  ));
+  const ids = new Set(related.map(entry => entry.id));
+  const amount = related.reduce((sum, entry) => {
+    const line = entry.lines.find(item => item.account.startsWith("Accounts Payable - "));
+    return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
+  }, 0);
+  const reversals = journal.filter(entry => entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses)).reduce((sum, entry) => {
+    const line = entry.lines.find(item => item.account.startsWith("Accounts Payable - "));
+    return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
+  }, 0);
+  return round2(amount + reversals);
+}
+
+export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPurchasePosting, input: Omit<GeneralPurchasePaymentInput, "purchaseId" | "supplier">): JournalEntry {
+  const amount = round2(input.amount), reference = (input.reference ?? "").trim();
+  if (!validDate(input.date)) throw new Error("Enter a valid payment date.");
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
+  if (!["Cash", "Bank", "UPI", "Cheque", "NEFT/RTGS"].includes(input.mode)) throw new Error("Select a valid payment mode.");
+  const rows = readJournal(storage), outstanding = generalPurchaseOutstanding(rows, purchase.id);
+  if (outstanding <= 0) throw new Error("There is no outstanding amount against this purchase.");
+  if (amount > outstanding) throw new Error(`Payment exceeds outstanding amount (${outstanding.toFixed(2)}).`);
+  const paymentId = `${purchase.id}-PAY-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const entry = createJournalEntry({
+    sourceId: `GENERAL-PURCHASE-PAYMENT:${purchase.id}:${paymentId}`, sourceModule: "general-purchase", type: "PURCHASE_PAYMENT", date: input.date,
+    description: `Supplier payment for bill ${purchase.billNo || purchase.id} · ${input.mode}${reference ? ` · Ref ${reference}` : ""}`,
+    lines: [{ account: payableAccount(purchase.supplier), debit: amount, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: amount }],
+  });
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.payment", paymentId);
+  return entry;
+}
+
+export function listGeneralPurchasePayments(journal: JournalEntry[], purchaseId?: string): JournalEntry[] {
+  return journal.filter(entry => entry.type === "PURCHASE_PAYMENT" &&
+    (!purchaseId || entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`)) &&
+    !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)
+  ).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+}
+
+export function postGeneralPurchaseAdvance(storage: Storage, input: { supplier: string; date: string; amount: number; mode: GeneralPurchasePaymentMode; reference?: string }): JournalEntry {
+  const supplier = input.supplier.trim(), amount = round2(input.amount), reference = (input.reference ?? "").trim();
+  if (!supplier) throw new Error("Select a supplier for the advance.");
+  if (!validDate(input.date)) throw new Error("Enter a valid advance date.");
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Advance amount must be greater than zero.");
+  if (!["Cash", "Bank", "UPI", "Cheque", "NEFT/RTGS"].includes(input.mode)) throw new Error("Select a valid payment mode.");
+  const id = `ADV-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const rows = readJournal(storage);
+  const entry = createJournalEntry({
+    sourceId: `${advancePrefix(supplier)}${id}`, sourceModule: "general-purchase", type: "PURCHASE_ADVANCE", date: input.date,
+    description: `Supplier advance · ${input.mode}${reference ? ` · Ref ${reference}` : ""}`,
+    lines: [{ account: supplierAccount(supplier), debit: amount, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: amount }],
+  });
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.advance", id);
+  return entry;
+}
+
+export function generalPurchaseSupplierAdvanceBalance(journal: JournalEntry[], supplier: string): number {
+  const account = supplierAccount(supplier);
+  const relevant = journal.filter(entry => entry.sourceModule === "general-purchase" && entry.lines.some(line => line.account === account));
+  const originals = relevant.filter(entry => entry.type !== "REVERSAL");
+  const ids = new Set(originals.map(entry => entry.id));
+  const total = originals.reduce((sum, entry) => {
+    const line = entry.lines.find(item => item.account === account);
+    return sum + (line?.debit ?? 0) - (line?.credit ?? 0);
+  }, 0);
+  const reversals = relevant.filter(entry => entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses)).reduce((sum, entry) => {
+    const line = entry.lines.find(item => item.account === account);
+    return sum + (line?.debit ?? 0) - (line?.credit ?? 0);
+  }, 0);
+  return round2(total + reversals);
+}
+
+export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: GeneralPurchasePosting, amount: number, date: string): JournalEntry {
+  const value = round2(amount);
+  if (!validDate(date)) throw new Error("Enter a valid adjustment date.");
+  if (!Number.isFinite(value) || value <= 0) throw new Error("Adjustment amount must be greater than zero.");
+  const rows = readJournal(storage);
+  const available = generalPurchaseSupplierAdvanceBalance(rows, purchase.supplier);
+  const outstanding = generalPurchaseOutstanding(rows, purchase.id);
+  if (value > available) throw new Error(`Adjustment exceeds available supplier advance (${available.toFixed(2)}).`);
+  if (value > outstanding) throw new Error(`Adjustment exceeds bill outstanding (${outstanding.toFixed(2)}).`);
+  const id = `${purchase.id}-ADJ-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const entry = createJournalEntry({
+    sourceId: `GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchase.id}:${id}`, sourceModule: "general-purchase", type: "PURCHASE_ADVANCE_ADJUSTMENT", date,
+    description: `Supplier advance adjusted against bill ${purchase.billNo || purchase.id}`,
+    lines: [{ account: payableAccount(purchase.supplier), debit: value, credit: 0 }, { account: supplierAccount(purchase.supplier), debit: 0, credit: value }],
+  });
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.advance.allocate", id);
+  return entry;
+}
+
+export function listGeneralPurchaseAdvances(journal: JournalEntry[]): JournalEntry[] {
+  return journal.filter(entry => entry.type === "PURCHASE_ADVANCE" &&
+    !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)
+  ).sort((a, b) => b.date.localeCompare(a.date));
+}

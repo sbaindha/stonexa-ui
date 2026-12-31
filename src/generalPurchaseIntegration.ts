@@ -1,0 +1,192 @@
+import {
+  commitStorageTransaction,
+  createJournalEntry,
+  createInventoryMovementEntry,
+  readInventoryMovements,
+  readJournal,
+  reverseInventoryMovementEntry,
+  reverseJournalEntry,
+  type InventoryMovement,
+  type JournalEntry,
+} from "./erpTransactions";
+
+export type GeneralPurchasePosting = {
+  id: string;
+  date: string;
+  supplier: string;
+  billNo: string;
+  category: string;
+  item: string;
+  quantity: number;
+  unit: string;
+  rate: number;
+  gstAmount: number;
+  total: number;
+};
+
+export const GENERAL_PURCHASE_POSTINGS_KEY = "stonexa-general-purchase-postings-v1";
+const JOURNAL_KEY = "stonexa-accounting-journal-v1";
+const MOVEMENT_KEY = "stonexa-inventory-movements-v1";
+const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+export function generalPurchaseIsStockItem(purchase: Pick<GeneralPurchasePosting, "category" | "unit">): boolean {
+  return purchase.category.trim().toLowerCase() !== "services" && purchase.unit.trim().toLowerCase() !== "service";
+}
+
+export function createGeneralPurchaseJournal(purchase: GeneralPurchasePosting): JournalEntry {
+  const taxable = round2(purchase.quantity * purchase.rate);
+  const gst = round2(purchase.gstAmount);
+  const total = round2(purchase.total);
+  if (!purchase.id.trim() || !purchase.supplier.trim() || !purchase.item.trim() ||
+      !Number.isFinite(taxable) || taxable < 0 || !Number.isFinite(gst) || gst < 0 ||
+      !Number.isFinite(total) || total <= 0 || Math.abs(round2(taxable + gst - total)) > 0.01) {
+    throw new Error("Invalid General Purchase totals; accounting entry was not created.");
+  }
+  const debitAccount = generalPurchaseIsStockItem(purchase) ? "Inventory" : "Factory Expenses";
+  const lines = [
+    { account: debitAccount, debit: taxable, credit: 0 },
+    ...(gst > 0 ? [{ account: "Input GST (ITC pending review)", debit: gst, credit: 0 }] : []),
+    { account: `Accounts Payable - ${purchase.supplier.trim()}`, debit: 0, credit: total },
+  ];
+  return createJournalEntry({
+    sourceId: `GENERAL-PURCHASE:${purchase.id}`,
+    sourceModule: "general-purchase",
+    type: "PURCHASE",
+    date: purchase.date,
+    description: `General purchase ${purchase.billNo || purchase.id}: ${purchase.item.trim()}`,
+    lines,
+  });
+}
+
+/** Posts the bill once. Stock is intentionally not increased here; physical receipt is a separate action. */
+export function postGeneralPurchaseAccounting(storage: Storage, purchase: GeneralPurchasePosting): JournalEntry {
+  const journal = readJournal(storage);
+  const sourceId = `GENERAL-PURCHASE:${purchase.id}`;
+  const activePurchasePosting = journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !journal.some(reversal => reversal.reverses === row.id));
+  if (activePurchasePosting) throw new Error("This General Purchase is already posted to accounting.");
+  const entry = createGeneralPurchaseJournal(purchase);
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]) }, "general-purchase.accounting.post", purchase.id);
+  return entry;
+}
+
+/** Records physical receipt separately; services can never create stock movements. */
+export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, receivedQuantity = purchase.quantity): InventoryMovement | null {
+  if (!generalPurchaseIsStockItem(purchase)) return null;
+  if (!Number.isFinite(receivedQuantity) || receivedQuantity <= 0 || receivedQuantity > purchase.quantity) {
+    throw new Error("Received quantity must be positive and cannot exceed the purchased quantity.");
+  }
+  const rows = readInventoryMovements(storage);
+  const sourceId = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
+  const activeInward = rows.some(row => row.sourceId === sourceId && row.itemId === purchase.id && row.movement === "IN" && !rows.some(reversal => reversal.reverses === row.id));
+  if (activeInward) throw new Error("Stock inward has already been recorded for this purchase.");
+  const movement = createInventoryMovementEntry({
+    sourceId, itemId: purchase.id, movement: "IN", quantity: receivedQuantity, unit: purchase.unit,
+    to: "General Purchase Store", reason: `Received against bill ${purchase.billNo || purchase.id}: ${purchase.item}`,
+  });
+  commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, movement]) }, "general-purchase.stock.inward", purchase.id);
+  return movement;
+}
+
+
+/** Records a supplier return as a separate stock OUT and payable debit; original purchase remains untouched. */
+export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, returnedQuantity: number, date = new Date().toISOString().slice(0, 10)): { movement: InventoryMovement; journal: JournalEntry; returnAmount: number } {
+  if (!generalPurchaseIsStockItem(purchase)) throw new Error("Services cannot be returned through stock purchase return.");
+  if (!Number.isFinite(returnedQuantity) || returnedQuantity <= 0 || returnedQuantity > purchase.quantity) {
+    throw new Error("Return quantity must be positive and cannot exceed the purchased quantity.");
+  }
+  if (date.length !== 10 || date[4] !== "-" || date[7] !== "-") throw new Error("Enter a valid return date.");
+  const parsedDate = new Date(`${date}T00:00:00`);
+  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) throw new Error("Enter a valid return date.");
+  const movements = readInventoryMovements(storage);
+  const inwardSource = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
+  const inwardRows = movements.filter(row => row.sourceId === inwardSource && row.itemId === purchase.id && row.movement === "IN" && !movements.some(reversal => reversal.reverses === row.id));
+  const receivedBalance = round2(inwardRows.reduce((sum, row) => sum + row.quantity, 0));
+  const previousReturns = movements.filter(row => row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.itemId === purchase.id);
+  const returnedBalance = round2(previousReturns.reduce((sum, row) => sum + (row.movement === "OUT" ? row.quantity : row.movement === "IN" ? -row.quantity : 0), 0));
+  const available = round2(receivedBalance - returnedBalance);
+  if (returnedQuantity > available) throw new Error(`Return quantity exceeds available inward stock (${available} ${purchase.unit}).`);
+
+  const taxable = round2(returnedQuantity * purchase.rate);
+  const gst = purchase.quantity > 0 ? round2(purchase.gstAmount * returnedQuantity / purchase.quantity) : 0;
+  const returnAmount = round2(taxable + gst);
+  if (returnAmount <= 0 || returnAmount > round2(purchase.total)) throw new Error("Calculated return amount is invalid.");
+  const returnId = `${purchase.id}-RET-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const movement = createInventoryMovementEntry({
+    sourceId: `GENERAL-PURCHASE-RETURN:${purchase.id}:${returnId}`,
+    itemId: purchase.id, movement: "OUT", quantity: returnedQuantity, unit: purchase.unit,
+    from: "General Purchase Store", reason: `Supplier return against bill ${purchase.billNo || purchase.id}: ${purchase.item}`,
+  });
+  const lines = [
+    { account: `Accounts Payable - ${purchase.supplier.trim()}`, debit: returnAmount, credit: 0 },
+    { account: generalPurchaseIsStockItem(purchase) ? "Inventory" : "Factory Expenses", debit: 0, credit: taxable },
+    ...(gst > 0 ? [{ account: "Input GST (ITC pending review)", debit: 0, credit: gst }] : []),
+  ];
+  const journal = createJournalEntry({
+    sourceId: `GENERAL-PURCHASE-RETURN:${purchase.id}:${returnId}`,
+    sourceModule: "general-purchase", type: "PURCHASE_RETURN", date,
+    description: `Purchase return ${purchase.billNo || purchase.id}: ${returnedQuantity} ${purchase.unit} ${purchase.item}`,
+    lines,
+  });
+  const journalRows = readJournal(storage);
+  commitStorageTransaction(storage, {
+    [MOVEMENT_KEY]: JSON.stringify([...movements, movement]),
+    [JOURNAL_KEY]: JSON.stringify([...journalRows, journal]),
+  }, "general-purchase.return", returnId);
+  return { movement, journal, returnAmount };
+}
+
+/** Reversals are append-only. Call before editing/deleting an already-posted purchase. */
+export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: string): { journalReversed: boolean; stockReversed: number } {
+  const journal = readJournal(storage);
+  const movements = readInventoryMovements(storage);
+  const sourceId = `GENERAL-PURCHASE:${purchaseId}`;
+  const posted = journal.filter(row => (row.sourceId === sourceId && row.type === "PURCHASE") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.type === "PURCHASE_RETURN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) && row.type === "PURCHASE_PAYMENT") || (row.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchaseId}:`) && row.type === "PURCHASE_ADVANCE_ADJUSTMENT"));
+  const stock = movements.filter(row => (row.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && row.movement === "IN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.movement === "OUT"));
+  const nextJournal = [...journal];
+  const nextMovements = [...movements];
+  let journalReversed = false;
+  for (const entry of posted) {
+    if (nextJournal.some(row => row.reverses === entry.id)) continue;
+    nextJournal.push(reverseJournalEntry(entry));
+    journalReversed = true;
+  }
+  for (const movement of stock) {
+    if (nextMovements.some(row => row.reverses === movement.id)) continue;
+    nextMovements.push(reverseInventoryMovementEntry(movement));
+  }
+  if (journalReversed || nextMovements.length !== movements.length) {
+    commitStorageTransaction(storage, {
+      [JOURNAL_KEY]: JSON.stringify(nextJournal),
+      [MOVEMENT_KEY]: JSON.stringify(nextMovements),
+    }, "general-purchase.reverse", purchaseId);
+  }
+  return { journalReversed, stockReversed: nextMovements.length - movements.length };
+}
+
+export type GeneralPurchaseSupplierReconciliation = { supplier: string; billCredits: number; reversalDebits: number; reversalCredits: number; purchaseReturnDebits: number; paymentDebits: number; advanceAdjustments: number; netPayable: number; entries: number };
+
+/** Net supplier liability from General Purchase journal postings, including append-only reversals. */
+export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry[]): GeneralPurchaseSupplierReconciliation[] {
+  const suppliers = new Map<string, GeneralPurchaseSupplierReconciliation>();
+  for (const entry of journal) {
+    if (entry.sourceModule !== "general-purchase") continue;
+    const payable = entry.lines.find(line => line.account.startsWith("Accounts Payable - "));
+    if (!payable) continue;
+    const supplier = payable.account.slice("Accounts Payable - ".length).trim();
+    if (!supplier) continue;
+    const key = supplier.toLocaleLowerCase().replace(/\s+/g, " ");
+    const row = suppliers.get(key) ?? { supplier, billCredits: 0, reversalDebits: 0, reversalCredits: 0, purchaseReturnDebits: 0, paymentDebits: 0, advanceAdjustments: 0, netPayable: 0, entries: 0 };
+    if (entry.type === "PURCHASE") row.billCredits = round2(row.billCredits + payable.credit);
+    else if (entry.type === "PURCHASE_RETURN") row.purchaseReturnDebits = round2(row.purchaseReturnDebits + payable.debit);
+    else if (entry.type === "PURCHASE_PAYMENT") row.paymentDebits = round2(row.paymentDebits + payable.debit);
+    else if (entry.type === "PURCHASE_ADVANCE_ADJUSTMENT") row.advanceAdjustments = round2(row.advanceAdjustments + payable.debit);
+    else if (entry.type === "REVERSAL") {
+      row.reversalDebits = round2(row.reversalDebits + payable.debit);
+      row.reversalCredits = round2(row.reversalCredits + payable.credit);
+    }
+    row.netPayable = round2(row.netPayable + payable.credit - payable.debit);
+    row.entries += 1;
+    suppliers.set(key, row);
+  }
+  return [...suppliers.values()].sort((a, b) => a.supplier.localeCompare(b.supplier));
+}

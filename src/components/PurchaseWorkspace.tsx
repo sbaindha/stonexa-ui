@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BarChart3, Boxes, CalendarDays, FilePlus2, Mountain, Package, Plus, ReceiptText, Search, Trash2, Wallet, Pencil, X } from "lucide-react";
 import type { Language, Role } from "../types";
 import { BlockPurchaseWorkspace } from "./BlockPurchase";
+import { createGeneralPurchaseJournal, generalPurchaseIsStockItem, postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, returnGeneralPurchaseStock, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
+import { readInventoryMovements, readJournal } from "../erpTransactions";
+import { GeneralPurchaseSettlement } from "./GeneralPurchaseSettlement";
 
 type GeneralPurchase = {
   id: string; date: string; supplier: string; billNo: string; category: string; item: string;
@@ -14,6 +17,7 @@ const GENERAL_KEY = "stonexa-general-purchases-v1";
 const MASTER_KEY = "stonexa-master-records-v1";
 const CATEGORIES = ["Raw Material", "Consumables", "Machine Spare Parts", "Tools & Equipment", "Fuel & Lubricants", "Packing Material", "Maintenance", "Office Supplies", "Services", "Other"];
 const todayLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const validIsoDate = (value: string) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const parsed = new Date(`${value}T00:00:00`); return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; };
 const emptyForm = (): GeneralForm => ({
   date: todayLocal(), supplier: "", billNo: "", category: "Consumables", item: "",
   quantity: 1, unit: "Nos", rate: 0, gstMode: "rate", gstRate: 18, gstAmount: 0, notes: ""
@@ -55,6 +59,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [suppliers, setSuppliers] = useState<string[]>(readSupplierNames);
+  const [integrationVersion, setIntegrationVersion] = useState(0);
   const blockRows = useMemo(readBlockPurchases, [tab]);
   useEffect(() => {
     try { localStorage.setItem(GENERAL_KEY, JSON.stringify(generalRows)); }
@@ -78,7 +83,47 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const total = taxable + gst;
   const update = <K extends keyof GeneralForm,>(key: K, value: GeneralForm[K]) => setForm(old => ({ ...old, [key]: value }));
   const openNew = () => { setEditingId(null); setForm(emptyForm()); setNotice(""); setFormOpen(true); };
+  const getReversalImpact = (purchaseId: string) => {
+    const journal = readJournal(localStorage);
+    const movements = readInventoryMovements(localStorage);
+    const activeJournalRows = journal.filter(entry =>
+      (entry.sourceId === `GENERAL-PURCHASE:${purchaseId}` ||
+        entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) ||
+        entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`)) &&
+      !journal.some(reversal => reversal.reverses === entry.id)
+    );
+    const activeStockRows = movements.filter(entry =>
+      (entry.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` ||
+        entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`)) &&
+      !movements.some(reversal => reversal.reverses === entry.id)
+    );
+    return {
+      activeJournalCount: activeJournalRows.length,
+      activeStockCount: activeStockRows.length,
+      activeInwardQuantity: Math.max(0, activeStockRows.reduce((sum, entry) => sum + (entry.movement === "IN" ? entry.quantity : entry.movement === "OUT" ? -entry.quantity : 0), 0)),
+    };
+  };
+  const getReversedStockQuantity = (purchaseId: string) => {
+    const movements = readInventoryMovements(localStorage);
+    const originalInwards = movements.filter(entry =>
+      entry.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && entry.movement === "IN"
+    );
+    return originalInwards.reduce((sum, original) => {
+      const reversal = movements.find(entry => entry.reverses === original.id);
+      return sum + (reversal ? reversal.quantity : 0);
+    }, 0);
+  };
+  const getSupplierReturnedQuantity = (purchaseId: string) => {
+    const movements = readInventoryMovements(localStorage);
+    return movements.filter(entry => entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && entry.movement === "OUT" && !movements.some(reversal => reversal.reverses === entry.id)).reduce((sum, entry) => sum + entry.quantity, 0);
+  };
   const edit = (row: GeneralPurchase) => {
+    const impact = getReversalImpact(row.id);
+    if ((impact.activeJournalCount || impact.activeStockCount) && !window.confirm(
+      hi
+        ? `पुरानी खरीद मात्रा: ${row.quantity} ${row.unit}\nअभी दर्ज Stock Inward: ${impact.activeInwardQuantity} ${row.unit}\nइस Edit पर Stock Reversal: ${impact.activeInwardQuantity} ${row.unit}\nAccounting entries का reversal: ${impact.activeJournalCount}\n\nनई मात्रा भरकर Update Purchase सेव करें। Reversal तभी दर्ज होगा। नई मात्रा का Stock Inward अलग से करना होगा। क्या आगे बढ़ें?`
+        : `Previous purchase quantity: ${row.quantity} ${row.unit}\nCurrently recorded stock inward: ${impact.activeInwardQuantity} ${row.unit}\nStock quantity to reverse: ${impact.activeInwardQuantity} ${row.unit}\nAccounting postings to reverse: ${impact.activeJournalCount}\n\nEnter the revised quantity and save Update Purchase. Reversal occurs only on save. Stock for the revised quantity must be inwarded separately. Continue?`
+    )) return;
     setEditingId(row.id);
     setForm({ date: row.date, supplier: row.supplier, billNo: row.billNo, category: row.category, item: row.item, quantity: row.quantity, unit: row.unit, rate: row.rate, gstMode: row.gstMode, gstRate: row.gstRate, gstAmount: row.gstAmount, notes: row.notes });
     setFormOpen(true); setNotice("");
@@ -87,7 +132,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     event.preventDefault();
     if (!editable) return;
     const quantity = Number(form.quantity), rate = Number(form.rate), enteredGstRate = Number(form.gstRate), enteredGst = Number(form.gstAmount);
-    if (!form.date || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || !form.supplier.trim() || !form.item.trim() ||
+    if (!validIsoDate(form.date) || !form.supplier.trim() || !form.item.trim() ||
         !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(rate) || rate < 0 ||
         (form.gstMode === "rate" && (!Number.isFinite(enteredGstRate) || enteredGstRate < 0 || enteredGstRate > 100)) ||
         (form.gstMode === "manual" && (!Number.isFinite(enteredGst) || enteredGst < 0))) {
@@ -105,16 +150,33 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       quantity, rate, gstRate: form.gstMode === "rate" ? enteredGstRate : 0,
       gstAmount: computedGst, total: computedTaxable + computedGst
     };
+    try {
+      // Validate the replacement journal before reversing the currently posted purchase.
+      createGeneralPurchaseJournal(record);
+      if (editingId) reverseGeneralPurchasePostings(localStorage, editingId);
+      postGeneralPurchaseAccounting(localStorage, record);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Purchase accounting could not be posted.");
+      return;
+    }
+    setIntegrationVersion(value => value + 1);
     setGeneralRows(rows => editingId ? rows.map(row => row.id === editingId ? record : row) : [record, ...rows]);
     setForm(emptyForm()); setFormOpen(false); setEditingId(null);
     setNotice(hi ? (editingId ? "Purchase रिकॉर्ड अपडेट हो गया।" : "General Purchase रिकॉर्ड सेव हो गया।") : (editingId ? "Purchase record updated." : "General Purchase record saved."));
   };
   const remove = (id: string) => {
     if (!editable) return;
-    if (!window.confirm(hi ? "क्या यह Purchase रिकॉर्ड हटाना है?" : "Delete this purchase record?")) return;
+    const impact = getReversalImpact(id);
+    const message = hi
+      ? `क्या यह Purchase रिकॉर्ड हटाना है?\n\nइससे ${impact.activeJournalCount} Accounting posting(s) और ${impact.activeStockCount} Stock movements का append-only reversal दर्ज होगा। मूल entries delete नहीं होंगी।`
+      : `Delete this purchase record?\n\nThis will append reversals for ${impact.activeJournalCount} accounting posting(s) and ${impact.activeStockCount} stock movement(s). Original entries will be retained.`;
+    if (!window.confirm(message)) return;
+    try { reverseGeneralPurchasePostings(localStorage, id); }
+    catch (error) { setNotice(error instanceof Error ? error.message : "Purchase reversal failed."); return; }
+    setIntegrationVersion(value => value + 1);
     setGeneralRows(rows => rows.filter(row => row.id !== id));
     if (editingId === id) { setEditingId(null); setFormOpen(false); setForm(emptyForm()); }
-    setNotice(hi ? "Purchase रिकॉर्ड हटा दिया गया।" : "Purchase record deleted.");
+    setNotice(hi ? "Purchase रिकॉर्ड और संबंधित entries का reversal दर्ज हो गया।" : "Purchase record deleted and related entries reversed.");
   };
   return <section className="purchase-hub">
     <header className="purchase-hub-heading">
@@ -157,8 +219,8 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
         <div className="general-purchase-form-actions"><button type="button" className="secondary-btn" onClick={()=>{setFormOpen(false);setEditingId(null);setForm(emptyForm());}}><X size={15}/>{hi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><Plus size={15}/>{hi ? (editingId ? "अपडेट करें" : "खरीद सेव करें") : (editingId ? "Update Purchase" : "Save Purchase")}</button></div>
       </form>}
       <div className="general-purchase-list-head"><div><h3>{hi ? "खरीद रिकॉर्ड" : "Purchase Records"}</h3><p>{filteredRows.length} {hi ? "रिकॉर्ड" : "records"}</p></div><label className="general-purchase-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={hi ? "सप्लायर, बिल या सामान खोजें" : "Search supplier, bill or item"}/></label></div>
-      <div className="general-purchase-table-wrap"><table className="general-purchase-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "सप्लायर" : "Supplier"}</th><th>{hi ? "बिल नंबर" : "Bill No."}</th><th>{hi ? "श्रेणी / सामान" : "Category / Item"}</th><th>{hi ? "मात्रा" : "Qty"}</th><th>{hi ? "कुल राशि" : "Total"}</th><th>{hi ? "एक्शन" : "Action"}</th></tr></thead><tbody>{filteredRows.map(row=><tr key={row.id}><td>{row.date}</td><td>{row.supplier}</td><td>{row.billNo || "—"}</td><td><b>{row.category}</b><small>{row.item}</small></td><td>{row.quantity} {row.unit}</td><td>{money(row.total)}</td><td><div className="general-purchase-row-actions"><button type="button" className="general-purchase-delete" onClick={()=>edit(row)} disabled={!editable} aria-label={hi ? "रिकॉर्ड एडिट करें" : "Edit purchase record"} title={hi ? "एडिट" : "Edit"}><Pencil size={14}/></button><button type="button" className="general-purchase-delete" onClick={()=>remove(row.id)} disabled={!editable} aria-label={hi ? "रिकॉर्ड हटाएँ" : "Delete purchase record"} title={hi ? "हटाएँ" : "Delete"}><Trash2 size={15}/></button></div></td></tr>)}</tbody></table>{filteredRows.length === 0 && <div className="general-purchase-empty"><Package size={24}/><b>{hi ? "अभी कोई General Purchase रिकॉर्ड नहीं है" : "No general purchase records yet"}</b><span>{hi ? "पहली खरीद दर्ज करने के लिए नई खरीद चुनें।" : "Choose New Purchase to add the first record."}</span></div>}</div>
-      <p className="general-purchase-footnote">{hi ? "यह frontend register है। Stock Inward, Material Issue और accounting voucher integration अभी अलग चरण में बाकी है।" : "Frontend register only. Stock inward, material issue and accounting voucher integration are not connected yet."}</p>
+      <div className="general-purchase-table-wrap"><table className="general-purchase-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "सप्लायर" : "Supplier"}</th><th>{hi ? "बिल नंबर" : "Bill No."}</th><th>{hi ? "श्रेणी / सामान" : "Category / Item"}</th><th>{hi ? "मात्रा" : "Qty"}</th><th>{hi ? "कुल राशि" : "Total"}</th><th>{hi ? "एक्शन" : "Action"}</th></tr></thead><tbody>{filteredRows.map(row=><tr key={row.id}><td>{row.date}</td><td>{row.supplier}</td><td>{row.billNo || "—"}</td><td><b>{row.category}</b><small>{row.item}</small></td><td>{row.quantity} {row.unit}{getReversedStockQuantity(row.id) > 0 && <small className="general-purchase-qty-history">{hi ? `पुराना reversal: ${getReversedStockQuantity(row.id)} ${row.unit}` : `Previously reversed: ${getReversedStockQuantity(row.id)} ${row.unit}`}</small>}{getSupplierReturnedQuantity(row.id) > 0 && <small className="general-purchase-qty-history">{hi ? `Supplier को Return: ${getSupplierReturnedQuantity(row.id)} ${row.unit}` : `Supplier returned: ${getSupplierReturnedQuantity(row.id)} ${row.unit}`}</small>}</td><td>{money(row.total)}</td><td><div className="general-purchase-row-actions">{generalPurchaseIsStockItem(row) && (() => { const movements = readInventoryMovements(localStorage); const inwardRows = movements.filter(m => m.sourceId === `GENERAL-PURCHASE-INWARD:${row.id}` && m.movement === "IN"); const hasActiveInward = inwardRows.some(m => !movements.some(reversal => reversal.reverses === m.id)); return <button type="button" className="secondary-btn" disabled={hasActiveInward} aria-disabled={hasActiveInward} title={hasActiveInward ? (hi ? "इस खरीद का Stock Inward पहले ही दर्ज है" : "Stock inward has already been recorded for this purchase") : (hi ? "प्राप्त स्टॉक दर्ज करें" : "Record received stock")} onClick={()=>{try { receiveGeneralPurchaseStock(localStorage, row); setIntegrationVersion(value=>value+1); setNotice(hi ? "Stock inward दर्ज हो गया।" : "Stock inward recorded."); } catch(error) { setNotice(error instanceof Error ? error.message : "Stock inward failed."); }}}>{hasActiveInward ? "Inward Done" : (hi ? "Stock Inward" : "Stock Inward")}</button>; })()}{generalPurchaseIsStockItem(row) && <button type="button" className="secondary-btn" disabled={getReversalImpact(row.id).activeInwardQuantity <= 0} title={hi ? "Supplier को सामान वापस करें" : "Record supplier return"} onClick={()=>{const raw=window.prompt(hi ? `कितनी मात्रा Supplier को Return की गई? (उपलब्ध स्टॉक: ${getReversalImpact(row.id).activeInwardQuantity} ${row.unit})` : `Return quantity to supplier (available inward: ${getReversalImpact(row.id).activeInwardQuantity} ${row.unit})`); if(raw===null || !raw.trim()) return; const qty=Number(raw); try { const result=returnGeneralPurchaseStock(localStorage,row,qty,todayLocal()); setIntegrationVersion(value=>value+1); setNotice(hi ? `Purchase Return दर्ज: ${qty} ${row.unit} · ${money(result.returnAmount)}` : `Purchase return recorded: ${qty} ${row.unit} · ${money(result.returnAmount)}`); } catch(error) { setNotice(error instanceof Error ? error.message : "Purchase return failed."); } }}>{hi ? "Return" : "Purchase Return"}</button>}<button type="button" className="general-purchase-delete" onClick={()=>edit(row)} disabled={!editable} aria-label={hi ? "रिकॉर्ड एडिट करें" : "Edit purchase record"} title={hi ? "एडिट" : "Edit"}><Pencil size={14}/></button><button type="button" className="general-purchase-delete" onClick={()=>remove(row.id)} disabled={!editable} aria-label={hi ? "रिकॉर्ड हटाएँ" : "Delete purchase record"} title={hi ? "हटाएँ" : "Delete"}><Trash2 size={15}/></button></div></td></tr>)}</tbody></table>{filteredRows.length === 0 && <div className="general-purchase-empty"><Package size={24}/><b>{hi ? "अभी कोई General Purchase रिकॉर्ड नहीं है" : "No general purchase records yet"}</b><span>{hi ? "पहली खरीद दर्ज करने के लिए नई खरीद चुनें।" : "Choose New Purchase to add the first record."}</span></div>}</div>
+      <GeneralPurchaseSettlement purchases={generalRows} suppliers={suppliers} language={language} role={role} version={integrationVersion} />\n      <p className="general-purchase-footnote">{hi ? "Accounting और अलग Stock Inward अब इस ब्राउज़र के transaction journal से जुड़े हैं। Services का stock नहीं बनेगा। Backend / multi-user connection अभी बाकी है।" : "Accounting voucher and explicit Stock Inward are now linked to the local browser transaction journal. Services do not create stock. Backend / multi-user persistence is not connected yet."}</p>
     </div>}
   </section>;
 }
