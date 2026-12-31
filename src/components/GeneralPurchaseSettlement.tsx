@@ -46,13 +46,19 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     });
     const csv = [header, ...data].map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a"); link.href = url; link.download = `stonexa-general-purchase-${kind}.csv`; link.click(); URL.revokeObjectURL(url);
+    const link = document.createElement("a"); link.href = url; link.download = `stonexa-general-purchase-${kind}.csv`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const printReturnRegister = () => {
     document.body.classList.add("stonexa-printing-return-register");
     const cleanup = () => document.body.classList.remove("stonexa-printing-return-register");
     window.addEventListener("afterprint", cleanup, { once: true });
     window.print();
+  };
+  const printPurchaseHistory = () => {
+    document.body.classList.add("stonexa-printing-purchase-history");
+    const cleanup = () => document.body.classList.remove("stonexa-printing-purchase-history");
+    window.addEventListener("afterprint", cleanup, { once: true });
+    try { window.print(); } catch (error) { cleanup(); throw error; }
   };
   const savePayment = () => {
     if (saving) return; setSaving(true);
@@ -155,8 +161,8 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         {!payments.length&&<tr><td colSpan={6} className="module-no-results">No supplier payments recorded.</td></tr>}
       </tbody></table></div>
     </section>
-    <section className="panel module-records">
-      <div className="module-records-head"><div><h2>Complete Purchase Transaction History</h2><p>Original bills, returns, payments, advance adjustments and reversals · {journal.filter(entry=>entry.sourceModule==="general-purchase").length} journal entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("history")}><Download size={15}/> Export Full History</button></div>
+    <section className="panel module-records stonexa-print-target-history">
+      <div className="module-records-head"><div><h2>Complete Purchase Transaction History</h2><p>Original bills, returns, payments, advance adjustments and reversals · {journal.filter(entry=>entry.sourceModule==="general-purchase").length} journal entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("history")}><Download size={15}/> Export Full History</button><button type="button" className="secondary-btn" onClick={printPurchaseHistory}><Printer size={15}/> Print / PDF</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Type</th><th>Journal No.</th><th>Purchase / Source</th><th>Supplier / Account</th><th>Description</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
         {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td></tr>;})}
         {!journal.some(entry=>entry.sourceModule==="general-purchase")&&<tr><td colSpan={8} className="module-no-results">No General Purchase history found.</td></tr>}

@@ -4521,3 +4521,34 @@ button { font:inherit; }
     box-shadow: none !important; break-inside: avoid !important;
   }
 }
+
+/* Print the complete General Purchase journal history as one report. */
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body.stonexa-printing-purchase-history * { visibility: hidden !important; }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history,
+  body.stonexa-printing-purchase-history .stonexa-print-target-history * { visibility: visible !important; }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history {
+    position: absolute !important; inset: 0 auto auto 0 !important;
+    width: 100% !important; max-width: none !important; margin: 0 !important;
+    padding: 0 !important; border: 0 !important; box-shadow: none !important;
+    background: #fff !important; color: #111 !important; overflow: visible !important;
+  }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history button { display: none !important; }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history .module-table-wrap {
+    width: 100% !important; max-height: none !important; overflow: visible !important;
+  }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history table {
+    width: 100% !important; min-width: 0 !important; table-layout: auto !important;
+    border-collapse: collapse !important; font-size: 7.5pt !important;
+  }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history th,
+  body.stonexa-printing-purchase-history .stonexa-print-target-history td {
+    color: #111 !important; white-space: normal !important; overflow-wrap: anywhere !important;
+    padding: 5px 4px !important; border: 1px solid #aaa !important;
+  }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history thead { display: table-header-group !important; }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history h2 { color: #111 !important; font-size: 15pt !important; }
+  body.stonexa-printing-purchase-history .stonexa-print-target-history p { color: #444 !important; }
+}
