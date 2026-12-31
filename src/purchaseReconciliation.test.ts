@@ -48,6 +48,25 @@ describe("purchase bill and creditor reconciliation", () => {
   it("ignores draft purchases and inwarded rows without bills", () => {
     expect(buildPurchaseReconciliation([{ status: "Draft", supplierBill: { invoiceNo: "X" } }, { status: "Inwarded" }])).toHaveLength(0);
   });
+
+  it("detects duplicate invoices across Block and General Purchase while keeping different suppliers separate", () => {
+    const block = buildPurchaseReconciliation([{ id: "B-1", status: "Inwarded", supplier: "ABC Stones", supplierBill: { invoiceNo: "INV-77", taxableAmount: "100", gstRate: "0", freight: "0", freightMode: "purchase_bill" } }]);
+    const issues = auditDuplicatePurchaseAndSupplierMappings(block, [
+      { id: "GP-1", supplier: " abc   stones ", invoiceNo: "inv-77", module: "General Purchase" },
+      { id: "GP-2", supplier: "Other Supplier", invoiceNo: "INV-77", module: "General Purchase" },
+    ], []);
+    expect(issues.filter(issue => issue.issue.includes("Duplicate supplier invoice"))).toHaveLength(2);
+    expect(issues.some(issue => issue.purchaseId === "GP-2")).toBe(false);
+  });
+
+  it("detects a purchase journal posted to the wrong supplier account", () => {
+    const block = buildPurchaseReconciliation([{ id: "B-2", status: "Inwarded", supplier: "Correct Supplier", supplierBill: { invoiceNo: "INV-2", taxableAmount: "100", gstRate: "0", freight: "0", freightMode: "purchase_bill" } }]);
+    const journalEntry: JournalEntry = { id: "JV-WRONG", sourceId: "B-2", sourceModule: "purchase", type: "PURCHASE", date: "2026-01-01", description: "Purchase", createdAt: "2026-01-01T00:00:00.000Z", lines: [{ account: "Inventory", debit: 100, credit: 0 }, { account: "Accounts Payable - Wrong Supplier", debit: 0, credit: 100 }] };
+    const issues = auditDuplicatePurchaseAndSupplierMappings(block, [], [journalEntry]);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].issue).toContain("Supplier account mapping mismatch");
+  });
+
 });
 
 
