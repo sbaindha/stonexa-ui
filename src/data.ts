@@ -113,7 +113,7 @@ export const moduleDemo: Partial<Record<Page,DemoModule>> = {
   dispatch:{metrics:["Vehicles in transit","Delivered today","Pending loading"],columns:["LR NUMBER","CUSTOMER","VEHICLE","DESTINATION","STATUS","DATE"],rows:[["LR-8111","Shree Marbles","RJ-08 TX 4412","Jaipur","In Transit","27 Dec 2026"],["LR-8112","Arihant Stones","RJ-14 UB 9021","Delhi","Delivered","27 Dec 2026"],["LR-8113","Royal Buildmart","RJ-08 PA 3350","Ahmedabad","Pending","27 Dec 2026"]],action:"New dispatch"},
   enquiries:{metrics:["Open enquiries","Enquiries today","Converted orders"],columns:["ENQUIRY ID","CUSTOMER","REQUIREMENT","QTY","STATUS","DATE"],rows:[["ENQ-201","Hotel Shree Palace","Black Galaxy counter slabs","300 sq.ft","Open","27 Dec 2026"],["ENQ-202","BuildCorp Ltd","Tan Brown tiles bulk","800 sq.ft","Follow-up","27 Dec 2026"],["ENQ-203","Metro Developers","Absolute Black slabs","150 sq.ft","Converted","26 Dec 2026"]],action:"New enquiry"},
   attendance:{metrics:["Present today","On leave today","Total employees"],columns:["EMPLOYEE","DEPARTMENT","SHIFT","STATUS","DATE","CHECK-IN"],rows:[["Ramesh Kumar","Production","A","Present","27 Dec 2026","08:02 AM"],["Mohan Lal","Production","A","Present","27 Dec 2026","08:15 AM"],["Suresh Sharma","Supervision","General","On Leave","27 Dec 2026","—"]],action:"Mark attendance"},
-  payroll:{metrics:["Salary paid","Pending payroll","Total payroll (₹)"],columns:["EMPLOYEE","ROLE","EARNINGS","DEDUCTIONS","NET PAY","STATUS"],rows:[["Ramesh Kumar","Operator","₹ 18,000","₹ 1,800","₹ 16,200","Paid"],["Mohan Lal","Operator","₹ 17,000","₹ 1,700","₹ 15,300","Paid"],["Suresh Sharma","Supervisor","₹ 32,000","₹ 3,200","₹ 28,800","Pending"]],action:"Generate payroll"},
+  payroll:{metrics:["Salary paid","Pending payroll","Total payroll (₹)"],columns:["EMPLOYEE","ROLE","EARNINGS","DEDUCTIONS","NET PAY","STATUS","PAY PERIOD"],rows:[["Ramesh Kumar","Operator","₹ 18,000","₹ 1,800","₹ 16,200","Paid","Dec 2026"],["Mohan Lal","Operator","₹ 17,000","₹ 1,700","₹ 15,300","Paid","Dec 2026"],["Suresh Sharma","Supervisor","₹ 32,000","₹ 3,200","₹ 28,800","Pending","Dec 2026"]],action:"Generate payroll"},
   ledger:{metrics:["Total entries","Pending reconciliation","Reconciled entries"],columns:["DATE","ACCOUNT HEAD","DEBIT (₹)","CREDIT (₹)","BALANCE (₹)","STATUS"],rows:[["27 Dec 2026","Shree Marbles (Debtor)","₹ 5,04,000","—","₹ 5,04,000","Pending","RC-SEED-0081","504000"],["27 Dec 2026","Shree Granite Suppliers (Creditor)","—","₹ 4,80,000","₹ 4,80,000","Reconciled","JV-SEED-0081","480000"],["26 Dec 2026","Electricity (Expense)","₹ 32,500","—","₹ 32,500","Reconciled","EX-SEED-0032","32500"]],action:"New entry"},
   gst:{metrics:["Pending returns","Returns filed","GST payable (₹)"],columns:["RETURN","PERIOD","TAXABLE VALUE","GST (₹)","STATUS","DUE DATE"],rows:[["GSTR-1","Nov 2026","₹ 18,40,000","₹ 2,20,800","Filed","11 Dec 2026"],["GSTR-3B","Nov 2026","₹ 18,40,000","₹ 2,20,800","Filed","20 Dec 2026"],["GSTR-1","Dec 2026","₹ 9,60,000","₹ 1,15,200","Pending","11 Jan 2027"]],action:"New GST return"},
   roles:{metrics:["Roles configured","Active users","Permissions pending"],columns:["ROLE","ACCESS LEVEL","MODULES","USERS","STATUS","UPDATED"],rows:[["Owner","Full access","All modules","1","Active","27 Dec 2026"],["Supervisor","Factory operations","Operations","3","Active","26 Dec 2026"],["Operator","Production tasks","Polishing, tasks","12","Active","26 Dec 2026"]],action:"New role"},
@@ -438,12 +438,21 @@ export function quotationRowForEnquiry(rows: string[][], enq: string[], validTil
 }
 
 export function payrollVoucherRowForPayroll(rows: string[][], pay: string[], date: string): string[] | null {
-  const party = pay[0] ?? "";
+  const party = (pay[0] ?? "").trim();
   const amount = parseFloat((pay[4] ?? "").replace(/[^0-9.-]/g, "")) || 0;
   if (!party || amount <= 0) return null;
-  if (rows.some(r => r[1] === party && r[2] === "Salary payment" && (parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === amount)) return null;
-  const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^PY-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 64);
-  return ["PY-" + String(max + 1).padStart(4, "0"), party, "Salary payment", "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", date || "—", "Posted"];
+  const datePeriod = /([A-Za-z]{3})\s+(\d{4})/.exec(date)?.slice(1).join(" ") || date.trim();
+  const period = (pay[6] ?? "").trim() || datePeriod;
+  const description = `Salary payment - ${period}`;
+  if (rows.some(row => row[1] === party && row[2] === description)) return null;
+  const hasLegacySamePeriod = rows.some(row => {
+    if (row[1] !== party || row[2] !== "Salary payment" ||
+        (parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) !== amount) return false;
+    return /([A-Za-z]{3})\s+(\d{4})/.exec(row[5] ?? "")?.slice(1).join(" ") === period;
+  });
+  if (hasLegacySamePeriod) return null;
+  const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^PY-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 64);
+  return ["PY-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", date || "—", "Posted"];
 }
 
 export function blockCostingComputed(row: string[]): { total: string; perSqFt: string } {

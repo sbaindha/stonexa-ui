@@ -91,7 +91,7 @@ export const metricHi: Record<string,string> = {
 };
 
 export const colHi: Record<string,string> = {
-    "PO NUMBER":"PO नंबर","SUPPLIER":"सप्लायर","MATERIAL":"सामग्री","QUANTITY":"मात्रा","STATUS":"स्थिति","DATE":"तारीख",
+    "PO NUMBER":"PO नंबर","PAY PERIOD":"वेतन अवधि","SUPPLIER":"सप्लायर","MATERIAL":"सामग्री","QUANTITY":"मात्रा","STATUS":"स्थिति","DATE":"तारीख",
     "BLOCK ID":"ब्लॉक ID","GRANITE":"ग्रेनाइट","DIMENSIONS (FT)":"माप (फीट)","WEIGHT":"वजन","YARD LOCATION":"यार्ड लोकेशन",
     "JOB ID":"जॉब ID","SLAB / BATCH":"स्लैब / बैच","POLISHING TYPE":"पॉलिशिंग प्रकार","MACHINE":"मशीन","ASSIGNED TO":"आवंटित",
     "SLAB ID":"स्लैब ID","FINISH / LOCATION":"फिनिश / लोकेशन","DIMENSIONS":"माप","THICKNESS":"मोटाई","QC ID":"QC ID",
