@@ -636,6 +636,12 @@ describe("polishing deep-check (v0.26)", () => {
   });
 });
 
+describe("sales invoice amount labeling", () => {
+  it("clearly identifies the invoice input as taxable value before GST", () => {
+    expect(moduleDemo.invoices?.columns[2]).toBe("TAXABLE AMOUNT (₹)");
+  });
+});
+
 describe("hindi coverage (v0.27)", () => {
   it("every moduleDemo metric has a Hindi label", () => {
     for (const m of Object.values(moduleDemo)) {
