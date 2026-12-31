@@ -1059,6 +1059,26 @@ describe("manual voucher reversal", () => {
     expect(accountingReversalVoucherRow([original, reversal as string[]], original, "31 Dec 2026")).toBeNull();
   });
 });
+describe("expense reversal decimal precision", () => {
+  it("reverses the exact paise amount in voucher, journal and party ledger", () => {
+    const original = ["EX-DEC-1", "Electricity", "Factory utility expense", "₹32,500.75", "UPI", "26 Dec 2026", "Posted"];
+    const originalJournal = journalEntryForVoucher(original);
+    const reversal = accountingReversalVoucherRow([original], original, "31 Dec 2026");
+    expect(reversal?.[3]).toBe("₹32,500.75");
+    const reversalJournal = reversal ? journalEntryForVoucher(reversal) : null;
+    expect(originalJournal?.lines).toEqual([
+      { account: "Expense - Electricity", debit: 32500.75, credit: 0 },
+      { account: "Cash / Bank", debit: 0, credit: 32500.75 },
+    ]);
+    expect(reversalJournal?.lines).toEqual([
+      { account: "Expense - Electricity", debit: 0, credit: 32500.75 },
+      { account: "Cash / Bank", debit: 32500.75, credit: 0 },
+    ]);
+    const originalLedger = ledgerRowForVoucher([], original);
+    const reversalLedger = reversal ? ledgerRowForVoucher(originalLedger ? [originalLedger] : [], reversal) : null;
+    expect(reversalLedger?.[7]).toBe("0");
+  });
+});
 describe("accounting-impact record guards", () => {
   it("protects issued invoices but allows the normal Issued to Paid transition", () => {
     const issued = ["INV-1", "ABC Stones", "₹11,200", "Issued", "31 Dec 2026", "15 Jan 2027", "12"];
