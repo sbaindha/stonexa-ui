@@ -48,6 +48,12 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = `stonexa-general-purchase-${kind}.csv`; link.click(); URL.revokeObjectURL(url);
   };
+  const printReturnRegister = () => {
+    document.body.classList.add("stonexa-printing-return-register");
+    const cleanup = () => document.body.classList.remove("stonexa-printing-return-register");
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.print();
+  };
   const savePayment = () => {
     if (saving) return; setSaving(true);
     const purchase = purchases.find(row => row.id === activeId);
@@ -135,8 +141,8 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         {!advances.length&&<tr><td colSpan={6} className="module-no-results">No supplier advances recorded.</td></tr>}
       </tbody></table></div>
     </section>
-    <section className="panel module-records">
-      <div className="module-records-head"><div><h2>Purchase Return Register</h2><p>{returns.length} active supplier return vouchers</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("returns")}><Download size={15}/> Export CSV</button><button type="button" className="secondary-btn" onClick={()=>window.print()}><Printer size={15}/> Print / PDF</button></div>
+    <section className="panel module-records stonexa-print-target">
+      <div className="module-records-head"><div><h2>Purchase Return Register</h2><p>{returns.length} active supplier return vouchers</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("returns")}><Download size={15}/> Export CSV</button><button type="button" className="secondary-btn" onClick={printReturnRegister}><Printer size={15}/> Print / PDF</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Return Date</th><th>Return No.</th><th>Supplier</th><th>Purchase No.</th><th>Return Details</th><th>Return Amount</th></tr></thead><tbody>
         {returns.map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{journalNumber(entry.id)}</td><td>{line?.account.replace("Accounts Payable - ","")}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td></tr>;})}
         {!returns.length&&<tr><td colSpan={6} className="module-no-results">No supplier returns recorded.</td></tr>}
