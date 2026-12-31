@@ -999,8 +999,8 @@ describe("manual voucher reversal", () => {
     expect(reversal).toEqual(["RV-0001", "Electricity", "Reversal of Factory utility expense [EX-0032]", "₹32,500", "UPI", "31 Dec 2026", "Posted"]);
     const journal = reversal ? journalEntryForVoucher(reversal) : null;
     expect(journal?.lines).toEqual([
-      { account: "Cash / Bank", debit: 32500, credit: 0 },
       { account: "Expense - Electricity", debit: 0, credit: 32500 },
+      { account: "Cash / Bank", debit: 32500, credit: 0 },
     ]);
     expect(accountingReversalVoucherRow([original, reversal as string[]], original, "31 Dec 2026")).toBeNull();
   });
