@@ -150,7 +150,8 @@ export function accountingReversalVoucherRow(rows: string[][], original: string[
   const description = `Reversal of ${transaction} [${originalId}]`;
   if (rows.some(row => row[2] === description)) return null;
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^RV-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
-  return ["RV-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), original[4] || "Reversal", date, "Posted"];
+  const formatMoney = (value: number) => "₹" + (Math.round(value * 100) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return ["RV-" + String(max + 1).padStart(4, "0"), party, description, formatMoney(amount), original[4] || "Reversal", date, "Posted"];
 }
 
 export function moduleAccountingLockReason(page: string, row: string[], nextRow?: string[]): ModuleAccountingLockReason | null {
