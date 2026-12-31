@@ -146,7 +146,7 @@ export function CreditorLedger({ language }: { language: Language }) {
     } catch { /* invalid local register is handled by its own module */ }
     return auditDuplicatePurchaseAndSupplierMappings(reconciliation, general, journal);
   }, [reconciliation, journal, refresh]);
-  const exceptions = useMemo(() => buildReconciliationExceptions(reconciliation, ledgerMatches, journalVerification, purchaseCrossReferenceIssues), [reconciliation, ledgerMatches, journalVerification, purchaseCrossReferenceIssues]);
+  const exceptions = useMemo(() => buildReconciliationExceptions(reconciliation, ledgerMatches, journalVerification, [...purchaseCrossReferenceIssues, ...duplicateAndMappingIssues]), [reconciliation, ledgerMatches, journalVerification, purchaseCrossReferenceIssues, duplicateAndMappingIssues]);
   const partyOptions = useMemo(() => {
     const map = new Map<string, { id: string; name: string; type: string }>();
     entries.forEach(e => map.set(e.partyId, { id: e.partyId, name: e.party, type: e.type }));
