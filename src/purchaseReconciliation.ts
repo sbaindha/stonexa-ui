@@ -2,7 +2,7 @@ import { calculateAdvanceBalances } from "./advanceAdjustments";
 import { validateJournalLines, type JournalEntry } from "./erpTransactions";
 import { billStatutoryAmounts, draftBills, type GstTreatment } from "./phase2Purchase";
 
-export type ReconciliationPayment = { amount?: string | number; isAdvance?: boolean };
+export type ReconciliationPayment = { amount?: string | number; isAdvance?: boolean; accountingVoucherId?: string };
 export type ReconciliationAdvanceAdjustment = { amount?: string | number; reversedAt?: string };
 export type ReconciliationDraft = {
   id?: string;
@@ -11,6 +11,9 @@ export type ReconciliationDraft = {
   status?: string;
   supplierBill?: {
     invoiceNo?: string;
+    accountingVoucherId?: string;
+    transporterVoucherId?: string;
+    tdsVoucherId?: string;
     billDate?: string;
     taxableAmount?: string | number;
     gstRate?: string | number;
@@ -27,8 +30,8 @@ export type ReconciliationDraft = {
     tdsSection?: string;
   };
   supplierBills?: ReconciliationDraft["supplierBill"][];
-  purchaseReturns?: Array<{ amount?: string | number }>;
-  supplierNotes?: Array<{ kind?: string; amount?: string | number; billId?: string }>;
+  purchaseReturns?: Array<{ amount?: string | number; accountingVoucherId?: string }>;
+  supplierNotes?: Array<{ kind?: string; amount?: string | number; billId?: string; accountingVoucherId?: string }>;
   payments?: ReconciliationPayment[];
   advanceAdjustments?: ReconciliationAdvanceAdjustment[];
   transporterPayments?: ReconciliationPayment[];
@@ -57,6 +60,10 @@ export type ReconciliationRow = {
   transporterPaid: number;
   transporterOutstanding: number;
   warnings: string[];
+  /** Active supplier-side journal voucher source IDs stored on the purchase draft. */
+  journalSourceIds?: string[];
+  /** Active transporter-side journal voucher source IDs stored on the purchase draft. */
+  transporterJournalSourceIds?: string[];
 };
 const amount = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n) && n > 0 ? n : 0; };
 const key = (v: string) => v.trim().toLocaleLowerCase().replace(/\s+/g, " ");
@@ -111,6 +118,16 @@ export function buildPurchaseReconciliation(drafts: ReconciliationDraft[]): Reco
     const invoiceNo = bills.map(item => item.bill.invoiceNo?.trim()).filter(Boolean).join(", ");
     const transporterBillNo = bills.map(item => item.bill.transporterBillNo?.trim()).filter(Boolean).join(", ");
     const transporter = bills.map(item => item.bill.transporterName?.trim()).filter(Boolean).join(", ");
+    const journalSourceIds = [
+      ...bills.flatMap(item => [item.bill.accountingVoucherId, item.bill.tdsVoucherId]),
+      ...(d.payments || []).map(payment => payment.accountingVoucherId),
+      ...(d.purchaseReturns || []).map(item => item.accountingVoucherId),
+      ...(d.supplierNotes || []).map(item => item.accountingVoucherId),
+    ].filter((id): id is string => typeof id === "string" && id.trim() !== "");
+    const transporterJournalSourceIds = [
+      ...bills.map(item => item.bill.transporterVoucherId),
+      ...(d.transporterPayments || []).map(payment => payment.accountingVoucherId),
+    ].filter((id): id is string => typeof id === "string" && id.trim() !== "");
     const warnings: string[] = [];
     if (!validFreightMode) warnings.push("Invalid freight billing mode");
     if (!validGstRate) warnings.push("Invalid GST rate");
@@ -133,7 +150,7 @@ export function buildPurchaseReconciliation(drafts: ReconciliationDraft[]): Reco
       itcAmount: itc, tdsAmount: tds, returnsAmount: round(returnsAmount),
       debitNotesAmount: round(debitNotes), creditNotesAmount: round(creditNotes),
       transporter: transporter || (separateFreight ? "Unmapped transporter" : "—"), transporterBillNo,
-      transporterPayable, transporterPaid, transporterOutstanding, warnings,
+      transporterPayable, transporterPaid, transporterOutstanding, warnings, journalSourceIds, transporterJournalSourceIds,
     };
   });
 }
@@ -289,17 +306,37 @@ export function auditPurchaseJournalCrossReferences(rows: ReconciliationRow[], j
   const purchaseRows = rows.filter(row => row.purchaseId && row.purchaseId !== "—");
   const purchaseEntries = journal.filter(entry => ["purchase", "blockpurchase", "block-purchase"].includes(String(entry.sourceModule || "").toLowerCase()));
   const entriesBySource = new Map<string, JournalEntry[]>();
+  const allEntriesBySource = new Map<string, JournalEntry[]>();
+  for (const entry of journal) {
+    const source = String(entry.sourceId || "").trim();
+    if (source) allEntriesBySource.set(source, [...(allEntriesBySource.get(source) || []), entry]);
+  }
   for (const entry of purchaseEntries) {
     const source = String(entry.sourceId || "").trim();
     if (!source) { issues.push({ supplier: "—", purchaseId: entry.id, issue: "Purchase journal entry has no source purchase reference" }); continue; }
     entriesBySource.set(source, [...(entriesBySource.get(source) || []), entry]);
   }
+  const payableFor = (entries: JournalEntry[]) => round2(entries.reduce((sum, entry) => sum + (entry.lines || []).reduce((lineSum, line) => /^accounts payable - /i.test(line.account.trim()) ? lineSum + (Number(line.credit) || 0) - (Number(line.debit) || 0) : lineSum, 0), 0));
   for (const row of purchaseRows) {
-    const linked = entriesBySource.get(row.purchaseId) || [];
-    if (!linked.length) { issues.push({ supplier: row.supplier, purchaseId: row.purchaseId, issue: "Missing purchase journal posting or source reference" }); continue; }
-    const payable = linked.reduce((sum, entry) => sum + (entry.lines || []).reduce((lineSum, line) => /^accounts payable - /i.test(line.account.trim()) ? lineSum + (Number(line.credit) || 0) - (Number(line.debit) || 0) : lineSum, 0), 0);
-    const expected = round2(row.supplierPayable - row.supplierPaid);
-    if (Math.abs(round2(payable) - expected) > 0.005) issues.push({ supplier: row.supplier, purchaseId: row.purchaseId, issue: `Purchase journal payable mismatch (journal ₹${moneyText(round2(payable))}, expected outstanding ₹${moneyText(expected)})` });
+    const linked = row.journalSourceIds?.length
+      ? [...new Set(row.journalSourceIds)].flatMap(source => allEntriesBySource.get(source) || [])
+      : entriesBySource.get(row.purchaseId) || [];
+    if (!linked.length) { issues.push({ supplier: row.supplier, purchaseId: row.purchaseId, issue: "Missing purchase journal posting or source reference" }); }
+    else {
+      const payable = payableFor(linked);
+      const expected = round2(row.supplierPayable - row.supplierPaid);
+      if (Math.abs(round2(payable) - expected) > 0.005) issues.push({ supplier: row.supplier, purchaseId: row.purchaseId, issue: `Purchase journal payable mismatch (journal ₹${moneyText(round2(payable))}, expected outstanding ₹${moneyText(expected)})` });
+    }
+    if (row.transporterJournalSourceIds !== undefined && (row.transporterPayable > 0.005 || row.transporterPaid > 0.005)) {
+      const transporterEntries = [...new Set(row.transporterJournalSourceIds)].flatMap(source => allEntriesBySource.get(source) || []);
+      if (!transporterEntries.length) {
+        issues.push({ supplier: row.transporter, purchaseId: row.purchaseId, issue: "Missing transporter journal posting or source reference" });
+      } else {
+        const payable = payableFor(transporterEntries);
+        const expected = round2(row.transporterPayable - row.transporterPaid);
+        if (Math.abs(payable - expected) > 0.005) issues.push({ supplier: row.transporter, purchaseId: row.purchaseId, issue: `Transporter journal payable mismatch (journal ₹${moneyText(payable)}, expected outstanding ₹${moneyText(expected)})` });
+      }
+    }
   }
   return issues;
 }
@@ -331,21 +368,29 @@ export function auditDuplicatePurchaseAndSupplierMappings(
   }
 
   const blockById = new Map(blockRows.map(row => [row.purchaseId, row]));
+  const blockVoucherMappings = new Map<string, { purchaseId: string; expectedSupplier: string }>();
+  for (const row of blockRows) {
+    for (const sourceId of row.journalSourceIds || []) blockVoucherMappings.set(sourceId, { purchaseId: row.purchaseId, expectedSupplier: row.supplier });
+    if (row.transporter && row.transporter !== "—") {
+      for (const sourceId of row.transporterJournalSourceIds || []) blockVoucherMappings.set(sourceId, { purchaseId: row.purchaseId, expectedSupplier: row.transporter });
+    }
+  }
   const generalById = new Map(generalRows.map(row => [row.id, row]));
   for (const entry of journal) {
     const module = String(entry.sourceModule || "").toLowerCase();
+    const explicitBlockMapping = blockVoucherMappings.get(String(entry.sourceId || ""));
     const mapping = module === "general-purchase"
       ? (() => {
           const match = String(entry.sourceId || "").match(/^GENERAL-PURCHASE(?:-RETURN|-PAYMENT|-ADVANCE-ALLOCATION)?:([^:]+)/);
           const purchaseId = match?.[1] || "";
           return { purchaseId, expectedSupplier: generalById.get(purchaseId)?.supplier || "" };
         })()
-      : ["purchase", "blockpurchase", "block-purchase"].includes(module)
+      : explicitBlockMapping || (["purchase", "blockpurchase", "block-purchase"].includes(module)
         ? (() => {
             const purchaseId = String(entry.sourceId || "");
             return { purchaseId, expectedSupplier: blockById.get(purchaseId)?.supplier || "" };
           })()
-        : null;
+        : null);
     if (!mapping) continue;
     const { purchaseId, expectedSupplier } = mapping;
     if (!expectedSupplier) continue;

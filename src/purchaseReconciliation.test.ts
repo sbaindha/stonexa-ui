@@ -198,4 +198,30 @@ describe("v0.69 reconciliation closure", () => {
     expect(issues.some(issue => issue.purchaseId === "P-MISSING" && issue.issue.includes("Missing purchase journal"))).toBe(true);
     expect(issues.some(issue => issue.purchaseId === "P-MISMATCH" && issue.issue.includes("payable mismatch"))).toBe(true);
   });
+  it("links Block Purchase supplier and transporter voucher IDs to journal payables", () => {
+    const [row] = buildPurchaseReconciliation([{
+      id: "BP-REF-1", status: "Inwarded", supplier: "ABC Stones",
+      supplierBill: {
+        invoiceNo: "INV-REF-1", taxableAmount: "1000", gstRate: "0", freight: "100",
+        freightMode: "transporter_bill", transporterName: "Fast Freight", transporterBillNo: "TR-REF-1",
+        accountingVoucherId: "JV-SUP-1", transporterVoucherId: "JV-TR-1",
+      },
+      payments: [{ amount: "200", accountingVoucherId: "PV-SUP-1" }],
+      transporterPayments: [{ amount: "40", accountingVoucherId: "PV-TR-1" }],
+    }]);
+    const journal: JournalEntry[] = [
+      { id: "J-1", sourceId: "JV-SUP-1", sourceModule: "blockPurchase", type: "SUPPLIER_BILL", date: "2026-12-31", description: "Supplier bill", createdAt: "2026-12-31T00:00:00.000Z", lines: [{ account: "Inventory", debit: 1000, credit: 0 }, { account: "Accounts Payable - ABC Stones", debit: 0, credit: 1000 }] },
+      { id: "J-2", sourceId: "PV-SUP-1", sourceModule: "blockPurchase", type: "Supplier payment", date: "2026-12-31", description: "Supplier payment", createdAt: "2026-12-31T00:00:00.000Z", lines: [{ account: "Accounts Payable - ABC Stones", debit: 200, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: 200 }] },
+      { id: "J-3", sourceId: "JV-TR-1", sourceModule: "blockPurchase", type: "TRANSPORTER_BILL", date: "2026-12-31", description: "Transporter bill", createdAt: "2026-12-31T00:00:00.000Z", lines: [{ account: "Freight Expense", debit: 100, credit: 0 }, { account: "Accounts Payable - Fast Freight", debit: 0, credit: 100 }] },
+      { id: "J-4", sourceId: "PV-TR-1", sourceModule: "blockPurchase", type: "Transporter payment", date: "2026-12-31", description: "Transporter payment", createdAt: "2026-12-31T00:00:00.000Z", lines: [{ account: "Accounts Payable - Fast Freight", debit: 40, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: 40 }] },
+    ];
+    expect(row.journalSourceIds).toEqual(["JV-SUP-1", "PV-SUP-1"]);
+    expect(row.transporterJournalSourceIds).toEqual(["JV-TR-1", "PV-TR-1"]);
+    expect(auditPurchaseJournalCrossReferences([row], journal)).toEqual([]);
+    const wrongSupplier = journal.map(entry => entry.id === "J-1"
+      ? { ...entry, lines: [{ account: "Inventory", debit: 1000, credit: 0 }, { account: "Accounts Payable - Wrong Supplier", debit: 0, credit: 1000 }] }
+      : entry);
+    expect(auditDuplicatePurchaseAndSupplierMappings([row], [], wrongSupplier).some(issue => issue.issue.includes("Supplier account mapping mismatch"))).toBe(true);
+  });
+
 });
