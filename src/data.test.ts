@@ -779,6 +779,17 @@ describe('invoices deep-check (v0.35)', () => {
     expect(voucher?.[1]).toBe('Arihant Stones');
     expect(salesInvoiceVoucherRowForInvoice([...(seedAcc()), voucher!], invoice)).toBeNull();
   });
+  it('aggregates GST when an existing Pending invoice is first issued, exactly once', () => {
+    const pending = ['INV-7012', 'ABC Stones', '₹ 10,000', 'Pending', '31 Dec 2026', '15 Jan 2027', '18'];
+    const issued = [...pending];
+    issued[3] = 'Issued';
+    const voucher = salesInvoiceVoucherRowForInvoice([], issued);
+    expect(voucher?.[2]).toBe('Sales invoice INV-7012');
+    const gstAfterFirstPosting = applyInvoiceToGst([], issued);
+    expect(gstAfterFirstPosting[0]).toEqual(['GSTR-1', 'Dec 2026', '₹10,000', '₹1,800', 'Pending', '11 Jan 2027']);
+    // A second save finds the existing voucher, so the caller must not aggregate again.
+    expect(salesInvoiceVoucherRowForInvoice([voucher!], issued)).toBeNull();
+  });
   it('posts invoice receivable/revenue separately from cash receipt', () => {
     const invoice = salesInvoiceVoucherRowForInvoice([], ['INV-7001', 'ABC Stones', '₹ 10,000', 'Issued', '31 Dec 2026', '15 Jan 2027']);
     const receipt = voucherRowForInvoice(invoice ? [invoice] : [], ['INV-7001', 'ABC Stones', '₹ 10,000', 'Paid', '31 Dec 2026', '15 Jan 2027']);

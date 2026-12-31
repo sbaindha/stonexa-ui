@@ -290,9 +290,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         setNotice(isHindi ? `Voucher और Journal सेव नहीं हुए: ${error instanceof Error ? error.message : "जाँचें"}` : `Voucher and journal were not saved: ${error instanceof Error ? error.message : "please review"}`);
         return;
       }
-    } else if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
-      const gstRows = readStoredRowsOrSeed("stonexa-module-gst-v1", (moduleDemo.gst?.rows ?? []).map(r => [...r]));
-      writeStoredRows("stonexa-module-gst-v1", applyInvoiceToGst(gstRows, vals));
     } else if (page === "enquiries" && vals[4] === "Converted") { const quotRows = readStoredRowsOrSeed("stonexa-module-quotations-v1", (moduleDemo.quotations?.rows ?? []).map(r => [...r])); const validTill = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const qr = quotationRowForEnquiry(quotRows, vals, validTill); if (qr) writeStoredRows("stonexa-module-quotations-v1", [...quotRows, qr]);
     } else if (page === "quotations" && vals[5] === "Accepted") {
       const salesRows = readStoredRowsOrSeed("stonexa-module-sales-v1", (moduleDemo.sales?.rows ?? []).map(r => [...r]));
@@ -343,8 +340,15 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
       const accountingKey = "stonexa-module-accounting-v1";
       const ledgerKey = "stonexa-module-ledger-v1";
+      const gstKey = "stonexa-module-gst-v1";
       const accRows = readStoredRowsOrSeed(accountingKey, (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
       const invoiceVoucher = salesInvoiceVoucherRowForInvoice(accRows, vals);
+      // Aggregate GST only when the invoice voucher is first created. Keeping this
+      // inside the same storage transaction prevents Pending -> Issued/Paid edits
+      // from missing GST and prevents a failed journal post from leaving GST alone.
+      const gstRows = invoiceVoucher
+        ? applyInvoiceToGst(readStoredRowsOrSeed(gstKey, (moduleDemo.gst?.rows ?? []).map(r => [...r])), vals)
+        : null;
       const afterInvoice = invoiceVoucher ? [...accRows, invoiceVoucher] : accRows;
       const receiptVoucher = vals[3] === "Paid" ? voucherRowForInvoice(afterInvoice, vals) : null;
       const newVouchers = [invoiceVoucher, receiptVoucher].filter((row): row is string[] => row !== null);
@@ -367,6 +371,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
           postJournalEntriesWithChanges(window.localStorage, journalEntries, {
             [accountingKey]: JSON.stringify([...afterInvoice, ...(receiptVoucher ? [receiptVoucher] : [])]),
             [ledgerKey]: JSON.stringify(nextLedger),
+            ...(gstRows ? { [gstKey]: JSON.stringify(gstRows) } : {}),
           }, "sales.invoice.accounting.sync", vals[0] || "invoice");
         } catch (error) {
           extraNotice = isHindi
