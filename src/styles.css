@@ -4362,8 +4362,8 @@ button { font:inherit; }
   .bp-inward-table-wrap .module-table td:nth-child(5)::before { content: "Weight"; }
   .bp-inward-table-wrap .module-table td:nth-child(6)::before { content: "Quality"; }
   .bp-inward-table-wrap .module-table td:nth-child(7)::before { content: "Permanent ID"; }
-  .bp-inward-table-wrap .module-table td:nth-child(4) { flex-wrap: wrap; }
+  .bp-inward-table-wrap .module-table td:nth-child(4) { flex-wrap: nowrap; }
   .bp-inward-table-wrap .bp-inward-field { flex: 1 1 auto; min-width: 0; width: auto; }
-  .bp-inward-table-wrap input.bp-inward-field[type="number"] { flex: 1 1 52px; width: auto; }
+  .bp-inward-table-wrap input.bp-inward-field[type="number"] { flex: 1 1 0; width: auto; min-width: 0; }
   .bp-inward-table-wrap select.bp-inward-field { flex: 1 1 auto; width: auto; }
 }
