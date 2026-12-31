@@ -5,7 +5,7 @@ import type { GeneralPurchasePosting } from "../generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
 import {
   allocateGeneralPurchaseAdvance, generalPurchaseOutstanding, generalPurchaseSupplierAdvanceBalance,
-  listGeneralPurchaseAdvances, listGeneralPurchasePayments, postGeneralPurchaseAdvance, postGeneralPurchasePayment,
+  listGeneralPurchaseAdvances, listGeneralPurchasePayments, postGeneralPurchaseAdvance, postGeneralPurchasePayment, reverseGeneralPurchaseSettlement,
   type GeneralPurchasePaymentMode,
 } from "../generalPurchasePayments";
 
@@ -98,6 +98,17 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     } catch (error) { setNotice(error instanceof Error ? error.message : "Advance adjustment failed."); }
     finally { setSaving(false); }
   };
+  const reverseSettlement = (entryId: string) => {
+    if (!editable || saving) return;
+    if (!window.confirm(hi ? "इस transaction को reverse करना है? Original entry delete नहीं होगी; reversal audit history में दर्ज होगा।" : "Reverse this transaction? The original entry will remain and the reversal will be added to the audit history.")) return;
+    setSaving(true);
+    try {
+      const reversal = reverseGeneralPurchaseSettlement(localStorage, entryId, today());
+      setNotice(`Transaction reversed · ${journalNumber(entryId)} · ${reversal.documentNo || "RV"}`);
+      setRefresh(value => value + 1);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Transaction reversal failed."); }
+    finally { setSaving(false); }
+  };
   const purchaseForEntry = (sourceId: string) => sourceId.match(/^GENERAL-PURCHASE-(?:RETURN|PAYMENT|ADVANCE-ALLOCATION):([^:]+):/)?.[1] ?? sourceId.match(/^GENERAL-PURCHASE:(.+?)(?::REV:|$)/)?.[1] ?? sourceId.replace(/^GENERAL-PURCHASE:/, "");
   const accountLine = (entry: typeof journal[number]) => entry.lines.find(line => line.account.startsWith("Accounts Payable - ") || line.account.startsWith("Supplier Advances - "));
   // Human-readable numbers are presentation-only; original IDs remain unchanged for accounting links.
@@ -170,9 +181,9 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     </section>
     <section className="panel module-records stonexa-print-target-history">
       <div className="module-records-head"><div><h2>Complete Purchase Transaction History</h2><p>Original bills, returns, payments, advance adjustments and reversals · {journal.filter(entry=>entry.sourceModule==="general-purchase").length} journal entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("history")}><Download size={15}/> Export Full History</button><button type="button" className="secondary-btn" onClick={printPurchaseHistory}><Printer size={15}/> Print / PDF</button></div>
-      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Type</th><th>Journal No.</th><th>Purchase / Source</th><th>Supplier / Account</th><th>Description</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
-        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td></tr>;})}
-        {!journal.some(entry=>entry.sourceModule==="general-purchase")&&<tr><td colSpan={8} className="module-no-results">No General Purchase history found.</td></tr>}
+      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Type</th><th>Journal No.</th><th>Purchase / Source</th><th>Supplier / Account</th><th>Description</th><th>Debit</th><th>Credit</th><th>Action</th></tr></thead><tbody>
+        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);const reversible=["PURCHASE_PAYMENT","PURCHASE_ADVANCE","PURCHASE_ADVANCE_ADJUSTMENT"].includes(entry.type);const reversed=journal.some(row=>row.type==="REVERSAL"&&row.reverses===entry.id);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td><td>{editable&&reversible&&!reversed?<button type="button" className="secondary-btn" disabled={saving} onClick={()=>reverseSettlement(entry.id)}>Reverse</button>:reversed?"Reversed":"—"}</td></tr>;})}
+        {!journal.some(entry=>entry.sourceModule==="general-purchase")&&<tr><td colSpan={9} className="module-no-results">No General Purchase history found.</td></tr>}
       </tbody></table></div>
     </section>
     <section className="panel module-records stonexa-print-target-stock">
