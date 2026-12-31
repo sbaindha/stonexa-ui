@@ -16,7 +16,8 @@ type PartyMasterRow = { id?: number; name?: string; type?: string; status?: stri
 const GENERAL_KEY = "stonexa-general-purchases-v1";
 const MASTER_KEY = "stonexa-master-records-v1";
 const CATEGORIES = ["Raw Material", "Consumables", "Machine Spare Parts", "Tools & Equipment", "Fuel & Lubricants", "Packing Material", "Maintenance", "Office Supplies", "Services", "Other"];
-const todayLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };\nconst validIsoDate = (value: string) => { if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false; const parsed = new Date(`${value}T00:00:00`); return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; };
+const todayLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const validIsoDate = (value: string) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const parsed = new Date(`${value}T00:00:00`); return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; };
 const emptyForm = (): GeneralForm => ({
   date: todayLocal(), supplier: "", billNo: "", category: "Consumables", item: "",
   quantity: 1, unit: "Nos", rate: 0, gstMode: "rate", gstRate: 18, gstAmount: 0, notes: ""
