@@ -1,0 +1,118 @@
+import {
+  commitStorageTransaction,
+  createJournalEntry,
+  createInventoryMovementEntry,
+  readInventoryMovements,
+  readJournal,
+  reverseInventoryMovementEntry,
+  reverseJournalEntry,
+  type InventoryMovement,
+  type JournalEntry,
+} from "./erpTransactions";
+
+export type GeneralPurchasePosting = {
+  id: string;
+  date: string;
+  supplier: string;
+  billNo: string;
+  category: string;
+  item: string;
+  quantity: number;
+  unit: string;
+  rate: number;
+  gstAmount: number;
+  total: number;
+};
+
+export const GENERAL_PURCHASE_POSTINGS_KEY = "stonexa-general-purchase-postings-v1";
+const JOURNAL_KEY = "stonexa-accounting-journal-v1";
+const MOVEMENT_KEY = "stonexa-inventory-movements-v1";
+const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+export function generalPurchaseIsStockItem(purchase: Pick<GeneralPurchasePosting, "category" | "unit">): boolean {
+  return purchase.category.trim().toLowerCase() !== "services" && purchase.unit.trim().toLowerCase() !== "service";
+}
+
+export function createGeneralPurchaseJournal(purchase: GeneralPurchasePosting): JournalEntry {
+  const taxable = round2(purchase.quantity * purchase.rate);
+  const gst = round2(purchase.gstAmount);
+  const total = round2(purchase.total);
+  if (!purchase.id.trim() || !purchase.supplier.trim() || !purchase.item.trim() ||
+      !Number.isFinite(taxable) || taxable < 0 || !Number.isFinite(gst) || gst < 0 ||
+      !Number.isFinite(total) || total <= 0 || Math.abs(round2(taxable + gst - total)) > 0.01) {
+    throw new Error("Invalid General Purchase totals; accounting entry was not created.");
+  }
+  const debitAccount = generalPurchaseIsStockItem(purchase) ? "Inventory" : "Factory Expenses";
+  const lines = [
+    { account: debitAccount, debit: taxable, credit: 0 },
+    ...(gst > 0 ? [{ account: "Input GST (ITC pending review)", debit: gst, credit: 0 }] : []),
+    { account: `Accounts Payable - ${purchase.supplier.trim()}`, debit: 0, credit: total },
+  ];
+  return createJournalEntry({
+    sourceId: `GENERAL-PURCHASE:${purchase.id}`,
+    sourceModule: "general-purchase",
+    type: "PURCHASE",
+    date: purchase.date,
+    description: `General purchase ${purchase.billNo || purchase.id}: ${purchase.item.trim()}`,
+    lines,
+  });
+}
+
+/** Posts the bill once. Stock is intentionally not increased here; physical receipt is a separate action. */
+export function postGeneralPurchaseAccounting(storage: Storage, purchase: GeneralPurchasePosting): JournalEntry {
+  const journal = readJournal(storage);
+  const sourceId = `GENERAL-PURCHASE:${purchase.id}`;
+  if (journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE")) {
+    throw new Error("This General Purchase is already posted to accounting.");
+  }
+  const entry = createGeneralPurchaseJournal(purchase);
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]) }, "general-purchase.accounting.post", purchase.id);
+  return entry;
+}
+
+/** Records physical receipt separately; services can never create stock movements. */
+export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, receivedQuantity = purchase.quantity): InventoryMovement | null {
+  if (!generalPurchaseIsStockItem(purchase)) return null;
+  if (!Number.isFinite(receivedQuantity) || receivedQuantity <= 0 || receivedQuantity > purchase.quantity) {
+    throw new Error("Received quantity must be positive and cannot exceed the purchased quantity.");
+  }
+  const rows = readInventoryMovements(storage);
+  const sourceId = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
+  if (rows.some(row => row.sourceId === sourceId && row.itemId === purchase.id && row.movement === "IN")) {
+    throw new Error("Stock inward has already been recorded for this purchase.");
+  }
+  const movement = createInventoryMovementEntry({
+    sourceId, itemId: purchase.id, movement: "IN", quantity: receivedQuantity, unit: purchase.unit,
+    to: "General Purchase Store", reason: `Received against bill ${purchase.billNo || purchase.id}: ${purchase.item}`,
+  });
+  commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, movement]) }, "general-purchase.stock.inward", purchase.id);
+  return movement;
+}
+
+/** Reversals are append-only. Call before editing/deleting an already-posted purchase. */
+export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: string): { journalReversed: boolean; stockReversed: number } {
+  const journal = readJournal(storage);
+  const movements = readInventoryMovements(storage);
+  const sourceId = `GENERAL-PURCHASE:${purchaseId}`;
+  const posted = journal.filter(row => row.sourceId === sourceId && row.type === "PURCHASE");
+  const stock = movements.filter(row => row.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && row.movement === "IN");
+  const nextJournal = [...journal];
+  const nextMovements = [...movements];
+  let journalReversed = false;
+  for (const entry of posted) {
+    if (nextJournal.some(row => row.reverses === entry.id)) continue;
+    nextJournal.push(reverseJournalEntry(entry));
+    journalReversed = true;
+  }
+  for (const movement of stock) {
+    if (nextMovements.some(row => row.reverses === movement.id)) continue;
+    nextMovements.push(reverseInventoryMovementEntry(movement));
+  }
+  if (journalReversed || nextMovements.length !== movements.length) {
+    commitStorageTransaction(storage, {
+      [JOURNAL_KEY]: JSON.stringify(nextJournal),
+      [MOVEMENT_KEY]: JSON.stringify(nextMovements),
+    }, "general-purchase.reverse", purchaseId);
+  }
+  return { journalReversed, stockReversed: nextMovements.length - movements.length };
+}
