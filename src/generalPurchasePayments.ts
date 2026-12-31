@@ -161,10 +161,10 @@ export function reverseGeneralPurchaseSettlement(storage: Storage, entryId: stri
   }
   if (original.type === "PURCHASE_ADVANCE") {
     const advanceLine = original.lines.find(line => line.account.startsWith("Supplier Advances - "));
-    const normalizedAccount = advanceLine?.account.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+    const normalizedAccount = advanceLine?.account.trim().toLocaleLowerCase().replace(/\s+/g, " ");
     const hasActiveAllocations = normalizedAccount && rows.some(entry =>
       entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_ADVANCE_ADJUSTMENT" &&
-      entry.lines.some(line => line.account.trim().toLocaleLowerCase().replace(/\\s+/g, " ") === normalizedAccount) &&
+      entry.lines.some(line => line.account.trim().toLocaleLowerCase().replace(/\s+/g, " ") === normalizedAccount) &&
       !rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)
     );
     if (hasActiveAllocations) {
