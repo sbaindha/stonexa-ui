@@ -1,7 +1,7 @@
 /** Escapes CSV fields and neutralizes spreadsheet formula injection in untrusted text. */
 export function csvCell(value: string | number | boolean | null | undefined): string {
   let text = value === null || value === undefined ? "" : String(value);
-  if (typeof value === "string" && /^[\\u0000-\\u0020]*[=+\\-@]/.test(text)) text = "'" + text;
+  if (typeof value === "string" && /^[\u0000-\u0020]*[=+\-@]/.test(text)) text = "'" + text;
   return `"${text.replace(/"/g, '""')}"`;
 }
 
