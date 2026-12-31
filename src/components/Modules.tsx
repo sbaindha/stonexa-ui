@@ -230,7 +230,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         const nextRows = dispatchSlabsForQty(inventoryRows, qty);
         const selected = inventoryRows.filter((row, index) => row[5] === "Available" && nextRows[index]?.[5] === "Dispatched");
         const areaOf = (row: string[]) => {
-          const dimensions = (row[3] ?? "").match(/\\d+(?:\\.\\d+)?/g)?.map(Number) ?? [];
+          const dimensions = (row[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
           return dimensions.length >= 2 ? dimensions[0] * dimensions[1] : 0;
         };
         const dispatchedArea = selected.reduce((sum, row) => sum + areaOf(row), 0);
