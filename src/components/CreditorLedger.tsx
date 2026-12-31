@@ -5,7 +5,7 @@ import type { Language } from "../types";
 import { PageHeading, StatCard } from "./ui";
 import { isDateRangeValid } from "../validation";
 import { useDebouncedValue } from "../performance";
-import { auditPurchaseJournalCrossReferences, buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "../purchaseReconciliation";
+import { auditDuplicatePurchaseAndSupplierMappings, auditPurchaseJournalCrossReferences, buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "../purchaseReconciliation";
 import { generalPurchaseSupplierAdvanceBalance, listGeneralPurchaseAdvances } from "../generalPurchasePayments";
 import { readJournal, type JournalEntry } from "../erpTransactions";
 import { buildGeneralPurchaseSupplierReconciliation } from "../generalPurchaseIntegration";
@@ -137,6 +137,15 @@ export function CreditorLedger({ language }: { language: Language }) {
   const generalPurchaseTotals = useMemo(() => generalPurchaseReconciliation.reduce((sum, row) => ({ bills: sum.bills + row.billCredits, reversals: sum.reversals + row.reversalDebits, reversalCredits: sum.reversalCredits + row.reversalCredits, returns: sum.returns + row.purchaseReturnDebits, payments: sum.payments + row.paymentDebits, advanceAdjustments: sum.advanceAdjustments + row.advanceAdjustments, net: sum.net + row.netPayable }), { bills: 0, reversals: 0, reversalCredits: 0, returns: 0, payments: 0, advanceAdjustments: 0, net: 0 }), [generalPurchaseReconciliation]);
   const journalVerification = useMemo(() => verifyJournalBalance(journal), [journal]);
   const purchaseCrossReferenceIssues = useMemo(() => auditPurchaseJournalCrossReferences(reconciliation, journal), [reconciliation, journal]);
+  const duplicateAndMappingIssues = useMemo(() => {
+    let general: Array<{ id: string; supplier: string; invoiceNo: string; module: "General Purchase" }> = [];
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem("stonexa-general-purchases-v1") || "[]");
+      if (Array.isArray(value)) general = value.filter(row => !!row && typeof row === "object" && typeof row.id === "string" && typeof row.supplier === "string" && typeof row.billNo === "string")
+        .map(row => ({ id: row.id, supplier: row.supplier, invoiceNo: row.billNo, module: "General Purchase" as const }));
+    } catch { /* invalid local register is handled by its own module */ }
+    return auditDuplicatePurchaseAndSupplierMappings(reconciliation, general, journal);
+  }, [reconciliation, journal, refresh]);
   const exceptions = useMemo(() => buildReconciliationExceptions(reconciliation, ledgerMatches, journalVerification, purchaseCrossReferenceIssues), [reconciliation, ledgerMatches, journalVerification, purchaseCrossReferenceIssues]);
   const partyOptions = useMemo(() => {
     const map = new Map<string, { id: string; name: string; type: string }>();
