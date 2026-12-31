@@ -368,21 +368,29 @@ export function auditDuplicatePurchaseAndSupplierMappings(
   }
 
   const blockById = new Map(blockRows.map(row => [row.purchaseId, row]));
+  const blockVoucherMappings = new Map<string, { purchaseId: string; expectedSupplier: string }>();
+  for (const row of blockRows) {
+    for (const sourceId of row.journalSourceIds || []) blockVoucherMappings.set(sourceId, { purchaseId: row.purchaseId, expectedSupplier: row.supplier });
+    if (row.transporter && row.transporter !== "—") {
+      for (const sourceId of row.transporterJournalSourceIds || []) blockVoucherMappings.set(sourceId, { purchaseId: row.purchaseId, expectedSupplier: row.transporter });
+    }
+  }
   const generalById = new Map(generalRows.map(row => [row.id, row]));
   for (const entry of journal) {
     const module = String(entry.sourceModule || "").toLowerCase();
+    const explicitBlockMapping = blockVoucherMappings.get(String(entry.sourceId || ""));
     const mapping = module === "general-purchase"
       ? (() => {
           const match = String(entry.sourceId || "").match(/^GENERAL-PURCHASE(?:-RETURN|-PAYMENT|-ADVANCE-ALLOCATION)?:([^:]+)/);
           const purchaseId = match?.[1] || "";
           return { purchaseId, expectedSupplier: generalById.get(purchaseId)?.supplier || "" };
         })()
-      : ["purchase", "blockpurchase", "block-purchase"].includes(module)
+      : explicitBlockMapping || (["purchase", "blockpurchase", "block-purchase"].includes(module)
         ? (() => {
             const purchaseId = String(entry.sourceId || "");
             return { purchaseId, expectedSupplier: blockById.get(purchaseId)?.supplier || "" };
           })()
-        : null;
+        : null);
     if (!mapping) continue;
     const { purchaseId, expectedSupplier } = mapping;
     if (!expectedSupplier) continue;
