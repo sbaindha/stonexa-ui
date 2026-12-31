@@ -84,22 +84,21 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const getReversalImpact = (purchaseId: string) => {
     const journal = readJournal(localStorage);
     const movements = readInventoryMovements(localStorage);
-    const activeJournalCount = journal.filter(entry =>
-      entry.sourceId === `GENERAL-PURCHASE:${purchaseId}` && entry.type === "PURCHASE" &&
+    const activeJournalRows = journal.filter(entry =>
+      (entry.sourceId === `GENERAL-PURCHASE:${purchaseId}` ||
+        entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) ||
+        entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`)) &&
       !journal.some(reversal => reversal.reverses === entry.id)
-    ).length;
-    const activeStockCount = movements.filter(entry =>
-      entry.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && entry.movement === "IN" &&
-      !movements.some(reversal => reversal.reverses === entry.id)
-    ).length;
+    );
     const activeStockRows = movements.filter(entry =>
-      entry.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && entry.movement === "IN" &&
+      (entry.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` ||
+        entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`)) &&
       !movements.some(reversal => reversal.reverses === entry.id)
     );
     return {
-      activeJournalCount,
-      activeStockCount,
-      activeInwardQuantity: Math.max(0, activeStockRows.reduce((sum, entry) => sum + entry.quantity, 0) - movements.filter(entry => entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && entry.itemId === purchaseId).reduce((sum, entry) => sum + (entry.movement === "OUT" ? entry.quantity : entry.movement === "IN" ? -entry.quantity : 0), 0)),
+      activeJournalCount: activeJournalRows.length,
+      activeStockCount: activeStockRows.length,
+      activeInwardQuantity: Math.max(0, activeStockRows.reduce((sum, entry) => sum + (entry.movement === "IN" ? entry.quantity : entry.movement === "OUT" ? -entry.quantity : 0), 0)),
     };
   };
   const getReversedStockQuantity = (purchaseId: string) => {
@@ -167,8 +166,8 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     if (!editable) return;
     const impact = getReversalImpact(id);
     const message = hi
-      ? `क्या यह Purchase रिकॉर्ड हटाना है?\n\nइससे ${impact.activeJournalCount} Accounting posting(s) और ${impact.activeStockCount} Stock Inward(s) का append-only reversal दर्ज होगा। मूल entries delete नहीं होंगी।`
-      : `Delete this purchase record?\n\nThis will append reversals for ${impact.activeJournalCount} accounting posting(s) and ${impact.activeStockCount} stock inward(s). Original entries will be retained.`;
+      ? `क्या यह Purchase रिकॉर्ड हटाना है?\n\nइससे ${impact.activeJournalCount} Accounting posting(s) और ${impact.activeStockCount} Stock movements का append-only reversal दर्ज होगा। मूल entries delete नहीं होंगी।`
+      : `Delete this purchase record?\n\nThis will append reversals for ${impact.activeJournalCount} accounting posting(s) and ${impact.activeStockCount} stock movement(s). Original entries will be retained.`;
     if (!window.confirm(message)) return;
     try { reverseGeneralPurchasePostings(localStorage, id); }
     catch (error) { setNotice(error instanceof Error ? error.message : "Purchase reversal failed."); return; }
