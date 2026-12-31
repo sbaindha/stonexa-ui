@@ -46,7 +46,15 @@ export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPu
   if (!validDate(input.date)) throw new Error("Enter a valid payment date.");
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
   if (!["Cash", "Bank", "UPI", "Cheque", "NEFT/RTGS"].includes(input.mode)) throw new Error("Select a valid payment mode.");
-  const rows = readJournal(storage), outstanding = generalPurchaseOutstanding(rows, purchase.id);
+  const rows = readJournal(storage);
+  const purchasePosting = rows.find(entry => entry.sourceId === `GENERAL-PURCHASE:${purchase.id}` && entry.type === "PURCHASE" &&
+    !rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id));
+  if (!purchasePosting) throw new Error("Payment requires an active posted purchase bill.");
+  const payable = purchasePosting.lines.find(line => line.account.startsWith("Accounts Payable - "));
+  if (!payable || normalizeSupplier(payable.account.slice("Accounts Payable - ".length)) !== normalizeSupplier(purchase.supplier)) {
+    throw new Error("Purchase supplier does not match its accounting bill.");
+  }
+  const outstanding = generalPurchaseOutstanding(rows, purchase.id);
   if (outstanding <= 0) throw new Error("There is no outstanding amount against this purchase.");
   if (amount > outstanding) throw new Error(`Payment exceeds outstanding amount (${outstanding.toFixed(2)}).`);
   const paymentId = `${purchase.id}-PAY-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -107,6 +115,13 @@ export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: Gener
   if (!validDate(date)) throw new Error("Enter a valid adjustment date.");
   if (!Number.isFinite(value) || value <= 0) throw new Error("Adjustment amount must be greater than zero.");
   const rows = readJournal(storage);
+  const purchasePosting = rows.find(entry => entry.sourceId === `GENERAL-PURCHASE:${purchase.id}` && entry.type === "PURCHASE" &&
+    !rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id));
+  if (!purchasePosting) throw new Error("Advance allocation requires an active posted purchase bill.");
+  const payable = purchasePosting.lines.find(line => line.account.startsWith("Accounts Payable - "));
+  if (!payable || normalizeSupplier(payable.account.slice("Accounts Payable - ".length)) !== normalizeSupplier(purchase.supplier)) {
+    throw new Error("Purchase supplier does not match its accounting bill.");
+  }
   const available = generalPurchaseSupplierAdvanceBalance(rows, purchase.supplier);
   const advanceAccount = findSupplierAdvanceAccount(rows, purchase.supplier);
   const outstanding = generalPurchaseOutstanding(rows, purchase.id);
