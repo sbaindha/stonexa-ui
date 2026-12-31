@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { journalEntryForVoucher } from "./erpTransactions";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
@@ -763,6 +764,20 @@ describe('invoices deep-check (v0.35)', () => {
     expect(voucher?.[2]).toBe('Sales invoice INV-5098');
     expect(voucher?.[1]).toBe('Arihant Stones');
     expect(salesInvoiceVoucherRowForInvoice([...(seedAcc()), voucher!], invoice)).toBeNull();
+  });
+  it('posts invoice receivable/revenue separately from cash receipt', () => {
+    const invoice = salesInvoiceVoucherRowForInvoice([], ['INV-7001', 'ABC Stones', '₹ 10,000', 'Issued', '31 Dec 2026', '15 Jan 2027']);
+    const receipt = voucherRowForInvoice(invoice ? [invoice] : [], ['INV-7001', 'ABC Stones', '₹ 10,000', 'Paid', '31 Dec 2026', '15 Jan 2027']);
+    const invoiceEntry = invoice ? journalEntryForVoucher(invoice) : null;
+    const receiptEntry = receipt ? journalEntryForVoucher(receipt) : null;
+    expect(invoiceEntry?.lines).toEqual([
+      { account: 'Accounts Receivable - ABC Stones', debit: 10000, credit: 0 },
+      { account: 'Sales Revenue', debit: 0, credit: 10000 },
+    ]);
+    expect(receiptEntry?.lines).toEqual([
+      { account: 'Cash / Bank', debit: 10000, credit: 0 },
+      { account: 'Accounts Receivable - ABC Stones', debit: 0, credit: 10000 },
+    ]);
   });
 });
 
