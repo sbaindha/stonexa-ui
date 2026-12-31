@@ -62,9 +62,8 @@ export function createGeneralPurchaseJournal(purchase: GeneralPurchasePosting): 
 export function postGeneralPurchaseAccounting(storage: Storage, purchase: GeneralPurchasePosting): JournalEntry {
   const journal = readJournal(storage);
   const sourceId = `GENERAL-PURCHASE:${purchase.id}`;
-  if (journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE")) {
-    throw new Error("This General Purchase is already posted to accounting.");
-  }
+  const activePurchasePosting = journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !journal.some(reversal => reversal.reverses === row.id));
+  if (activePurchasePosting) throw new Error("This General Purchase is already posted to accounting.");
   const entry = createGeneralPurchaseJournal(purchase);
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]) }, "general-purchase.accounting.post", purchase.id);
   return entry;
@@ -78,9 +77,8 @@ export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralP
   }
   const rows = readInventoryMovements(storage);
   const sourceId = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
-  if (rows.some(row => row.sourceId === sourceId && row.itemId === purchase.id && row.movement === "IN")) {
-    throw new Error("Stock inward has already been recorded for this purchase.");
-  }
+  const activeInward = rows.some(row => row.sourceId === sourceId && row.itemId === purchase.id && row.movement === "IN" && !rows.some(reversal => reversal.reverses === row.id));
+  if (activeInward) throw new Error("Stock inward has already been recorded for this purchase.");
   const movement = createInventoryMovementEntry({
     sourceId, itemId: purchase.id, movement: "IN", quantity: receivedQuantity, unit: purchase.unit,
     to: "General Purchase Store", reason: `Received against bill ${purchase.billNo || purchase.id}: ${purchase.item}`,
