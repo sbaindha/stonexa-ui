@@ -45,6 +45,32 @@ describe("frontend local backup", () => {
   });
 });
 
+describe("backup restore recovery", () => {
+  it("restores the previous records when a storage write fails during import", () => {
+    class FailingOnceStorage extends MemoryStorage {
+      private failNextImportWrite = true;
+      setItem(key: string, value: string) {
+        if (key === "stonexa-module-new-v1" && this.failNextImportWrite) {
+          this.failNextImportWrite = false;
+          throw new Error("quota exceeded");
+        }
+        super.setItem(key, value);
+      }
+    }
+    const storage = new FailingOnceStorage();
+    storage.setItem("stonexa-session-v1", JSON.stringify({ loggedIn: true }));
+    storage.setItem("stonexa-module-old-v1", JSON.stringify([{ id: "keep" }]));
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2026-12-31",
+      data: { "stonexa-module-new-v1": JSON.stringify([{ id: "new" }]) },
+    });
+    const result = restoreLocalBackup(backup, storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-module-old-v1")).toContain("keep");
+    expect(storage.getItem("stonexa-module-new-v1")).toBeNull();
+    expect(storage.getItem("stonexa-session-v1")).toContain("true");
+  });
+});
 // v2 integrity metadata detects accidental edits before any local data is replaced.
 describe('backup integrity metadata', () => {
   it('round-trips a checksummed v2 backup', () => {

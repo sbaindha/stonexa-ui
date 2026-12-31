@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { createPortal } from "react-dom";
 import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert, Scale, IndianRupee, Wallet, Layers, TrendingUp, Receipt } from "lucide-react";
 import type { Language, Role } from "../types";
+import { buildCsv } from "../csvExport";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById, writeStoredRows } from "../data";
 import { commitStorageTransaction, createInventoryMovementEntry, createJournalEntry, journalEntryForVoucher, postInventoryMovement, postJournalEntry, readInventoryMovements, readJournal, reverseInventoryMovementEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
@@ -364,7 +365,6 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
     return [...grouped.values()].sort((a,b)=>a.supplier.localeCompare(b.supplier));
   }, [reportRows]);
   const exportCsv = (kind: "purchase" | "blocks") => {
-    const escapeCsv = (value: unknown) => `"${String(value ?? "").replace(/"/g, '""')}"`;
     const rows: string[][] = kind === "purchase" ? [
       ["Purchase No", "Date", "Supplier", "Granite", "Location", "Status", "Rate INR per TON", "Block Count", "Weight TON", "Block Valuation INR", "Invoice Total INR", "Additional Expenses INR", "Paid INR", "Outstanding INR", "Transporter Paid INR", "Transporter Outstanding INR"],
       ...reportRows.map(row => { const ton = row.blocks.reduce((sum, block) => sum + (Number(block.weightTon) || 0), 0); const valuation = blockPurchaseValue(ton, Number(row.rate)); const summary = phase2Summary(row); const invoice = summary.bills.reduce((s, b) => s + b.invoiceTotal, 0); const displayExpenses = Math.max(0, summary.grossPayable - invoice); const paid = effectiveSupplierPaid(row); const transporterPaid = (row.transporterPayments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0); return [row.id,row.date,row.supplier,canonicalGranite(row.granite),row.location,row.status,row.rate,String(row.blocks.length),ton.toFixed(3),valuation.toFixed(2),invoice.toFixed(2),displayExpenses.toFixed(2),paid.toFixed(2),summary.supplierOutstanding.toFixed(2),transporterPaid.toFixed(2),summary.transporterOutstanding.toFixed(2)]; })
@@ -372,7 +372,7 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
       ["Purchase No", "Permanent Block ID", "Temporary ID", "Supplier", "Granite", "Supplier Mark", "Length FT", "Width FT", "Height FT", "Volume CFT", "Weight TON", "Quality", "Inward Status"],
       ...reportRows.flatMap(row => row.blocks.map(block => [row.id,block.permanentBlockId || "",block.id,row.supplier,canonicalGranite(row.granite),block.supplierMark,block.length,block.width,block.height,(Number(block.length)*Number(block.width)*Number(block.height)).toFixed(2),block.weightTon,block.quality,row.status]))
     ];
-    const csv = "\uFEFF" + rows.map(row => row.map(escapeCsv).join(",")).join("\r\n");
+    const csv = "\uFEFF" + buildCsv(rows);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = kind === "purchase" ? "stonexa-purchase-report.csv" : "stonexa-block-wise-report.csv"; anchor.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
