@@ -13,7 +13,7 @@ type PurchaseRow = GeneralPurchasePosting & { gstMode?: "rate" | "manual"; gstRa
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
-export function GeneralPurchaseSettlement({ purchases, language, role, version }: { purchases: PurchaseRow[]; language: Language; role: Role; version: number }) {
+export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames = [], language, role, version }: { purchases: PurchaseRow[]; suppliers?: string[]; language: Language; role: Role; version: number }) {
   const hi = language === "hi", editable = role !== "worker";
   const [refresh, setRefresh] = useState(0), [activeId, setActiveId] = useState("");
   const [date, setDate] = useState(today), [amount, setAmount] = useState("");
@@ -28,7 +28,7 @@ export function GeneralPurchaseSettlement({ purchases, language, role, version }
   const returns = useMemo(() => journal.filter(entry => entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
   const advances = useMemo(() => listGeneralPurchaseAdvances(journal), [journal]);
-  const suppliers = [...new Set(purchases.map(p => p.supplier.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+  const suppliers = [...new Set([...supplierNames, ...purchases.map(p => p.supplier.trim())].map(name=>name.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   const outstandingRows = purchases.map(purchase => ({
     purchase, outstanding: generalPurchaseOutstanding(journal, purchase.id),
     advance: generalPurchaseSupplierAdvanceBalance(journal, purchase.supplier),
