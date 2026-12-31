@@ -560,7 +560,7 @@ export function payrollVoucherRowForPayroll(rows: string[][], pay: string[], dat
   const gross = parseFloat((pay[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
   const deductions = parseFloat((pay[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
   const net = parseFloat((pay[4] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (!party || gross <= 0 || net <= 0 || deductions < 0 || Math.abs(gross - deductions - net) > 1) return null;
+  if (!party || gross <= 0 || net <= 0 || deductions < 0 || Math.abs(gross - deductions - net) > 0.01) return null;
   const datePeriod = /([A-Za-z]{3})\s+(\d{4})/.exec(date)?.slice(1).join(" ") || date.trim();
   const period = (pay[6] ?? "").trim() || datePeriod;
   const description = `Salary payment - ${period}`;
@@ -572,7 +572,8 @@ export function payrollVoucherRowForPayroll(rows: string[][], pay: string[], dat
   });
   if (hasLegacySamePeriod) return null;
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^PY-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 64);
-  return ["PY-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(net).toLocaleString("en-IN"), "Bank transfer", date || "—", "Posted", String(Math.round(gross * 100) / 100), String(Math.round(deductions * 100) / 100)];
+  const formatMoney = (value: number) => "₹" + (Math.round(value * 100) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return ["PY-" + String(max + 1).padStart(4, "0"), party, description, formatMoney(net), "Bank transfer", date || "—", "Posted", String(Math.round(gross * 100) / 100), String(Math.round(deductions * 100) / 100)];
 }
 
 /** Builds a payroll reversal voucher using the gross/deduction split stored on the original voucher. */
@@ -587,7 +588,8 @@ export function payrollReversalVoucherRowForPayroll(rows: string[][], original: 
   const description = `Reversal of ${transaction}`;
   if (rows.some(row => row[2] === description)) return null;
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^PYR-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
-  return ["PYR-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(net).toLocaleString("en-IN"), original[4] || "Bank transfer", date || "—", "Posted", String(gross), String(deductions)];
+  const formatMoney = (value: number) => "₹" + (Math.round(value * 100) / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return ["PYR-" + String(max + 1).padStart(4, "0"), party, description, formatMoney(net), original[4] || "Bank transfer", date || "—", "Posted", String(gross), String(deductions)];
 }
 
 export function blockCostingComputed(row: string[]): { total: string; perSqFt: string } {
