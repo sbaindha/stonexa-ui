@@ -112,7 +112,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       !journal.some(reversal => reversal.reverses === entry.id)
     );
     const activeStockRows = movements.filter(entry =>
-      (entry.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` ||
+      (entry.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchaseId}`) ||
         entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`)) &&
       !movements.some(reversal => reversal.reverses === entry.id)
     );
@@ -125,7 +125,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const getReversedStockQuantity = (purchaseId: string) => {
     const movements = readInventoryMovements(localStorage);
     const originalInwards = movements.filter(entry =>
-      entry.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && entry.movement === "IN"
+      entry.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchaseId}`) && entry.movement === "IN"
     );
     return originalInwards.reduce((sum, original) => {
       const reversal = movements.find(entry => entry.reverses === original.id);
