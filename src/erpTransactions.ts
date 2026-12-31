@@ -110,7 +110,7 @@ export function postInventoryMovement(storage: Storage, movement: Omit<Inventory
 }
 
 export function reverseInventoryMovement(storage: Storage, movement: InventoryMovement): InventoryMovement {
-  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const rows = readInventoryMovements(storage);
   if (rows.some(row => row.reverses === movement.id)) throw new Error('Inventory movement has already been reversed.');
   const inverse: InventoryMovement = { ...movement, id: safeId(), sourceId: `${movement.sourceId}:REV:${movement.id}`,
     movement: movement.movement === 'IN' ? 'OUT' : movement.movement === 'OUT' ? 'IN' : 'ADJUST',
@@ -159,7 +159,7 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
 
 export function commitInventoryMovementWithRows(storage: Storage, rowsKey: string, nextRows: string[][], movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
   if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error('Inventory movement requires an item and positive quantity.');
-  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const rows = readInventoryMovements(storage);
   if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error('Duplicate inventory movement for this source and item.');
   const entry = assignDocumentNumber(storage, { ...movement, id: safeId(), createdAt: new Date().toISOString() }, inventorySeries(movement.movement), rows);
   commitStorageTransaction(storage, { [rowsKey]: JSON.stringify(nextRows), [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move.with-stock', movement.sourceId);
