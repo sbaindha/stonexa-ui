@@ -4376,3 +4376,16 @@ button { font:inherit; }
   .bp-inward-table-wrap .module-table td:nth-child(2) { max-width: 120px; overflow-wrap: anywhere; }
   .bp-inward-table-wrap .module-table td:nth-child(7) { max-width: 100px; overflow-wrap: anywhere; }
 }
+@media (min-width: 761px) {
+  .bp-inward-table-wrap .module-table { table-layout: fixed; min-width: 0; width: 100%; }
+  .bp-inward-table-wrap .module-table th:nth-child(1), .bp-inward-table-wrap .module-table td:nth-child(1) { width: 6%; }
+  .bp-inward-table-wrap .module-table th:nth-child(2), .bp-inward-table-wrap .module-table td:nth-child(2) { width: 18%; overflow-wrap: anywhere; }
+  .bp-inward-table-wrap .module-table th:nth-child(3), .bp-inward-table-wrap .module-table td:nth-child(3) { width: 11%; }
+  .bp-inward-table-wrap .module-table th:nth-child(4), .bp-inward-table-wrap .module-table td:nth-child(4) { width: 24%; }
+  .bp-inward-table-wrap .module-table th:nth-child(5), .bp-inward-table-wrap .module-table td:nth-child(5) { width: 12%; }
+  .bp-inward-table-wrap .module-table th:nth-child(6), .bp-inward-table-wrap .module-table td:nth-child(6) { width: 14%; }
+  .bp-inward-table-wrap .module-table th:nth-child(7), .bp-inward-table-wrap .module-table td:nth-child(7) { width: 15%; overflow-wrap: anywhere; }
+  .bp-inward-table-wrap .bp-inward-field { width: 100%; min-width: 0; }
+  .bp-inward-table-wrap .module-table td:nth-child(4) .bp-inward-field { width: 30%; }
+  .bp-inward-table-wrap .module-table td:nth-child(5) .bp-inward-field { width: calc(100% - 32px); }
+}
