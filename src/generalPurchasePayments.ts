@@ -1,3 +1,4 @@
+import { assignDocumentNumber } from "./documentNumbering";
 import { commitStorageTransaction, createJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
 import type { GeneralPurchasePosting } from "./generalPurchaseIntegration";
 
@@ -58,11 +59,11 @@ export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPu
   if (outstanding <= 0) throw new Error("There is no outstanding amount against this purchase.");
   if (amount > outstanding) throw new Error(`Payment exceeds outstanding amount (${outstanding.toFixed(2)}).`);
   const paymentId = `${purchase.id}-PAY-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const entry = createJournalEntry({
+  const entry = assignDocumentNumber(storage, createJournalEntry({
     sourceId: `GENERAL-PURCHASE-PAYMENT:${purchase.id}:${paymentId}`, sourceModule: "general-purchase", type: "PURCHASE_PAYMENT", date: input.date,
     description: `Supplier payment for bill ${purchase.billNo || purchase.id} · ${input.mode}${reference ? ` · Ref ${reference}` : ""}`,
     lines: [{ account: payableAccount(purchase.supplier), debit: amount, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: amount }],
-  });
+  }), "PV", rows);
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.payment", paymentId);
   return entry;
 }
@@ -83,11 +84,11 @@ export function postGeneralPurchaseAdvance(storage: Storage, input: { supplier: 
   const id = `ADV-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const rows = readJournal(storage);
   const advanceAccount = findSupplierAdvanceAccount(rows, supplier);
-  const entry = createJournalEntry({
+  const entry = assignDocumentNumber(storage, createJournalEntry({
     sourceId: `${advancePrefix(supplier)}${id}`, sourceModule: "general-purchase", type: "PURCHASE_ADVANCE", date: input.date,
     description: `Supplier advance · ${input.mode}${reference ? ` · Ref ${reference}` : ""}`,
     lines: [{ account: advanceAccount, debit: amount, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: amount }],
-  });
+  }), "ADV", rows);
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.advance", id);
   return entry;
 }
@@ -128,11 +129,11 @@ export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: Gener
   if (value > available) throw new Error(`Adjustment exceeds available supplier advance (${available.toFixed(2)}).`);
   if (value > outstanding) throw new Error(`Adjustment exceeds bill outstanding (${outstanding.toFixed(2)}).`);
   const id = `${purchase.id}-ADJ-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const entry = createJournalEntry({
+  const entry = assignDocumentNumber(storage, createJournalEntry({
     sourceId: `GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchase.id}:${id}`, sourceModule: "general-purchase", type: "PURCHASE_ADVANCE_ADJUSTMENT", date,
     description: `Supplier advance adjusted against bill ${purchase.billNo || purchase.id}`,
     lines: [{ account: payableAccount(purchase.supplier), debit: value, credit: 0 }, { account: advanceAccount, debit: 0, credit: value }],
-  });
+  }), "AADJ", rows);
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.advance.allocate", id);
   return entry;
 }
