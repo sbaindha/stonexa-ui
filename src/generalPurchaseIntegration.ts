@@ -95,7 +95,7 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
     throw new Error("Return quantity must be positive and cannot exceed the purchased quantity.");
   }
   if (date.length !== 10 || date[4] !== "-" || date[7] !== "-") throw new Error("Enter a valid return date.");
-  const parsedDate = new Date(`${date}T00:00:00`);
+  const parsedDate = new Date(`${date}T00:00:00.000Z`);
   if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) throw new Error("Enter a valid return date.");
   const movements = readInventoryMovements(storage);
   const inwardSource = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
