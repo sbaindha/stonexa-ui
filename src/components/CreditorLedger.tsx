@@ -132,8 +132,8 @@ export function CreditorLedger({ language }: { language: Language }) {
   }, [drafts, journal]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
   const moduleLedgerRows = useMemo(() => readStoredRowsOrSeed("stonexa-module-ledger-v1", []), [refresh]);
-  const ledgerMatches = useMemo(() => buildSupplierLedgerMatches(reconciliation, journal, moduleLedgerRows, generalPurchaseReconciliation), [reconciliation, journal, moduleLedgerRows, generalPurchaseReconciliation]);
   const generalPurchaseReconciliation = useMemo(() => buildGeneralPurchaseSupplierReconciliation(journal), [journal]);
+  const ledgerMatches = useMemo(() => buildSupplierLedgerMatches(reconciliation, journal, moduleLedgerRows, generalPurchaseReconciliation), [reconciliation, journal, moduleLedgerRows, generalPurchaseReconciliation]);
   const generalPurchaseTotals = useMemo(() => generalPurchaseReconciliation.reduce((sum, row) => ({ bills: sum.bills + row.billCredits, reversals: sum.reversals + row.reversalDebits, reversalCredits: sum.reversalCredits + row.reversalCredits, returns: sum.returns + row.purchaseReturnDebits, payments: sum.payments + row.paymentDebits, advanceAdjustments: sum.advanceAdjustments + row.advanceAdjustments, net: sum.net + row.netPayable }), { bills: 0, reversals: 0, reversalCredits: 0, returns: 0, payments: 0, advanceAdjustments: 0, net: 0 }), [generalPurchaseReconciliation]);
   const journalVerification = useMemo(() => verifyJournalBalance(journal), [journal]);
   const exceptions = useMemo(() => buildReconciliationExceptions(reconciliation, ledgerMatches, journalVerification), [reconciliation, ledgerMatches, journalVerification]);
