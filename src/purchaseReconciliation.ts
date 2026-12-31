@@ -280,6 +280,26 @@ export function verifyJournalBalance(journal: JournalEntry[]): JournalVerificati
   return { entries: journal.length, totalDebit, totalCredit, balanced: unbalanced.length === 0 && integrityIssues.length === 0 && Math.abs(totalDebit - totalCredit) <= 0.005, unbalanced, integrityIssues };
 }
 
+export function auditPurchaseJournalCrossReferences(rows: ReconciliationRow[], journal: JournalEntry[]): ReconciliationException[] {
+  const issues: ReconciliationException[] = [];
+  const purchaseRows = rows.filter(row => row.purchaseId && row.purchaseId !== "—");
+  const purchaseEntries = journal.filter(entry => ["purchase", "blockpurchase", "block-purchase"].includes(String(entry.sourceModule || "").toLowerCase()));
+  const entriesBySource = new Map<string, JournalEntry[]>();
+  for (const entry of purchaseEntries) {
+    const source = String(entry.sourceId || "").trim();
+    if (!source) { issues.push({ supplier: "—", purchaseId: entry.id, issue: "Purchase journal entry has no source purchase reference" }); continue; }
+    entriesBySource.set(source, [...(entriesBySource.get(source) || []), entry]);
+  }
+  for (const row of purchaseRows) {
+    const linked = entriesBySource.get(row.purchaseId) || [];
+    if (!linked.length) { issues.push({ supplier: row.supplier, purchaseId: row.purchaseId, issue: "Missing purchase journal posting or source reference" }); continue; }
+    const payable = linked.reduce((sum, entry) => sum + (entry.lines || []).reduce((lineSum, line) => /^accounts payable - /i.test(line.account.trim()) ? lineSum + (Number(line.credit) || 0) - (Number(line.debit) || 0) : lineSum, 0), 0);
+    const expected = round2(row.supplierPayable - row.supplierPaid);
+    if (Math.abs(round2(payable) - expected) > 0.005) issues.push({ supplier: row.supplier, purchaseId: row.purchaseId, issue: `Purchase journal payable mismatch (journal ₹${moneyText(round2(payable))}, expected outstanding ₹${moneyText(expected)})` });
+  }
+  return issues;
+}
+
 export interface ReconciliationException {
   supplier: string;
   purchaseId: string;
@@ -290,6 +310,7 @@ export function buildReconciliationExceptions(
   rows: ReconciliationRow[],
   matches: SupplierLedgerMatch[],
   verification: JournalVerification,
+  crossReferenceIssues: ReconciliationException[] = [],
 ): ReconciliationException[] {
   const out: ReconciliationException[] = [];
   for (const r of rows) {
@@ -309,6 +330,7 @@ export function buildReconciliationExceptions(
   for (const issue of verification.integrityIssues) {
     out.push({ supplier: "—", purchaseId: "—", issue: `${issue.issue}: ${issue.id}` });
   }
+  out.push(...crossReferenceIssues);
   return out;
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "./purchaseReconciliation";
+import { auditPurchaseJournalCrossReferences, buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "./purchaseReconciliation";
 import type { JournalEntry } from "./erpTransactions";
 
 describe("purchase bill and creditor reconciliation", () => {
@@ -160,4 +160,15 @@ describe("v0.69 reconciliation closure", () => {
     expect(buildReconciliationExceptions([], [], result).length).toBeGreaterThanOrEqual(3);
   });
 
+
+  it("flags missing purchase journal links and purchase payable amount mismatches", () => {
+    const purchaseRows = buildPurchaseReconciliation([
+      { id: "P-MISSING", status: "Inwarded", supplier: "Missing Supplier", supplierBill: { invoiceNo: "MISS-1", taxableAmount: "1000", gstRate: "0", freight: "0", freightMode: "purchase_bill" } },
+      { id: "P-MISMATCH", status: "Inwarded", supplier: "Mismatch Supplier", supplierBill: { invoiceNo: "MIS-2", taxableAmount: "2000", gstRate: "0", freight: "0", freightMode: "purchase_bill" } },
+    ]);
+    const linkedJournal: JournalEntry = { id: "JV-MIS", sourceId: "P-MISMATCH", sourceModule: "purchase", type: "PURCHASE", date: "2026-01-01", description: "Purchase MIS-2", createdAt: "2026-01-01T00:00:00.000Z", lines: [{ account: "Inventory", debit: 2000, credit: 0 }, { account: "Accounts Payable - Mismatch Supplier", debit: 0, credit: 1900 }] };
+    const issues = auditPurchaseJournalCrossReferences(purchaseRows, [linkedJournal]);
+    expect(issues.some(issue => issue.purchaseId === "P-MISSING" && issue.issue.includes("Missing purchase journal"))).toBe(true);
+    expect(issues.some(issue => issue.purchaseId === "P-MISMATCH" && issue.issue.includes("payable mismatch"))).toBe(true);
+  });
 });
