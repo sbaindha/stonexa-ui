@@ -202,6 +202,8 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
         ...(deductions > 0 ? [{ account: "Salary Deductions Payable", debit: reversal ? deductions : 0, credit: reversal ? 0 : deductions }] : []),
         { account: "Cash / Bank", debit: reversal ? 0 : netPay, credit: reversal ? netPay : 0 },
       ];
+      const payrollCheck = validateJournalLines(lines);
+      if (!payrollCheck.ok) throw new Error(`Payroll journal invalid: ${JSON.stringify({ gross, deductions, amount, netPay, reversal, lines, difference: payrollCheck.difference })}`);
       return createJournalEntry({ sourceId, sourceModule: "accounting", type: reversal ? "REVERSAL" : type, date: voucher[5] || new Date().toISOString().slice(0, 10), description: `${type}: ${party}`, lines });
     }
   }
