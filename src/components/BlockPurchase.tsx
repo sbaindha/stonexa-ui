@@ -5,7 +5,7 @@ import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert, Scale, IndianRu
 import type { Language, Role } from "../types";
 import { buildCsv } from "../csvExport";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById, writeStoredRows } from "../data";
-import { commitStorageTransaction, createInventoryMovementEntry, createJournalEntry, journalEntryForVoucher, postInventoryMovement, postJournalEntry, readInventoryMovements, readJournal, reverseInventoryMovementEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
+import { commitStorageTransaction, createInventoryMovementEntry, createJournalEntry, createLinkedReversalJournalEntry, journalEntryForVoucher, postInventoryMovement, postJournalEntry, readInventoryMovements, readJournal, reverseInventoryMovementEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
@@ -428,7 +428,7 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
     setPaymentEditingId(row.id); setPaymentForm(emptyPaymentForm()); paymentSnapshotRef.current = JSON.stringify(emptyPaymentForm()); setPaymentCreditor("supplier"); setPaymentNotice(""); setEditingPaymentId(null); setAdvanceAdjustmentAmount(""); setAdvanceAdjustmentDate(localToday()); setAdvanceAdjustmentNotes(""); setExtraAsAdvance(false); newPaymentIdRef.current = `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   };
   const startEditPayment = (payment: SupplierPayment) => { const pf = { date: payment.date, amount: String(Number(payment.amount) || ""), mode: payment.mode, reference: payment.reference, notes: payment.notes }; setPaymentForm(pf); paymentSnapshotRef.current = JSON.stringify(pf); setEditingPaymentId(payment.id); setPaymentNotice(""); setExtraAsAdvance(false); };
-  const postVoucher = (prefix: string, party: string, description: string, amount: number, mode: string, date: string, lines?: JournalLine[]): string | null => {
+  const postVoucher = (prefix: string, party: string, description: string, amount: number, mode: string, date: string, lines?: JournalLine[], originalVoucherId?: string): string | null => {
     if (!party.trim() || !Number.isFinite(amount) || amount <= 0) return null;
     const accountingKey = "stonexa-module-accounting-v1";
     const ledgerKey = "stonexa-module-ledger-v1";
@@ -451,7 +451,17 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
       return null;
     }
     try {
-      const journal = lines && lines.length ? createJournalEntry({ sourceId: vr[0], sourceModule: "blockPurchase", type: description, date: vr[5] && vr[5] !== "—" ? vr[5] : localToday(), description, lines }) : journalEntryForVoucher(vr);
+      const journalDate = vr[5] && vr[5] !== "—" ? vr[5] : localToday();
+      const originalJournal = originalVoucherId ? readJournal(window.localStorage).find(entry => entry.sourceId === originalVoucherId) : undefined;
+      if (originalVoucherId && !originalJournal) throw new Error("Original journal entry for this voucher was not found; reversal was not posted.");
+      const journal = originalJournal
+        ? createLinkedReversalJournalEntry(originalJournal, vr[0], description, journalDate)
+        : (() => {
+            const legacyEntry = lines && lines.length
+              ? createJournalEntry({ sourceId: vr[0], sourceModule: "blockPurchase", type: mode === "Reversal" ? "LEGACY_REVERSAL" : description, date: journalDate, description, lines })
+              : journalEntryForVoucher(vr);
+            return legacyEntry && mode === "Reversal" ? { ...legacyEntry, type: "LEGACY_REVERSAL" } : legacyEntry;
+          })();
       if (!journal || !postJournalEntry(window.localStorage, journal).ok) throw new Error("Journal entry was not posted.");
     } catch {
       writeStoredRows(accountingKey, accRows);
@@ -463,7 +473,7 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
   const reverseVoucher = (party: string, description: string, amount: number, date: string, originalVoucherId?: string, lines?: JournalLine[]): string | null => {
     const reference = originalVoucherId || `legacy-${Date.now()}`;
     const flipped = lines?.length ? lines.map(line => ({ account: line.account, debit: line.credit, credit: line.debit })) : undefined;
-    return postVoucher("RV", party, `Reversal of ${description} [${reference}]`, amount, "Reversal", date, flipped);
+    return postVoucher("RV", party, `Reversal of ${description} [${reference}]`, amount, "Reversal", date, flipped, originalVoucherId);
   };
   const createdStepsFor = (draft: PurchaseDraft): string[] => {
     const lines: string[] = [];
