@@ -191,6 +191,19 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
   else if (payment) { debitAccount = `Accounts Payable - ${party}`; creditAccount = 'Cash / Bank'; }
   else if (sale) { debitAccount = `Accounts Receivable - ${party}`; creditAccount = 'Sales Revenue'; }
   else { debitAccount = 'Inventory / Purchase'; creditAccount = `Accounts Payable - ${party}`; }
+  const payroll = /salary|payroll/.test(lower);
+  if (payroll) {
+    const gross = Number(voucher[7]);
+    const deductions = Number(voucher[8]);
+    if (Number.isFinite(gross) && Number.isFinite(deductions) && gross > 0 && deductions >= 0 && Math.abs(gross - deductions - amount) <= 1) {
+      const lines: JournalLine[] = [
+        { account: "Salary Expense", debit: reversal ? 0 : gross, credit: reversal ? gross : 0 },
+        ...(deductions > 0 ? [{ account: "Salary Deductions Payable", debit: reversal ? deductions : 0, credit: reversal ? 0 : deductions }] : []),
+        { account: "Cash / Bank", debit: reversal ? 0 : amount, credit: reversal ? amount : 0 },
+      ];
+      return createJournalEntry({ sourceId, sourceModule: "accounting", type: reversal ? "REVERSAL" : type, date: voucher[5] || new Date().toISOString().slice(0, 10), description: `${type}: ${party}`, lines });
+    }
+  }
   if (sale) {
     const taxable = Number(voucher[8]) > 0 ? Number(voucher[8]) : amount;
     const gst = Number(voucher[9]) > 0 ? Number(voucher[9]) : Math.max(0, amount - taxable);
