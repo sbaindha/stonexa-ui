@@ -1,4 +1,4 @@
-import { assignDocumentNumber, journalSeries, inventorySeries } from "./documentNumbering";
+import { assignDocumentNumber } from "./documentNumbering";
 import {
   commitStorageTransaction,
   createJournalEntry,
@@ -13,6 +13,7 @@ import {
 
 export type GeneralPurchasePosting = {
   id: string;
+  documentNo?: string;
   date: string;
   supplier: string;
   billNo: string;
