@@ -66,12 +66,13 @@ describe("General Purchase integration", () => {
     expect(createGeneralPurchaseJournal(service).lines[0].account).toBe("Factory Expenses");
   });
 
-  it("records inward only on explicit receipt and rejects duplicate or excess receipt", () => {
+  it("records inward only on explicit receipt and rejects excess receipt", () => {
     const s = storage();
     const row = purchase();
     expect(receiveGeneralPurchaseStock(s, row, 6)?.quantity).toBe(6);
     expect(readInventoryMovements(s)).toHaveLength(1);
-    expect(() => receiveGeneralPurchaseStock(s, row, 2)).toThrow(/already been recorded/);
+    expect(receiveGeneralPurchaseStock(s, row, 2)?.quantity).toBe(2);
+    expect(() => receiveGeneralPurchaseStock(s, row, 3)).toThrow(/remaining bill quantity/);
     expect(() => receiveGeneralPurchaseStock(s, purchase({ id: "GP-101" }), 11)).toThrow(/cannot exceed/);
   });
 
