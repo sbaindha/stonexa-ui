@@ -94,7 +94,7 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
   if (!Number.isFinite(returnedQuantity) || returnedQuantity <= 0 || returnedQuantity > purchase.quantity) {
     throw new Error("Return quantity must be positive and cannot exceed the purchased quantity.");
   }
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) throw new Error("Enter a valid return date.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Enter a valid return date.");
   const movements = readInventoryMovements(storage);
   const inwardSource = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
   const inwardRows = movements.filter(row => row.sourceId === inwardSource && row.itemId === purchase.id);
@@ -175,7 +175,8 @@ export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry
     const key = supplier.toLocaleLowerCase().replace(/\s+/g, " ");
     const row = suppliers.get(key) ?? { supplier, billCredits: 0, reversalDebits: 0, purchaseReturnDebits: 0, netPayable: 0, entries: 0 };
     row.billCredits = round2(row.billCredits + payable.credit);
-    if (entry.type === "PURCHASE_RETURN") row.purchaseReturnDebits = round2(row.purchaseReturnDebits + payable.debit);\n    else row.reversalDebits = round2(row.reversalDebits + payable.debit);
+    if (entry.type === "PURCHASE_RETURN") row.purchaseReturnDebits = round2(row.purchaseReturnDebits + payable.debit);
+    else row.reversalDebits = round2(row.reversalDebits + payable.debit);
     row.netPayable = round2(row.netPayable + payable.credit - payable.debit);
     row.entries += 1;
     suppliers.set(key, row);
