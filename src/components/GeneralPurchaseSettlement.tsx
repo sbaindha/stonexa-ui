@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download, Printer, Wallet } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import type { Language, Role } from "../types";
 import type { GeneralPurchasePosting } from "../generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
@@ -90,7 +90,7 @@ export function GeneralPurchaseSettlement({ purchases, language, role }: { purch
         {purchases.filter(p => p.category.trim().toLowerCase() !== "services" && p.unit.toLowerCase() !== "service").map(p => {
           const rows = movements.filter(m => m.itemId === p.id && (m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`) || m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)));
           const net = rows.reduce((sum, m) => sum + (m.movement === "IN" ? m.quantity : m.movement === "OUT" ? -m.quantity : 0), 0);
-          const inward = rows.filter(m => m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`)).reduce((sum,m)=>sum+m.quantity,0);
+          const inward = rows.filter(m => m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`)).reduce((sum,m)=>sum+(m.movement === "IN" ? m.quantity : m.movement === "OUT" ? -m.quantity : 0),0);
           const returned = rows.filter(m => m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)).reduce((sum,m)=>sum+(m.movement === "OUT" ? m.quantity : m.movement === "IN" ? -m.quantity : 0),0);
           return <tr key={p.id}><td>{p.id}</td><td>{p.item}</td><td>{inward} {p.unit}</td><td>{returned} {p.unit}</td><td>{net} {p.unit}</td></tr>;
         })}
