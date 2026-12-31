@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { verifyJournalBalance } from './purchaseReconciliation';
-import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, createLinkedReversalJournalEntry, postJournalEntriesWithChanges, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, createLinkedReversalJournalEntry, postJournalEntriesWithChanges, commitInventoryMovementAndJournalWithRows, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -53,6 +53,31 @@ describe('ERP transaction primitives', () => {
     expect(s.getItem('stonexa-module-accounting-v1')).toContain('SI-0001');
     expect(s.getItem('stonexa-module-ledger-v1')).toContain('ABC (Debtor)');
     expect(verifyJournalBalance(readJournal(s)).balanced).toBe(true);
+  });
+  it('atomically commits a sales dispatch with inventory OUT and COGS journal', () => {
+    const s = storage();
+    const journal = createJournalEntry({
+      sourceId: 'SO-1:DISPATCH-COGS', sourceModule: 'sales', type: 'DISPATCH_COGS',
+      date: '2026-12-31', description: 'Cost of goods sold on dispatch SO-1',
+      lines: [{ account: 'Cost of Goods Sold', debit: 6120, credit: 0 }, { account: 'Inventory', debit: 0, credit: 6120 }],
+    });
+    const result = commitInventoryMovementAndJournalWithRows(
+      s, 'stonexa-module-slabInventory-v1', [['SLB-1', 'Dispatched']],
+      { sourceId: 'SO-1', itemId: 'SLB-1', movement: 'OUT', quantity: 55.08, unit: 'sqft', reason: 'Sales dispatch' },
+      journal,
+      { 'stonexa-module-dispatch-v1': JSON.stringify([['LR-1', 'ABC']]) },
+    );
+    expect(result.journal.type).toBe('DISPATCH_COGS');
+    expect(readInventoryMovements(s)).toHaveLength(1);
+    expect(readJournal(s)).toHaveLength(1);
+    expect(s.getItem('stonexa-module-slabInventory-v1')).toContain('Dispatched');
+    expect(s.getItem('stonexa-module-dispatch-v1')).toContain('LR-1');
+    expect(verifyJournalBalance(readJournal(s)).balanced).toBe(true);
+    expect(() => commitInventoryMovementAndJournalWithRows(
+      s, 'stonexa-module-slabInventory-v1', [['SLB-1', 'Dispatched']],
+      { sourceId: 'SO-1', itemId: 'SLB-1', movement: 'OUT', quantity: 55.08, unit: 'sqft', reason: 'Sales dispatch' },
+      journal,
+    )).toThrow(/duplicate inventory movement/i);
   });
   it('records and reverses inventory movement exactly once', () => {
     const s = storage(); const move = postInventoryMovement(s, { sourceId: 'DISP-1', itemId: 'SLAB-1', movement: 'OUT', quantity: 12, unit: 'sqft', reason: 'Dispatch' });
