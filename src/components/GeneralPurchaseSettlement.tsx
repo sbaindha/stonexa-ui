@@ -18,7 +18,8 @@ export function GeneralPurchaseSettlement({ purchases, language, role, version }
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState<GeneralPurchasePaymentMode>("Bank");
   const [reference, setReference] = useState("");
-  const [notice, setNotice] = useState("");\n  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
   const journal = useMemo(() => readJournal(localStorage), [refresh, version]);
   const movements = useMemo(() => readInventoryMovements(localStorage), [refresh, version]);
   const returns = useMemo(() => journal.filter(entry => entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
@@ -39,13 +40,19 @@ export function GeneralPurchaseSettlement({ purchases, language, role, version }
     const link = document.createElement("a"); link.href = url; link.download = `stonexa-general-purchase-${kind}.csv`; link.click(); URL.revokeObjectURL(url);
   };
   const savePayment = () => {
+    if (saving) return;
+    setSaving(true);
     const purchase = purchases.find(row => row.id === activeId);
     if (!purchase) { setSaving(false); return; }
     try {
       const entry = postGeneralPurchasePayment(localStorage, purchase, { date, amount: Number(amount), mode, reference });
       setNotice(`${hi ? "भुगतान दर्ज हुआ" : "Payment recorded"} · ${money(Number(amount))} · ${entry.id}`);
       setActiveId(""); setAmount(""); setReference(""); setRefresh(value => value + 1);
-    } catch (error) { setNotice(error instanceof Error ? error.message : "Payment could not be recorded."); }
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Payment could not be recorded.");
+    } finally {
+      setSaving(false);
+    }
   };
   const purchaseForEntry = (sourceId: string) => sourceId.match(/^GENERAL-PURCHASE-(?:RETURN|PAYMENT):([^:]+):/)?.[1] ?? sourceId.replace(/^GENERAL-PURCHASE:/, "");
   return <div className="general-purchase-settlement">
