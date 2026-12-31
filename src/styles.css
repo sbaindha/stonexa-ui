@@ -4484,3 +4484,40 @@ button { font:inherit; }
   body.stonexa-printing-return-register .stonexa-print-target h2 { color: #111 !important; font-size: 16pt !important; }
   body.stonexa-printing-return-register .stonexa-print-target p { color: #444 !important; }
 }
+
+/* Supplier / transporter ledger: print only the active ledger or reconciliation report. */
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body.stonexa-printing-creditor-ledger * { visibility: hidden !important; }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root,
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root * { visibility: visible !important; }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root {
+    position: absolute !important; inset: 0 auto auto 0 !important;
+    width: 100% !important; max-width: none !important; margin: 0 !important;
+    padding: 0 !important; background: #fff !important; color: #111 !important;
+    overflow: visible !important;
+  }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root button,
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root input,
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root select,
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root .module-search,
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root .filter-date { display: none !important; }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root .module-table-wrap {
+    width: 100% !important; overflow: visible !important; max-height: none !important;
+  }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root table {
+    width: 100% !important; min-width: 0 !important; table-layout: auto !important;
+    border-collapse: collapse !important; font-size: 7.5pt !important;
+  }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root th,
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root td {
+    color: #111 !important; white-space: normal !important; overflow-wrap: anywhere !important;
+    padding: 5px 4px !important; border: 1px solid #aaa !important;
+  }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root thead { display: table-header-group !important; }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root .panel,
+  body.stonexa-printing-creditor-ledger .creditor-ledger-print-root .module-stat-grid > * {
+    box-shadow: none !important; break-inside: avoid !important;
+  }
+}
