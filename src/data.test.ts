@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { journalEntryForVoucher } from "./erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -945,5 +945,24 @@ describe('attendance deep-check (v0.47)', () => {
     expect(metricValueFor('Present today', stale)).toBe('2');
     expect(metricValueFor('On leave today', stale)).toBe('1');
     expect(metricValueFor('Total employees', stale)).toBe('5');
+  });
+});
+
+describe("accounting-impact record guards", () => {
+  it("protects issued invoices but allows the normal Issued to Paid transition", () => {
+    const issued = ["INV-1", "ABC Stones", "₹11,200", "Issued", "31 Dec 2026", "15 Jan 2027", "12"];
+    expect(moduleAccountingLockReason("invoices", issued)).toBe("posted-invoice-delete");
+    expect(moduleAccountingLockReason("invoices", issued, [...issued.slice(0, 3), "Paid", ...issued.slice(4)])).toBeNull();
+    expect(moduleAccountingLockReason("invoices", [...issued.slice(0, 3), "Paid", ...issued.slice(4)], [...issued.slice(0, 3), "Issued", ...issued.slice(4)])).toBe("posted-invoice-edit");
+    expect(moduleAccountingLockReason("invoices", issued, [...issued.slice(0, 2), "₹12,000", ...issued.slice(3)])).toBe("posted-invoice-edit");
+  });
+  it("protects paid payroll and dispatched sales from un-reversed edits/deletes", () => {
+    const paidPayroll = ["Ramesh", "Operator", "₹18,000", "₹1,800", "₹16,200", "Paid", "Dec 2026"];
+    const dispatchedSale = ["SO-1", "ABC Stones", "Granite slabs", "50 sq.ft", "Dispatched", "31 Dec 2026"];
+    expect(moduleAccountingLockReason("payroll", paidPayroll)).toBe("paid-payroll-delete");
+    expect(moduleAccountingLockReason("payroll", paidPayroll, [...paidPayroll.slice(0, 4), "₹17,000", ...paidPayroll.slice(5)])).toBe("paid-payroll-edit");
+    expect(moduleAccountingLockReason("sales", dispatchedSale)).toBe("dispatched-sale-delete");
+    expect(moduleAccountingLockReason("sales", dispatchedSale, [...dispatchedSale.slice(0, 3), "60 sq.ft", ...dispatchedSale.slice(4)])).toBe("dispatched-sale-edit");
+    expect(moduleAccountingLockReason("sales", ["SO-2", "ABC", "Granite", "50 sq.ft", "Processing", "31 Dec 2026"])).toBeNull();
   });
 });
