@@ -181,7 +181,9 @@ export interface SupplierLedgerMatch {
 const parseMoney = (value: unknown) => Number(String(value ?? "").replace(/[^0-9.-]/g, "")) || 0;
 
 /** Compares reconciliation payables with purchase-scoped journal AP lines and module ledger creditor rows. */
-export function buildSupplierLedgerMatches(rows: ReconciliationRow[], journal: JournalEntry[], moduleLedgerRows: string[][] = []): SupplierLedgerMatch[] {
+export type GeneralPurchaseMatchRow = { supplier: string; billCredits: number; reversalDebits: number; reversalCredits: number; purchaseReturnDebits: number; paymentDebits: number; advanceAdjustments: number; netPayable: number };
+
+export function buildSupplierLedgerMatches(rows: ReconciliationRow[], journal: JournalEntry[], moduleLedgerRows: string[][] = [], generalPurchaseRows: GeneralPurchaseMatchRow[] = []): SupplierLedgerMatch[] {
   const bySupplier = new Map<string, SupplierLedgerMatch>();
   const get = (supplier: string) => {
     const k = key(supplier);
@@ -195,12 +197,19 @@ export function buildSupplierLedgerMatches(rows: ReconciliationRow[], journal: J
     m.billPayable = round2(m.billPayable + r.supplierPayable);
     m.billPaid = round2(m.billPaid + r.supplierPaid);
   }
+  // General Purchase is journal-backed and is not represented in Block Purchase draft rows.
+  for (const r of generalPurchaseRows) {
+    const m = get(r.supplier);
+    m.billPayable = round2(m.billPayable + r.billCredits + r.reversalCredits);
+    m.billPaid = round2(m.billPaid + r.reversalDebits + r.purchaseReturnDebits + r.paymentDebits + r.advanceAdjustments);
+  }
   const purchaseVoucherIds = new Set<string>();
   const withModuleRows = new Set<string>();
   for (const entry of journal) {
     const sourceModule = String(entry.sourceModule || "").toLowerCase();
     if (sourceModule !== "blockpurchase" && sourceModule !== "purchase" && !/purchase|transporter/i.test(entry.description || "")) continue;
     if (entry.sourceId) purchaseVoucherIds.add(entry.sourceId);
+    if (entry.id) purchaseVoucherIds.add(entry.id);
     for (const line of entry.lines || []) {
       const supplier = /^accounts payable - (.+)$/i.exec((line.account || "").trim())?.[1].trim();
       if (!supplier) continue;
@@ -213,7 +222,7 @@ export function buildSupplierLedgerMatches(rows: ReconciliationRow[], journal: J
     const voucherId = (row[6] || "").trim();
     const head = (row[1] || "").trim();
     if (!voucherId || !head.toLowerCase().endsWith("(creditor)")) continue;
-    if (purchaseVoucherIds.size > 0 && !purchaseVoucherIds.has(voucherId) && !/^(JV|PY|RV)-/.test(voucherId)) continue;
+    if (purchaseVoucherIds.size > 0 && !purchaseVoucherIds.has(voucherId)) continue;
     const supplier = head.slice(0, -"(creditor)".length).trim();
     if (!supplier) continue;
     const m = get(supplier);
