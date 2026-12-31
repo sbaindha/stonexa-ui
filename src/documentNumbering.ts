@@ -10,8 +10,9 @@ function readSequences(storage: Storage): SequenceState {
   } catch { return {}; }
 }
 
-function yearOf(date: string): string {
-  return /^\d{4}/.test(date) ? date.slice(0, 4) : String(new Date().getFullYear());
+function yearOf(record: NumberedRecord): string {
+  const date = record.date || record.createdAt || "";
+  return /^\\d{4}/.test(date) ? date.slice(0, 4) : String(new Date().getFullYear());
 }
 
 function parseSequence(value: string, series: string, year: string): number {
