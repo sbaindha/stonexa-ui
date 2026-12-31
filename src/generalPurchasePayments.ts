@@ -8,7 +8,7 @@ const validDate = (value: string) => {
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
-const normalizeSupplier = (supplier: string) => supplier.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+const normalizeSupplier = (supplier: string) => supplier.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 const supplierAccount = (supplier: string) => `Supplier Advances - ${supplier.trim()}`;
 const findSupplierAdvanceAccount = (journal: JournalEntry[], supplier: string) => {
   const normalized = normalizeSupplier(supplier);
