@@ -3564,7 +3564,7 @@ input[type="checkbox"]:disabled { cursor:not-allowed; }
 }
 
 @media print {
-  @page { size: A4 landscape; margin: 12mm; }
+  
   body { background: #fff !important; color: #111 !important; }
   .sidebar, .app-sidebar, .topbar, .page-heading button,
   .module-records-head .module-search, .module-records-head .filter-select,
@@ -4464,7 +4464,7 @@ button { font:inherit; }
 
 /* Print only the register whose Print / PDF action was selected. */
 @media print {
-  @page { size: A4 portrait; margin: 12mm; }
+  
   body.stonexa-printing-return-register * { visibility: hidden !important; }
   body.stonexa-printing-return-register .stonexa-print-target,
   body.stonexa-printing-return-register .stonexa-print-target * { visibility: visible !important; }
@@ -4494,7 +4494,7 @@ button { font:inherit; }
 
 /* Supplier / transporter ledger: print only the active ledger or reconciliation report. */
 @media print {
-  @page { size: A4 landscape; margin: 10mm; }
+  
   body.stonexa-printing-creditor-ledger * { visibility: hidden !important; }
   body.stonexa-printing-creditor-ledger .creditor-ledger-print-root,
   body.stonexa-printing-creditor-ledger .creditor-ledger-print-root * { visibility: visible !important; }
@@ -4531,7 +4531,7 @@ button { font:inherit; }
 
 /* Print the complete General Purchase journal history as one report. */
 @media print {
-  @page { size: A4 landscape; margin: 10mm; }
+  
   body.stonexa-printing-purchase-history * { visibility: hidden !important; }
   body.stonexa-printing-purchase-history .stonexa-print-target-history,
   body.stonexa-printing-purchase-history .stonexa-print-target-history * { visibility: visible !important; }
@@ -4562,7 +4562,7 @@ button { font:inherit; }
 
 /* Print General Purchase advance, payment and stock reconciliation registers independently. */
 @media print {
-  @page { size: A4 landscape; margin: 10mm; }
+  
   body.stonexa-printing-purchase-advances *,
   body.stonexa-printing-purchase-payments *,
   body.stonexa-printing-purchase-stock * { visibility: hidden !important; }
@@ -4609,4 +4609,13 @@ button { font:inherit; }
   body.stonexa-printing-purchase-advances .stonexa-print-target-advances tr,
   body.stonexa-printing-purchase-payments .stonexa-print-target-payments tr,
   body.stonexa-printing-purchase-stock .stonexa-print-target-stock tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+}
+
+
+/* Named print pages prevent one report's orientation from overriding every other report. */
+@page stonexa-print-portrait { size: A4 portrait; margin: 12mm; }
+@page stonexa-print-landscape { size: A4 landscape; margin: 10mm; }
+@media print {
+  body { page: stonexa-print-landscape; }
+  body.stonexa-printing-return-register { page: stonexa-print-portrait; }
 }
