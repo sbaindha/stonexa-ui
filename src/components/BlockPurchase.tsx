@@ -599,7 +599,48 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
     logActivity(row.id, `${target} payment reversed and removed`);
     setPaymentNotice(hi ? "भुगतान हटाया गया और accounting में reversal दर्ज हुआ।" : "Payment removed and an accounting reversal was recorded.");
   };
-  const printBill = () => { const w = window.open("", "_blank"); if (!w) return; const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); w.document.write(`<html><head><title>Supplier Bill</title></head><body><h2>Stonexa — Supplier Bill</h2><p>Purchase: ${esc(billDraft?.id || "")} · Supplier: ${esc(billDraft?.supplier || "")}</p><p>Invoice: ${esc(billForm.invoiceNo)} · Date: ${esc(billForm.billDate)}</p><table border="1" cellspacing="0" cellpadding="6"><tr><th>Item</th><th>Amount (₹)</th></tr><tr><td>Taxable (after discount)</td><td>${billStat.taxableAfterDiscount.toFixed(2)}</td></tr><tr><td>GST</td><td>${billGst.toFixed(2)}</td></tr><tr><td>Round Off</td><td>${billStat.roundOff.toFixed(2)}</td></tr><tr><td>Invoice Total</td><td>${billInvoiceTotal.toFixed(2)}</td></tr><tr><td>Freight</td><td>${computedFreight.toFixed(2)}</td></tr><tr><td>Loading</td><td>${(Number(billForm.loadingExpense) || 0).toFixed(2)}</td></tr><tr><td>Royalty</td><td>${computedRoyalty.toFixed(2)}</td></tr><tr><td>Other</td><td>${(Number(billForm.otherExpense) || 0).toFixed(2)}</td></tr><tr><td>Own Truck Freight</td><td>${(Number(billForm.ownTruckFreight) || 0).toFixed(2)}</td></tr><tr><td>Variance Reason</td><td>${esc(billForm.varianceReason || "-")}</td></tr><tr><td>Actual Rate (₹/TON)</td><td>${billTotalTon > 0 ? (billStat.taxableAfterDiscount / billTotalTon).toFixed(2) : "0.00"}</td></tr><tr><td>TDS</td><td>${billStat.tds.toFixed(2)}</td></tr><tr><td><b>Supplier Payable</b></td><td><b>${billStat.supplierPayable.toFixed(2)}</b></td></tr><tr><td>Transporter Payable</td><td>${billStat.transporterPayable.toFixed(2)}</td></tr></table></body></html>`); w.document.close(); w.focus(); w.print(); };
+  const printBill = () => {
+    const w = window.open("", "_blank", "width=900,height=700");
+    if (!w) { setDocNotice(hi ? "प्रिंट विंडो ब्लॉक हुई है। Popup अनुमति दें और फिर कोशिश करें।" : "The print window was blocked. Allow pop-ups for this site and try again."); return; }
+    const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+    const fmt = (value: number) => (Number.isFinite(value) ? value : 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const rows: Array<[string, number, boolean?]> = [
+      ["Taxable value (after discount)", billStat.taxableAfterDiscount],
+      ["GST", billGst],
+      ["Round off", billStat.roundOff],
+      ["Invoice total", billInvoiceTotal, true],
+      ["Freight", computedFreight],
+      ["Loading", Number(billForm.loadingExpense) || 0],
+      ["Royalty", computedRoyalty],
+      ["Other expenses", Number(billForm.otherExpense) || 0],
+      ["Own truck freight", Number(billForm.ownTruckFreight) || 0],
+      ["TDS", billStat.tds],
+      ["Supplier payable", billStat.supplierPayable, true],
+      ["Transporter payable", billStat.transporterPayable, true],
+    ];
+    w.document.write(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Supplier Bill ${esc(billForm.invoiceNo)}</title><style>
+      @page{size:A4 portrait;margin:14mm}
+      *{box-sizing:border-box}body{font:12px/1.5 Arial,sans-serif;color:#172033;margin:0}
+      header{border-bottom:2px solid #1d4ed8;padding-bottom:14px;margin-bottom:20px}
+      h1{font-size:22px;margin:0;color:#173b83}header p{margin:3px 0 0;color:#526078}
+      h2{font-size:14px;margin:18px 0 8px;color:#1e293b}
+      .meta{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;padding:12px;background:#f5f7fb;border:1px solid #dce3ee;border-radius:6px}
+      .meta span{display:block;color:#64748b;font-size:10px;text-transform:uppercase;letter-spacing:.05em}.meta strong{display:block;font-size:12px}
+      table{width:100%;border-collapse:collapse;margin-top:8px}th,td{padding:8px 10px;border:1px solid #d8dee8;text-align:left}
+      th{background:#edf2f9;font-size:10px;text-transform:uppercase;letter-spacing:.04em}
+      td.amount{text-align:right;font-variant-numeric:tabular-nums}
+      tr.total td{font-weight:700;background:#f3f6fc}
+      footer{margin-top:24px;border-top:1px solid #d8dee8;padding-top:10px;color:#64748b;font-size:10px}
+      @media print{tr{break-inside:avoid;page-break-inside:avoid}}
+    </style></head><body><header><h1>STONEXA</h1><p>Supplier Bill &amp; Additional Expense Summary</p></header>
+    <div class="meta"><div><span>Purchase ID</span><strong>${esc(billDraft?.id || "—")}</strong></div><div><span>Supplier</span><strong>${esc(billDraft?.supplier || "—")}</strong></div><div><span>Supplier Invoice No.</span><strong>${esc(billForm.invoiceNo || "—")}</strong></div><div><span>Bill Date</span><strong>${esc(billForm.billDate || "—")}</strong></div><div><span>Material / Item</span><strong>${esc(billDraft?.granite || billDraft?.item || "—")}</strong></div><div><span>Quantity</span><strong>${esc(String(billTotalTon || billDraft?.quantity || "—"))} TON</strong></div></div>
+    <h2>Bill valuation and payables</h2><table><thead><tr><th>Particulars</th><th style="text-align:right">Amount (₹)</th></tr></thead><tbody>${rows.map(([label,value,total])=>`<tr class="${total ? "total" : ""}"><td>${esc(label)}</td><td class="amount">${fmt(value)}</td></tr>`).join("")}</tbody></table>
+    <h2>Notes</h2><p>${esc(billForm.varianceReason || "—")}</p><footer>Generated by Stonexa · This is a system-generated purchase bill summary, not a supplier-issued tax invoice.</footer></body></html>`);
+    w.document.close();
+    w.addEventListener("afterprint", () => w.close(), { once: true });
+    w.focus();
+    window.setTimeout(() => w.print(), 250);
+  };
   const saveBill = () => {
     if (!canDo(role, "purchase", "add")) { setBillNotice(hi ? "आपको Supplier Bill सेव करने की अनुमति नहीं है।" : "You do not have permission to save supplier bills."); return; }
     if (!billEditingId || !billDraft || billDraft.status !== "Inwarded") return;
