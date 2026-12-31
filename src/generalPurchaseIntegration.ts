@@ -114,3 +114,25 @@ export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: str
   }
   return { journalReversed, stockReversed: nextMovements.length - movements.length };
 }
+
+export type GeneralPurchaseSupplierReconciliation = { supplier: string; billCredits: number; reversalDebits: number; netPayable: number; entries: number };
+
+/** Net supplier liability from General Purchase journal postings, including append-only reversals. */
+export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry[]): GeneralPurchaseSupplierReconciliation[] {
+  const suppliers = new Map<string, GeneralPurchaseSupplierReconciliation>();
+  for (const entry of journal) {
+    if (entry.sourceModule !== "general-purchase") continue;
+    const payable = entry.lines.find(line => line.account.startsWith("Accounts Payable - "));
+    if (!payable) continue;
+    const supplier = payable.account.slice("Accounts Payable - ".length).trim();
+    if (!supplier) continue;
+    const key = supplier.toLocaleLowerCase().replace(/\\s+/g, " ");
+    const row = suppliers.get(key) ?? { supplier, billCredits: 0, reversalDebits: 0, netPayable: 0, entries: 0 };
+    row.billCredits = round2(row.billCredits + payable.credit);
+    row.reversalDebits = round2(row.reversalDebits + payable.debit);
+    row.netPayable = round2(row.netPayable + payable.credit - payable.debit);
+    row.entries += 1;
+    suppliers.set(key, row);
+  }
+  return [...suppliers.values()].sort((a, b) => a.supplier.localeCompare(b.supplier));
+}
