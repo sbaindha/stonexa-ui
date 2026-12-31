@@ -28,7 +28,7 @@ describe("persistent document numbering", () => {
 
   it("backfills legacy rows deterministically and preserves assigned numbers on later reads", () => {
     const s = storage();
-    const legacy = [
+    const legacy: Array<{ id: string; date: string; documentNo?: string }> = [
       { id: "b", date: "2026-02-01" },
       { id: "a", date: "2026-01-01" },
     ];
