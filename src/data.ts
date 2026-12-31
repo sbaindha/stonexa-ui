@@ -331,6 +331,28 @@ export function dispatchSlabsForQty(rows: string[][], qtySqFt: number): string[]
   });
 }
 
+export type SlabDispatchPlan = { valid: boolean; reason?: "invalid-quantity" | "insufficient-stock" | "missing-cost"; nextRows: string[][]; area: number; cost: number; slabIds: string[] };
+
+/** Selects whole available slabs to cover an order and calculates their inventory cost before dispatch. */
+export function planSlabDispatch(rows: string[][], qtySqFt: number): SlabDispatchPlan {
+  if (!Number.isFinite(qtySqFt) || qtySqFt <= 0) return { valid: false, reason: "invalid-quantity", nextRows: rows, area: 0, cost: 0, slabIds: [] };
+  const nextRows = dispatchSlabsForQty(rows, qtySqFt);
+  const selected = rows.filter((row, index) => row[5] === "Available" && nextRows[index]?.[5] === "Dispatched");
+  const areaOf = (row: string[]) => {
+    const dimensions = (row[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    return dimensions.length >= 2 ? dimensions[0] * dimensions[1] : 0;
+  };
+  const area = selected.reduce((sum, row) => sum + areaOf(row), 0);
+  if (area + 0.005 < qtySqFt) return { valid: false, reason: "insufficient-stock", nextRows: rows, area, cost: 0, slabIds: [] };
+  const parseMoney = (value: string | undefined) => Number(String(value ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const cost = selected.reduce((sum, row) => {
+    const storedCost = parseMoney(row[11]);
+    return sum + (storedCost > 0 ? storedCost : areaOf(row) * parseMoney(row[12]));
+  }, 0);
+  if (cost <= 0) return { valid: false, reason: "missing-cost", nextRows: rows, area, cost: 0, slabIds: [] };
+  return { valid: true, nextRows, area, cost: Math.round(cost * 100) / 100, slabIds: selected.map(row => row[0]) };
+}
+
 export function nextDispatchLr(rows: string[][]): string {
   const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^LR-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 8110);
   return "LR-" + (max + 1);
