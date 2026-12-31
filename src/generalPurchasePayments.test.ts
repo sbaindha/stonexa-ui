@@ -84,7 +84,7 @@ describe("General Purchase settlement lifecycle", () => {
     const advance = postGeneralPurchaseAdvance(storage, { supplier: "Test Supplier", date: "2026-12-31", amount: 500, mode: "Bank" });
     allocateGeneralPurchaseAdvance(storage, purchase, 200, "2026-12-31");
     expect(() => reverseGeneralPurchaseSettlement(storage, advance.id, "2026-12-31"))
-      .toThrow(/reverse active supplier advance allocations first/i);
+      .toThrow(/reverse active supplier advance allocations before reversing/i);
     const journal = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);
     expect(generalPurchaseSupplierAdvanceBalance(journal, "Test Supplier")).toBe(300);
     expect(journal.filter((entry: {type:string}) => entry.type === "REVERSAL")).toHaveLength(0);
