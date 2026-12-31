@@ -103,7 +103,7 @@ describe("General Purchase integration", () => {
     }, 0);
     expect(payableBalance).toBe(590);
     const supplierSummary = buildGeneralPurchaseSupplierReconciliation(journal);
-    expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, netPayable: 590, entries: 3 }]);
+    expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, purchaseReturnDebits: 0, netPayable: 590, entries: 3 }]);
   });
 
 
