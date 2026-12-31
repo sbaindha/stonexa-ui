@@ -152,7 +152,7 @@ describe("v0.6 costing + permissions", () => {
 
 describe("v0.7 UI pages", () => {
   it("every nav page has a copy label and a demo or special screen", () => {
-    const special = ["dashboard", "worker", "production", "masters"];
+    const special = ["dashboard", "worker", "production", "masters", "accounting", "journal", "ledger", "partyLedgers", "chartOfAccounts", "financialStatements", "reconciliation"];
     for (const g of navGroups) for (const item of g.items) {
       expect(copy.en[item.label], item.id).toBeTruthy();
       expect(special.includes(item.id) || moduleDemo[item.id], item.id).toBeTruthy();
