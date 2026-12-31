@@ -24,18 +24,18 @@ export type GeneralPurchasePaymentInput = { purchaseId: string; supplier: string
 
 export function generalPurchaseOutstanding(journal: JournalEntry[], purchaseId: string): number {
   const base = `GENERAL-PURCHASE:${purchaseId}`;
-  const related = journal.filter(entry => entry.type !== "REVERSAL" && (
-    entry.sourceId === base ||
-    entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) ||
-    entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) ||
-    entry.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchaseId}:`)
+  const related = journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type !== "REVERSAL" && (
+    (entry.sourceId === base && entry.type === "PURCHASE") ||
+    (entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && entry.type === "PURCHASE_RETURN") ||
+    (entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) && entry.type === "PURCHASE_PAYMENT") ||
+    (entry.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchaseId}:`) && entry.type === "PURCHASE_ADVANCE_ADJUSTMENT")
   ));
   const ids = new Set(related.map(entry => entry.id));
   const amount = related.reduce((sum, entry) => {
     const line = entry.lines.find(item => item.account.startsWith("Accounts Payable - "));
     return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
   }, 0);
-  const reversals = journal.filter(entry => entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses)).reduce((sum, entry) => {
+  const reversals = journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses)).reduce((sum, entry) => {
     const line = entry.lines.find(item => item.account.startsWith("Accounts Payable - "));
     return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
   }, 0);
@@ -69,7 +69,7 @@ export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPu
 }
 
 export function listGeneralPurchasePayments(journal: JournalEntry[], purchaseId?: string): JournalEntry[] {
-  return journal.filter(entry => entry.type === "PURCHASE_PAYMENT" &&
+  return journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_PAYMENT" &&
     (!purchaseId || entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`)) &&
     !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)
   ).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
@@ -97,9 +97,12 @@ export function generalPurchaseSupplierAdvanceBalance(journal: JournalEntry[], s
   const normalized = normalizeSupplier(supplier);
   const isSupplierAccount = (account: string) => account.startsWith("Supplier Advances - ") &&
     normalizeSupplier(account.slice("Supplier Advances - ".length)) === normalized;
-  const relevant = journal.filter(entry => entry.sourceModule === "general-purchase" && entry.lines.some(line => isSupplierAccount(line.account)));
-  const originals = relevant.filter(entry => entry.type !== "REVERSAL");
+  const originals = journal.filter(entry => entry.sourceModule === "general-purchase" &&
+    (entry.type === "PURCHASE_ADVANCE" || entry.type === "PURCHASE_ADVANCE_ADJUSTMENT") &&
+    entry.lines.some(line => isSupplierAccount(line.account)));
   const ids = new Set(originals.map(entry => entry.id));
+  const relevant = [...originals, ...journal.filter(entry => entry.sourceModule === "general-purchase" &&
+    entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses))];
   const total = originals.reduce((sum, entry) => {
     const line = entry.lines.find(item => isSupplierAccount(item.account));
     return sum + (line?.debit ?? 0) - (line?.credit ?? 0);
@@ -139,7 +142,25 @@ export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: Gener
 }
 
 export function listGeneralPurchaseAdvances(journal: JournalEntry[]): JournalEntry[] {
-  return journal.filter(entry => entry.type === "PURCHASE_ADVANCE" &&
+  return journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_ADVANCE" &&
     !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)
   ).sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Appends one reversal for a supplier payment, advance or advance allocation. */
+export function reverseGeneralPurchaseSettlement(storage: Storage, entryId: string, date: string): JournalEntry {
+  if (!validDate(date)) throw new Error("Enter a valid reversal date.");
+  const rows = readJournal(storage);
+  const original = rows.find(entry => entry.id === entryId);
+  if (!original || original.sourceModule !== "general-purchase" ||
+      !["PURCHASE_PAYMENT", "PURCHASE_ADVANCE", "PURCHASE_ADVANCE_ADJUSTMENT"].includes(original.type)) {
+    throw new Error("Only an active General Purchase payment, advance or advance adjustment can be reversed here.");
+  }
+  if (rows.some(entry => entry.type === "REVERSAL" && entry.reverses === original.id)) {
+    throw new Error("This transaction has already been reversed.");
+  }
+  const reversal = assignDocumentNumber(storage, reverseJournalEntry(original, date), "RV", rows);
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, reversal]) },
+    "general-purchase.settlement.reverse", original.id);
+  return reversal;
 }
