@@ -137,9 +137,22 @@ export const moduleDemo: Partial<Record<Page,DemoModule>> = {
   cuttingEntry:{metrics:["Total entries","Completed entries","Pending entries"],columns:["ENTRY ID","ORDER NO","DATE","MACHINE","START TIME","END TIME","ACTUAL BLADES","SLABS MADE","DOWNTIME","POWER (UNITS)","REMARKS","STATUS"],rows:[["CUT-E01","PO-CUT-2026-0050","26 Dec 2026","Single Blade Cutter 01","09:05 AM","01:40 PM","1","6","25 min","18 units","—","Completed"],["CUT-E02","PO-CUT-2026-0048","27 Dec 2026","Multi Blade Cutter 01","10:15 AM","—","12","4","—","—","Blade change break","Pending"],["CUT-E03","PO-CUT-2026-0049","27 Dec 2026","Single Blade Cutter 01","08:00 AM","11:20 AM","1","5","10 min","12 units","—","Completed"]],action:"New cutting entry"}
 };
 
-export type ModuleAccountingLockReason = "posted-invoice-delete" | "posted-invoice-edit" | "paid-payroll-delete" | "paid-payroll-edit" | "dispatched-sale-delete" | "dispatched-sale-edit";
+export type ModuleAccountingLockReason = "posted-invoice-delete" | "posted-invoice-edit" | "paid-payroll-delete" | "paid-payroll-edit" | "dispatched-sale-delete" | "dispatched-sale-edit" | "posted-voucher-delete" | "posted-voucher-edit";
 
 /** Prevents edits/deletes that would orphan a posted journal or inventory dispatch. */
+/** Builds a reversal voucher that keeps the original transaction reference and amount auditable. */
+export function accountingReversalVoucherRow(rows: string[][], original: string[], date = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })): string[] | null {
+  const originalId = (original[0] ?? "").trim();
+  const party = (original[1] ?? "").trim();
+  const transaction = (original[2] ?? "").trim();
+  const amount = parseFloat((original[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  if (!originalId || !party || !transaction || amount <= 0 || original[6] !== "Posted") return null;
+  const description = `Reversal of ${transaction} [${originalId}]`;
+  if (rows.some(row => row[2] === description)) return null;
+  const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^RV-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
+  return ["RV-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), original[4] || "Reversal", date, "Posted"];
+}
+
 export function moduleAccountingLockReason(page: string, row: string[], nextRow?: string[]): ModuleAccountingLockReason | null {
   if (page === "invoices" && (["Issued", "Paid", "Cancelled"].includes(row[3] ?? ""))) {
     if (!nextRow) return "posted-invoice-delete";
@@ -148,6 +161,10 @@ export function moduleAccountingLockReason(page: string, row: string[], nextRow?
         (row[3] === "Issued" && !["Issued", "Paid", "Cancelled"].includes(nextRow[3] ?? ""))) {
       return "posted-invoice-edit";
     }
+  }
+  if (page === "accounting" && (row[6] === "Posted" || row[6] === "Reversed")) {
+    if (!nextRow) return "posted-voucher-delete";
+    if (row[6] === "Reversed" || row.slice(0, 6).some((value, index) => value !== nextRow[index]) || nextRow[6] !== "Reversed") return "posted-voucher-edit";
   }
   if (page === "payroll" && row[5] === "Paid") {
     if (!nextRow) return "paid-payroll-delete";
