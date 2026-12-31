@@ -5,7 +5,8 @@ import type { Language } from "../types";
 import { PageHeading, StatCard } from "./ui";
 import { isDateRangeValid } from "../validation";
 import { useDebouncedValue } from "../performance";
-import { buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "../purchaseReconciliation";\nimport { generalPurchaseSupplierAdvanceBalance, listGeneralPurchaseAdvances } from "../generalPurchasePayments";
+import { buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "../purchaseReconciliation";
+import { generalPurchaseSupplierAdvanceBalance, listGeneralPurchaseAdvances } from "../generalPurchasePayments";
 import { readJournal, type JournalEntry } from "../erpTransactions";
 import { buildGeneralPurchaseSupplierReconciliation } from "../generalPurchaseIntegration";
 import { readStoredRowsOrSeed } from "../data";
@@ -97,7 +98,21 @@ export function CreditorLedger({ language }: { language: Language }) {
   const warningCount = reconciliation.reduce((sum, row) => sum + row.warnings.length, 0);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
   const journal = useMemo(() => { try { return readJournal(localStorage); } catch { return []; } }, [refresh]);
-  const supplierAdvances = useMemo(() => {\n    const merged = new Map(buildSupplierAdvances(drafts).map(row => [row.supplier.toLocaleLowerCase().replace(/\\s+/g, " "), { ...row }]));\n    for (const entry of listGeneralPurchaseAdvances(journal)) {\n      const account = entry.lines.find(line => line.account.startsWith("Supplier Advances - "));\n      const supplier = account?.account.slice("Supplier Advances - ".length).trim();\n      if (!supplier) continue;\n      const key = supplier.toLocaleLowerCase().replace(/\\s+/g, " ");\n      const row = merged.get(key) ?? { supplier, purchases: 0, advanceReceived: 0, advanceAdjusted: 0, advanceAvailable: 0 };\n      row.advanceReceived += account?.debit ?? 0;\n      row.advanceAvailable = generalPurchaseSupplierAdvanceBalance(journal, supplier);\n      row.advanceAdjusted = Math.max(0, row.advanceReceived - row.advanceAvailable);\n      merged.set(key, row);\n    }\n    return [...merged.values()].sort((a,b)=>a.supplier.localeCompare(b.supplier));\n  }, [drafts, journal]);
+  const supplierAdvances = useMemo(() => {
+    const merged = new Map(buildSupplierAdvances(drafts).map(row => [row.supplier.toLocaleLowerCase().replace(/\s+/g, " "), { ...row }]));
+    for (const entry of listGeneralPurchaseAdvances(journal)) {
+      const account = entry.lines.find(line => line.account.startsWith("Supplier Advances - "));
+      const supplier = account?.account.slice("Supplier Advances - ".length).trim();
+      if (!supplier) continue;
+      const key = supplier.toLocaleLowerCase().replace(/\s+/g, " ");
+      const row = merged.get(key) ?? { supplier, purchases: 0, advanceReceived: 0, advanceAdjusted: 0, advanceAvailable: 0 };
+      row.advanceReceived += account?.debit ?? 0;
+      row.advanceAvailable = generalPurchaseSupplierAdvanceBalance(journal, supplier);
+      row.advanceAdjusted = Math.max(0, row.advanceReceived - row.advanceAvailable);
+      merged.set(key, row);
+    }
+    return [...merged.values()].sort((a,b)=>a.supplier.localeCompare(b.supplier));
+  }, [drafts, journal]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
   const moduleLedgerRows = useMemo(() => readStoredRowsOrSeed("stonexa-module-ledger-v1", []), [refresh]);
   const ledgerMatches = useMemo(() => buildSupplierLedgerMatches(reconciliation, journal, moduleLedgerRows), [reconciliation, journal, moduleLedgerRows]);
@@ -139,7 +154,8 @@ export function CreditorLedger({ language }: { language: Language }) {
   const paid = visibleEntries.reduce((sum,e)=>sum+e.debit,0);
   const openingTotal = carryRows.reduce((sum,e)=>sum+e.credit-e.debit,0);
   const outstanding = openingTotal + payable - paid;
-  const exportCsv = () => { const head = ["Date","Creditor Type","Party","Party ID / Mapping","Reference","Purchase ID","Narration","Debit","Credit","Running Balance","Mode"]; const data = rows.map(r=>[r.date,r.type,r.party,r.partyId,r.ref,r.purchaseId,r.narration,r.debit.toFixed(2),r.credit.toFixed(2),r.balance.toFixed(2),r.mode]); const csv = [head,...data].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\r\n"); const blob = new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download=selectedParty==="All"?"stonexa-creditor-ledger.csv":`stonexa-party-statement-${selectedParty.replace(/[^a-z0-9-]/gi,"-")}.csv`; a.click(); URL.revokeObjectURL(url); };
+  const exportCsv = () => { const head = ["Date","Creditor Type","Party","Party ID / Mapping","Reference","Purchase ID","Narration","Debit","Credit","Running Balance","Mode"]; const data = rows.map(r=>[r.date,r.type,r.party,r.partyId,r.ref,r.purchaseId,r.narration,r.debit.toFixed(2),r.credit.toFixed(2),r.balance.toFixed(2),r.mode]); const csv = [head,...data].map(r=>r.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(",")).join("\r
+"); const blob = new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"}); const url=URL.createObjectURL(blob); const a=document.createElement("a"); a.href=url; a.download=selectedParty==="All"?"stonexa-creditor-ledger.csv":`stonexa-party-statement-${selectedParty.replace(/[^a-z0-9-]/gi,"-")}.csv`; a.click(); URL.revokeObjectURL(url); };
   return <div className="module-workspace"><PageHeading icon={<Wallet size={14}/>} eyebrow="STONEXA / ACCOUNTS" title={hi ? "Supplier एवं Transporter Ledger" : "Supplier & Transporter Ledger"} subtitle={hi ? "Party Master के Opening Balance और purchase bills/payments से party-wise statement." : "Party-wise statements from master opening balances, inwarded purchase bills and recorded payments."}><button className="secondary-btn" onClick={() => setRefresh(v => v + 1)}>{hi ? "Refresh" : "Refresh data"}</button></PageHeading>
     <div className="reconcile-tabs" role="tablist" aria-label={hi ? "Ledger views" : "Ledger views"}><button type="button" role="tab" aria-selected={activeView === "ledger"} className={activeView === "ledger" ? "active" : ""} onClick={() => setActiveView("ledger")}>{hi ? "Party Ledger" : "Party Ledger"}</button><button type="button" role="tab" aria-selected={activeView === "reconciliation"} className={activeView === "reconciliation" ? "active" : ""} onClick={() => setActiveView("reconciliation")}>{hi ? "Bill Reconciliation" : "Bill Reconciliation"}{warningCount > 0 && <span className="reconcile-tab-count">{warningCount}</span>}</button></div>
     {activeView === "ledger" ? <><div className="module-stat-grid"><StatCard label={hi ? "कुल क्रेडिट" : "Total Credit"} value={money(payable)} foot={<>{visibleEntries.filter(e => e.credit > 0).length} credit entries</>} /><StatCard label={hi ? "कुल डेबिट / भुगतान" : "Total Debit / Payments"} value={money(paid)} foot={<>{visibleEntries.filter(e => e.debit > 0).length} debit entries</>} /><StatCard label={hi ? "शुद्ध बकाया" : "Net Outstanding"} value={money(outstanding)} foot={outstanding < 0 ? (hi ? "अग्रिम / अधिक भुगतान" : "Advance / overpayment") : (hi ? "Opening सहित चयनित अवधि" : "Selected period incl. opening")} /></div>
