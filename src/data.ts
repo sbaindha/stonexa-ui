@@ -109,7 +109,7 @@ export const moduleDemo: Partial<Record<Page,DemoModule>> = {
   edgeCutting:{metrics:["Jobs in queue","Manual jobs","Automatic jobs"],columns:["JOB ID","SLAB ID","REQUIRED SIZE","MACHINE","ASSIGNED TO","STATUS"],rows:[["EC-0201","SLB-0421","24 × 12 in","Edge Cutter 01","Ramesh","Running"],["EC-0202","SLB-0423","30 × 15 in","Edge Cutter 01","Mohan","Queued"],["EC-0203","SLB-0422","24 × 24 in","Edge Cutter 02","Suresh","Completed"]],action:"Create edge cutting job"},
   tileInventory:{metrics:["Available tiles","Reserved tiles","Total area (sq.ft)"],columns:["TILE ID","GRANITE","SIZE","THICKNESS","LOCATION","STATUS"],rows:[["TL-1001","Black Galaxy","24 × 24 in","18 mm","Tile Rack A · Bay 01","Available"],["TL-1002","Tan Brown","30 × 15 in","20 mm","Tile Rack B · Bay 02","Reserved"],["TL-1003","Absolute Black","24 × 12 in","18 mm","Tile Rack A · Bay 04","Available"]],action:"Add tiles"},
   quotations:{metrics:["Open quotations","Accepted quotations","Quotation value"],columns:["QUOTE ID","CUSTOMER","ITEM DETAILS","QTY","VALID TILL","STATUS"],rows:[["QT-0311","Shree Marbles","Black Galaxy polished slabs","420 sq.ft","10 Jan 2027","Open"],["QT-0312","Arihant Stones","Tan Brown flamed slabs","260 sq.ft","05 Jan 2027","Accepted"],["QT-0313","Royal Buildmart","Absolute Black slabs","180 sq.ft","02 Jan 2027","Sent"]],action:"New quotation"},
-  invoices:{metrics:["Invoices issued","Receipts this month","Pending payments"],columns:["INVOICE ID","CUSTOMER","AMOUNT","STATUS","DATE","DUE DATE"],rows:[["INV-5011","Shree Marbles","₹ 5,04,000","Paid","27 Dec 2026","30 Dec 2026"],["INV-5012","Arihant Stones","₹ 3,12,000","Pending","27 Dec 2026","05 Jan 2027"],["INV-5013","Royal Buildmart","₹ 2,16,000","Issued","26 Dec 2026","08 Jan 2027"]],action:"New invoice"},
+  invoices:{metrics:["Invoices issued","Receipts this month","Pending payments"],columns:["INVOICE ID","CUSTOMER","AMOUNT","STATUS","DATE","DUE DATE","GST RATE (%)"],rows:[["INV-5011","Shree Marbles","₹ 5,04,000","Paid","27 Dec 2026","30 Dec 2026","12"],["INV-5012","Arihant Stones","₹ 3,12,000","Pending","27 Dec 2026","05 Jan 2027","12"],["INV-5013","Royal Buildmart","₹ 2,16,000","Issued","26 Dec 2026","08 Jan 2027","12"]],action:"New invoice"},
   dispatch:{metrics:["Vehicles in transit","Delivered today","Pending loading"],columns:["LR NUMBER","CUSTOMER","VEHICLE","DESTINATION","STATUS","DATE"],rows:[["LR-8111","Shree Marbles","RJ-08 TX 4412","Jaipur","In Transit","27 Dec 2026"],["LR-8112","Arihant Stones","RJ-14 UB 9021","Delhi","Delivered","27 Dec 2026"],["LR-8113","Royal Buildmart","RJ-08 PA 3350","Ahmedabad","Pending","27 Dec 2026"]],action:"New dispatch"},
   enquiries:{metrics:["Open enquiries","Enquiries today","Converted orders"],columns:["ENQUIRY ID","CUSTOMER","REQUIREMENT","QTY","STATUS","DATE"],rows:[["ENQ-201","Hotel Shree Palace","Black Galaxy counter slabs","300 sq.ft","Open","27 Dec 2026"],["ENQ-202","BuildCorp Ltd","Tan Brown tiles bulk","800 sq.ft","Follow-up","27 Dec 2026"],["ENQ-203","Metro Developers","Absolute Black slabs","150 sq.ft","Converted","26 Dec 2026"]],action:"New enquiry"},
   attendance:{metrics:["Present today","On leave today","Total employees"],columns:["EMPLOYEE","DEPARTMENT","SHIFT","STATUS","DATE","CHECK-IN"],rows:[["Ramesh Kumar","Production","A","Present","27 Dec 2026","08:02 AM"],["Mohan Lal","Production","A","Present","27 Dec 2026","08:15 AM"],["Suresh Sharma","Supervision","General","On Leave","27 Dec 2026","—"]],action:"Mark attendance"},
@@ -375,25 +375,32 @@ export function billRowForPurchase(rows: string[][], po: string[]): string[] | n
 export function salesInvoiceVoucherRowForInvoice(rows: string[][], inv: string[]): string[] | null {
   const invoiceId = (inv[0] ?? "").trim();
   const party = (inv[1] ?? "").trim();
-  const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (!invoiceId || !party || amount <= 0) return null;
+  const taxable = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const rawRate = (inv[6] ?? "").trim() === "" ? 12 : Number(inv[6]);
+  const rate = Number.isFinite(rawRate) ? Math.max(0, Math.min(100, rawRate)) : 12;
+  if (!invoiceId || !party || taxable <= 0) return null;
+  const gst = Math.round(taxable * rate) / 100;
+  const total = Math.round((taxable + gst) * 100) / 100;
   const description = `Sales invoice ${invoiceId}`;
   if (rows.some(row => row[2] === description)) return null;
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^SI-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
-  return ["SI-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Invoice", inv[4] ?? "—", "Posted"];
+  return ["SI-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(total).toLocaleString("en-IN"), "Invoice", inv[4] ?? "—", "Posted", String(rate), String(taxable), String(gst)];
 }
 
 /** Creates the cash/bank receipt voucher for a paid invoice, separately from invoice recognition. */
 export function voucherRowForInvoice(rows: string[][], inv: string[]): string[] | null {
   const invoiceId = (inv[0] ?? "").trim();
   const party = (inv[1] ?? "").trim();
-  const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (!invoiceId || !party || amount <= 0) return null;
+  const taxable = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const rawRate = (inv[6] ?? "").trim() === "" ? 12 : Number(inv[6]);
+  const rate = Number.isFinite(rawRate) ? Math.max(0, Math.min(100, rawRate)) : 12;
+  const amount = Math.round((taxable + Math.round(taxable * rate) / 100) * 100) / 100;
+  if (!invoiceId || !party || taxable <= 0) return null;
   const description = `Customer receipt for ${invoiceId}`;
   if (rows.some(row => row[2] === description)) return null;
   // Older versions stored a generic receipt row without its invoice reference; avoid duplicating that legacy payment.
   if (rows.some(row => row[1] === party && row[2] === "Customer receipt" &&
-    (parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === amount && row[5] === (inv[4] ?? "—"))) return null;
+    ([taxable, amount].includes(parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0)) && row[5] === (inv[4] ?? "—"))) return null;
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^RC-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 80);
   return ["RC-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted"];
 }
@@ -410,7 +417,10 @@ export function orderRowForQuotation(rows: string[][], quote: string[], date: st
 
 export function applyInvoiceToGst(rows: string[][], inv: string[]): string[][] {
   const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const rateValue = (inv[6] ?? "").trim() === "" ? 12 : Number(inv[6]);
+  const rate = Number.isFinite(rateValue) ? Math.max(0, Math.min(100, rateValue)) : 12;
   if (amount <= 0) return rows;
+  const gstAmount = Math.round(amount * rate) / 100;
   const m = (inv[4] ?? "").match(/([A-Za-z]{3}) (\d{4})/);
   if (!m) return rows;
   const period = m[1] + " " + m[2];
@@ -418,13 +428,14 @@ export function applyInvoiceToGst(rows: string[][], inv: string[]): string[][] {
   const idx = rows.findIndex(r => r[0] === "GSTR-1" && r[1] === period && r[4] === "Pending");
   if (idx >= 0) {
     const taxable = (parseFloat((rows[idx][2] ?? "").replace(/[^0-9.-]/g, "")) || 0) + amount;
-    return rows.map((r, i) => i === idx ? [r[0] ?? "", r[1] ?? "", fmt(taxable), fmt(taxable * 0.12), r[4] ?? "Pending", r[5] ?? "—"] : r);
+    const gst = (parseFloat((rows[idx][3] ?? "").replace(/[^0-9.-]/g, "")) || 0) + gstAmount;
+    return rows.map((r, i) => i === idx ? [r[0] ?? "", r[1] ?? "", fmt(taxable), fmt(gst), r[4] ?? "Pending", r[5] ?? "—"] : r);
   }
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const mi = months.indexOf(m[1]);
   const dueMon = mi === 11 ? "Jan" : months[mi + 1];
   const dueYear = mi === 11 ? Number(m[2]) + 1 : Number(m[2]);
-  return [...rows, ["GSTR-1", period, fmt(amount), fmt(amount * 0.12), "Pending", "11 " + dueMon + " " + dueYear]];
+  return [...rows, ["GSTR-1", period, fmt(amount), fmt(gstAmount), "Pending", "11 " + dueMon + " " + dueYear]];
 }
 
 export function quotationRowForEnquiry(rows: string[][], enq: string[], validTill: string): string[] | null {

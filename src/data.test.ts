@@ -766,7 +766,7 @@ describe('supplier bills deep-check (v0.34)', () => {
 describe('invoices deep-check (v0.35)', () => {
   const seedAcc = () => (moduleDemo.accounting?.rows ?? []).map(r => [...r]);
   it('creates next RC receipt voucher for a Paid invoice', () => {
-    expect(voucherRowForInvoice(seedAcc(), ['INV-5014', 'Royal Buildmart', '₹ 2,16,000', 'Paid', '27 Dec 2026', '08 Jan 2027'])).toEqual(['RC-0082', 'Royal Buildmart', 'Customer receipt for INV-5014', '₹2,16,000', 'Bank transfer', '27 Dec 2026', 'Posted']);
+    expect(voucherRowForInvoice(seedAcc(), ['INV-5014', 'Royal Buildmart', '₹ 2,16,000', 'Paid', '27 Dec 2026', '08 Jan 2027'])).toEqual(['RC-0082', 'Royal Buildmart', 'Customer receipt for INV-5014', '₹2,41,920', 'Bank transfer', '27 Dec 2026', 'Posted']);
   });
   it('dedupes same party + receipt + amount', () => {
     expect(voucherRowForInvoice(seedAcc(), ['INV-5099', 'Shree Marbles', '₹ 2,45,000', 'Paid', '27 Dec 2026', '30 Dec 2026'])).toBeNull();
@@ -785,12 +785,30 @@ describe('invoices deep-check (v0.35)', () => {
     const invoiceEntry = invoice ? journalEntryForVoucher(invoice) : null;
     const receiptEntry = receipt ? journalEntryForVoucher(receipt) : null;
     expect(invoiceEntry?.lines).toEqual([
-      { account: 'Accounts Receivable - ABC Stones', debit: 10000, credit: 0 },
+      { account: 'Accounts Receivable - ABC Stones', debit: 11200, credit: 0 },
       { account: 'Sales Revenue', debit: 0, credit: 10000 },
+      { account: 'GST Payable', debit: 0, credit: 1200 },
     ]);
     expect(receiptEntry?.lines).toEqual([
-      { account: 'Cash / Bank', debit: 10000, credit: 0 },
-      { account: 'Accounts Receivable - ABC Stones', debit: 0, credit: 10000 },
+      { account: 'Cash / Bank', debit: 11200, credit: 0 },
+      { account: 'Accounts Receivable - ABC Stones', debit: 0, credit: 11200 },
+    ]);
+  });
+  it('uses the invoice GST rate in both the sales voucher and GSTR-1 aggregation', () => {
+    const invoice = ['INV-7002', 'ABC Stones', '₹ 10,000', 'Issued', '31 Dec 2026', '15 Jan 2027', '18'];
+    const voucher = salesInvoiceVoucherRowForInvoice([], invoice);
+    const journal = voucher ? journalEntryForVoucher(voucher) : null;
+    expect(voucher?.[3]).toBe('₹11,800');
+    expect(journal?.lines).toContainEqual({ account: 'GST Payable', debit: 0, credit: 1800 });
+    const gstRows = applyInvoiceToGst([], invoice);
+    expect(gstRows[0][3]).toBe('₹1,800');
+  });
+  it('supports zero-rated invoice without creating output GST', () => {
+    const invoice = salesInvoiceVoucherRowForInvoice([], ['INV-7003', 'ABC Stones', '₹ 10,000', 'Issued', '31 Dec 2026', '15 Jan 2027', '0']);
+    const journal = invoice ? journalEntryForVoucher(invoice) : null;
+    expect(journal?.lines).toEqual([
+      { account: 'Accounts Receivable - ABC Stones', debit: 10000, credit: 0 },
+      { account: 'Sales Revenue', debit: 0, credit: 10000 },
     ]);
   });
 });
