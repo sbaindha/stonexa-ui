@@ -1,5 +1,5 @@
 import { assignDocumentNumber } from "./documentNumbering";
-import { commitStorageTransaction, createJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
+import { commitStorageTransaction, createJournalEntry, readJournal, reverseJournalEntry, type JournalEntry } from "./erpTransactions";
 import type { GeneralPurchasePosting } from "./generalPurchaseIntegration";
 
 const JOURNAL_KEY = "stonexa-accounting-journal-v1";
