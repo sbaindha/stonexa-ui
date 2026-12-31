@@ -9,7 +9,7 @@ type PurchaseRow = GeneralPurchasePosting & { gstMode?: "rate" | "manual"; gstRa
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
-export function GeneralPurchaseSettlement({ purchases, language, role }: { purchases: PurchaseRow[]; language: Language; role: Role }) {
+export function GeneralPurchaseSettlement({ purchases, language, role, version }: { purchases: PurchaseRow[]; language: Language; role: Role; version: number }) {
   const hi = language === "hi";
   const editable = role !== "worker";
   const [refresh, setRefresh] = useState(0);
@@ -18,9 +18,9 @@ export function GeneralPurchaseSettlement({ purchases, language, role }: { purch
   const [amount, setAmount] = useState("");
   const [mode, setMode] = useState<GeneralPurchasePaymentMode>("Bank");
   const [reference, setReference] = useState("");
-  const [notice, setNotice] = useState("");
-  const journal = useMemo(() => readJournal(localStorage), [refresh]);
-  const movements = useMemo(() => readInventoryMovements(localStorage), [refresh]);
+  const [notice, setNotice] = useState("");\n  const [saving, setSaving] = useState(false);
+  const journal = useMemo(() => readJournal(localStorage), [refresh, version]);
+  const movements = useMemo(() => readInventoryMovements(localStorage), [refresh, version]);
   const returns = useMemo(() => journal.filter(entry => entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
   const outstandingRows = purchases.map(purchase => ({ purchase, outstanding: generalPurchaseOutstanding(journal, purchase.id) }));
@@ -40,7 +40,7 @@ export function GeneralPurchaseSettlement({ purchases, language, role }: { purch
   };
   const savePayment = () => {
     const purchase = purchases.find(row => row.id === activeId);
-    if (!purchase) return;
+    if (!purchase) { setSaving(false); return; }
     try {
       const entry = postGeneralPurchasePayment(localStorage, purchase, { date, amount: Number(amount), mode, reference });
       setNotice(`${hi ? "भुगतान दर्ज हुआ" : "Payment recorded"} · ${money(Number(amount))} · ${entry.id}`);
@@ -62,7 +62,7 @@ export function GeneralPurchaseSettlement({ purchases, language, role }: { purch
         <label>Amount (₹)<input type="number" min="0.01" step="0.01" value={amount} onChange={event => setAmount(event.target.value)}/></label>
         <label>Mode<select value={mode} onChange={event => setMode(event.target.value as GeneralPurchasePaymentMode)}>{["Cash","Bank","UPI","Cheque","NEFT/RTGS"].map(value => <option key={value}>{value}</option>)}</select></label>
         <label>Reference / UTR<input value={reference} maxLength={100} onChange={event => setReference(event.target.value)}/></label>
-        <button type="button" className="primary-btn" onClick={savePayment}>Save Payment</button>
+        <button type="button" className="primary-btn" onClick={savePayment} disabled={saving}>{saving ? "Saving…" : "Save Payment"}</button>
         <button type="button" className="secondary-btn" onClick={() => setActiveId("")}>Cancel</button>
       </div>}
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Supplier / Bill</th><th>Bill Total</th><th>Outstanding</th><th>Action</th></tr></thead><tbody>
