@@ -3,6 +3,7 @@ import { Download, Printer } from "lucide-react";
 import type { Language, Role } from "../types";
 import type { GeneralPurchasePosting } from "../generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
+import { buildCsv } from "../csvExport";
 import {
   allocateGeneralPurchaseAdvance, generalPurchaseOutstanding, generalPurchaseSupplierAdvanceBalance,
   listGeneralPurchaseAdvances, listGeneralPurchasePayments, postGeneralPurchaseAdvance, postGeneralPurchasePayment, reverseGeneralPurchaseSettlement,
@@ -44,7 +45,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
       const line = entry.lines.find(item => item.account.startsWith("Accounts Payable - ") || item.account.startsWith("Supplier Advances - "));
       return [entry.date, journalNumber(entry.id), entry.type, line?.account.replace(/^Accounts Payable - |^Supplier Advances - /, "") ?? "", purchaseNumberForSource(entry.sourceId), entry.description, (line?.debit ?? 0).toFixed(2), (line?.credit ?? 0).toFixed(2)];
     });
-    const csv = [header, ...data].map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
+    const csv = buildCsv([header, ...data]);
     const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a"); link.href = url; link.download = `stonexa-general-purchase-${kind}.csv`; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
