@@ -178,7 +178,8 @@ export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry
     const row = suppliers.get(key) ?? { supplier, billCredits: 0, reversalDebits: 0, reversalCredits: 0, purchaseReturnDebits: 0, paymentDebits: 0, advanceAdjustments: 0, netPayable: 0, entries: 0 };
     if (entry.type === "PURCHASE") row.billCredits = round2(row.billCredits + payable.credit);
     else if (entry.type === "PURCHASE_RETURN") row.purchaseReturnDebits = round2(row.purchaseReturnDebits + payable.debit);
-    else if (entry.type === "PURCHASE_PAYMENT") row.paymentDebits = round2(row.paymentDebits + payable.debit);\n    else if (entry.type === "PURCHASE_ADVANCE_ADJUSTMENT") row.advanceAdjustments = round2(row.advanceAdjustments + payable.debit);
+    else if (entry.type === "PURCHASE_PAYMENT") row.paymentDebits = round2(row.paymentDebits + payable.debit);
+    else if (entry.type === "PURCHASE_ADVANCE_ADJUSTMENT") row.advanceAdjustments = round2(row.advanceAdjustments + payable.debit);
     else if (entry.type === "REVERSAL") {
       row.reversalDebits = round2(row.reversalDebits + payable.debit);
       row.reversalCredits = round2(row.reversalCredits + payable.credit);
