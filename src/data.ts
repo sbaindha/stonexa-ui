@@ -109,7 +109,7 @@ export const moduleDemo: Partial<Record<Page,DemoModule>> = {
   edgeCutting:{metrics:["Jobs in queue","Manual jobs","Automatic jobs"],columns:["JOB ID","SLAB ID","REQUIRED SIZE","MACHINE","ASSIGNED TO","STATUS"],rows:[["EC-0201","SLB-0421","24 × 12 in","Edge Cutter 01","Ramesh","Running"],["EC-0202","SLB-0423","30 × 15 in","Edge Cutter 01","Mohan","Queued"],["EC-0203","SLB-0422","24 × 24 in","Edge Cutter 02","Suresh","Completed"]],action:"Create edge cutting job"},
   tileInventory:{metrics:["Available tiles","Reserved tiles","Total area (sq.ft)"],columns:["TILE ID","GRANITE","SIZE","THICKNESS","LOCATION","STATUS"],rows:[["TL-1001","Black Galaxy","24 × 24 in","18 mm","Tile Rack A · Bay 01","Available"],["TL-1002","Tan Brown","30 × 15 in","20 mm","Tile Rack B · Bay 02","Reserved"],["TL-1003","Absolute Black","24 × 12 in","18 mm","Tile Rack A · Bay 04","Available"]],action:"Add tiles"},
   quotations:{metrics:["Open quotations","Accepted quotations","Quotation value"],columns:["QUOTE ID","CUSTOMER","ITEM DETAILS","QTY","VALID TILL","STATUS"],rows:[["QT-0311","Shree Marbles","Black Galaxy polished slabs","420 sq.ft","10 Jan 2027","Open"],["QT-0312","Arihant Stones","Tan Brown flamed slabs","260 sq.ft","05 Jan 2027","Accepted"],["QT-0313","Royal Buildmart","Absolute Black slabs","180 sq.ft","02 Jan 2027","Sent"]],action:"New quotation"},
-  invoices:{metrics:["Invoices issued","Receipts this month","Pending payments"],columns:["INVOICE ID","CUSTOMER","AMOUNT","STATUS","DATE","DUE DATE","GST RATE (%)"],rows:[["INV-5011","Shree Marbles","₹ 5,04,000","Paid","27 Dec 2026","30 Dec 2026","12"],["INV-5012","Arihant Stones","₹ 3,12,000","Pending","27 Dec 2026","05 Jan 2027","12"],["INV-5013","Royal Buildmart","₹ 2,16,000","Issued","26 Dec 2026","08 Jan 2027","12"]],action:"New invoice"},
+  invoices:{metrics:["Invoices issued","Receipts this month","Pending payments"],columns:["INVOICE ID","CUSTOMER","AMOUNT","STATUS","DATE","DUE DATE","GST RATE (%)","PAYMENT DATE","PAYMENT MODE","PAYMENT REF"],rows:[["INV-5011","Shree Marbles","₹ 5,04,000","Paid","27 Dec 2026","30 Dec 2026","12","27 Dec 2026","Bank Transfer","UTR-INV-5011"],["INV-5012","Arihant Stones","₹ 3,12,000","Pending","27 Dec 2026","05 Jan 2027","12","","",""],["INV-5013","Royal Buildmart","₹ 2,16,000","Issued","26 Dec 2026","08 Jan 2027","12","","",""]],action:"New invoice"},
   dispatch:{metrics:["Vehicles in transit","Delivered today","Pending loading"],columns:["LR NUMBER","CUSTOMER","VEHICLE","DESTINATION","STATUS","DATE"],rows:[["LR-8111","Shree Marbles","RJ-08 TX 4412","Jaipur","In Transit","27 Dec 2026"],["LR-8112","Arihant Stones","RJ-14 UB 9021","Delhi","Delivered","27 Dec 2026"],["LR-8113","Royal Buildmart","RJ-08 PA 3350","Ahmedabad","Pending","27 Dec 2026"]],action:"New dispatch"},
   enquiries:{metrics:["Open enquiries","Enquiries today","Converted orders"],columns:["ENQUIRY ID","CUSTOMER","REQUIREMENT","QTY","STATUS","DATE"],rows:[["ENQ-201","Hotel Shree Palace","Black Galaxy counter slabs","300 sq.ft","Open","27 Dec 2026"],["ENQ-202","BuildCorp Ltd","Tan Brown tiles bulk","800 sq.ft","Follow-up","27 Dec 2026"],["ENQ-203","Metro Developers","Absolute Black slabs","150 sq.ft","Converted","26 Dec 2026"]],action:"New enquiry"},
   attendance:{metrics:["Present today","On leave today","Total employees"],columns:["EMPLOYEE","DEPARTMENT","SHIFT","STATUS","DATE","CHECK-IN"],rows:[["Ramesh Kumar","Production","A","Present","27 Dec 2026","08:02 AM"],["Mohan Lal","Production","A","Present","27 Dec 2026","08:15 AM"],["Suresh Sharma","Supervision","General","On Leave","27 Dec 2026","—"]],action:"Mark attendance"},
@@ -157,7 +157,7 @@ export function moduleAccountingLockReason(page: string, row: string[], nextRow?
   if (page === "invoices" && (["Issued", "Paid", "Cancelled"].includes(row[3] ?? ""))) {
     if (!nextRow) return "posted-invoice-delete";
     if (row[3] === "Cancelled" || row[1] !== nextRow[1] || row[2] !== nextRow[2] || row[4] !== nextRow[4] || row[6] !== nextRow[6] ||
-        (row[3] === "Paid" && !["Paid", "Cancelled"].includes(nextRow[3] ?? "")) ||
+        (row[3] === "Paid" && (row[7] !== nextRow[7] || row[8] !== nextRow[8] || row[9] !== nextRow[9] || !["Paid", "Cancelled"].includes(nextRow[3] ?? ""))) ||
         (row[3] === "Issued" && !["Issued", "Paid", "Cancelled"].includes(nextRow[3] ?? ""))) {
       return "posted-invoice-edit";
     }
@@ -442,8 +442,13 @@ export function voucherRowForInvoice(rows: string[][], inv: string[]): string[] 
   // Older versions stored a generic receipt row without its invoice reference; avoid duplicating that legacy payment.
   if (rows.some(row => row[1] === party && row[2] === "Customer receipt" &&
     ([taxable, amount].includes(parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0)) && row[5] === (inv[4] ?? "—"))) return null;
+  const paymentDate = (inv[7] ?? "").trim() || inv[4] || "—";
+  const paymentMode = (inv[8] ?? "").trim() || "Bank transfer";
+  const paymentReference = (inv[9] ?? "").trim();
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^RC-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 80);
-  return ["RC-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted"];
+  const voucher = ["RC-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), paymentMode, paymentDate, "Posted"];
+  if (paymentReference) voucher.push(paymentReference);
+  return voucher;
 }
 
 export function orderRowForQuotation(rows: string[][], quote: string[], date: string): string[] | null {
@@ -483,7 +488,7 @@ export function customerReceiptReversalVoucherRowForInvoice(rows: string[][], in
   const description = `Customer receipt reversal for ${invoiceId}`;
   if (rows.some(row => row[2] === description)) return null;
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^RCR-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
-  return ["RCR-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Receipt reversal", date, "Posted"];
+  return ["RCR-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), (inv[8] ?? "").trim() || "Receipt reversal", date, "Posted"];
 }
 
 /** Reverses a pending GSTR-1 amount in-place; if its period is already filed, records a credit-note adjustment in the current open period. */

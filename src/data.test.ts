@@ -794,6 +794,15 @@ describe('invoices deep-check (v0.35)', () => {
       { account: 'Accounts Receivable - ABC Stones', debit: 0, credit: 11200 },
     ]);
   });
+  it('records the actual payment date, mode and reference on the receipt voucher', () => {
+    const invoice = ['INV-7004', 'ABC Stones', '₹ 10,000', 'Paid', '31 Dec 2026', '15 Jan 2027', '18', '02 Jan 2027', 'UPI', 'UPI-REF-7004'];
+    const receipt = voucherRowForInvoice([], invoice);
+    expect(receipt?.[4]).toBe('UPI');
+    expect(receipt?.[5]).toBe('02 Jan 2027');
+    expect(receipt?.[7]).toBe('UPI-REF-7004');
+    const reversal = customerReceiptReversalVoucherRowForInvoice([], invoice, '03 Jan 2027');
+    expect(reversal?.[4]).toBe('UPI');
+  });
   it('uses the invoice GST rate in both the sales voucher and GSTR-1 aggregation', () => {
     const invoice = ['INV-7002', 'ABC Stones', '₹ 10,000', 'Issued', '31 Dec 2026', '15 Jan 2027', '18'];
     const voucher = salesInvoiceVoucherRowForInvoice([], invoice);
@@ -1022,6 +1031,9 @@ describe("accounting-impact record guards", () => {
     const issued = ["INV-1", "ABC Stones", "₹11,200", "Issued", "31 Dec 2026", "15 Jan 2027", "12"];
     expect(moduleAccountingLockReason("invoices", issued)).toBe("posted-invoice-delete");
     expect(moduleAccountingLockReason("invoices", issued, [...issued.slice(0, 3), "Paid", ...issued.slice(4)])).toBeNull();
+    const paid = [...issued.slice(0, 3), "Paid", ...issued.slice(4), "02 Jan 2027", "UPI", "UPI-REF-1"];
+    expect(moduleAccountingLockReason("invoices", paid, [...paid.slice(0, 7), "03 Jan 2027", ...paid.slice(8)])).toBe("posted-invoice-edit");
+    expect(moduleAccountingLockReason("invoices", paid, [...paid.slice(0, 3), "Cancelled", ...paid.slice(4)])).toBeNull();
     expect(moduleAccountingLockReason("invoices", issued, [...issued.slice(0, 3), "Cancelled", ...issued.slice(4)])).toBeNull();
     expect(moduleAccountingLockReason("invoices", [...issued.slice(0, 3), "Paid", ...issued.slice(4)], [...issued.slice(0, 3), "Cancelled", ...issued.slice(4)])).toBeNull();
     expect(moduleAccountingLockReason("invoices", [...issued.slice(0, 3), "Cancelled", ...issued.slice(4)], [...issued.slice(0, 3), "Issued", ...issued.slice(4)])).toBe("posted-invoice-edit");
