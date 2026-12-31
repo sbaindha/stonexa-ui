@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { journalEntryForVoucher } from "./erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, accountingReversalVoucherRow, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -992,6 +992,19 @@ describe('attendance deep-check (v0.47)', () => {
   });
 });
 
+describe("manual voucher reversal", () => {
+  it("creates a uniquely numbered reversal voucher and reverses an expense journal", () => {
+    const original = ["EX-0032", "Electricity", "Factory utility expense", "₹ 32,500", "UPI", "26 Dec 2026", "Posted"];
+    const reversal = accountingReversalVoucherRow([original], original, "31 Dec 2026");
+    expect(reversal).toEqual(["RV-0001", "Electricity", "Reversal of Factory utility expense [EX-0032]", "₹32,500", "UPI", "31 Dec 2026", "Posted"]);
+    const journal = reversal ? journalEntryForVoucher(reversal) : null;
+    expect(journal?.lines).toEqual([
+      { account: "Expense - Electricity", debit: 0, credit: 32500 },
+      { account: "Cash / Bank", debit: 32500, credit: 0 },
+    ]);
+    expect(accountingReversalVoucherRow([original, reversal as string[]], original, "31 Dec 2026")).toBeNull();
+  });
+});
 describe("accounting-impact record guards", () => {
   it("protects issued invoices but allows the normal Issued to Paid transition", () => {
     const issued = ["INV-1", "ABC Stones", "₹11,200", "Issued", "31 Dec 2026", "15 Jan 2027", "12"];
@@ -1002,6 +1015,14 @@ describe("accounting-impact record guards", () => {
     expect(moduleAccountingLockReason("invoices", [...issued.slice(0, 3), "Cancelled", ...issued.slice(4)], [...issued.slice(0, 3), "Issued", ...issued.slice(4)])).toBe("posted-invoice-edit");
     expect(moduleAccountingLockReason("invoices", [...issued.slice(0, 3), "Paid", ...issued.slice(4)], [...issued.slice(0, 3), "Issued", ...issued.slice(4)])).toBe("posted-invoice-edit");
     expect(moduleAccountingLockReason("invoices", issued, [...issued.slice(0, 2), "₹12,000", ...issued.slice(3)])).toBe("posted-invoice-edit");
+  });
+  it("allows only a Posted to Reversed transition for accounting vouchers", () => {
+    const posted = ["EX-0032", "Electricity", "Factory utility expense", "₹32,500", "UPI", "26 Dec 2026", "Posted"];
+    const reversed = [...posted.slice(0, 6), "Reversed"];
+    expect(moduleAccountingLockReason("accounting", posted)).toBe("posted-voucher-delete");
+    expect(moduleAccountingLockReason("accounting", posted, reversed)).toBeNull();
+    expect(moduleAccountingLockReason("accounting", posted, [...posted.slice(0, 3), "₹35,000", ...posted.slice(4)])).toBe("posted-voucher-edit");
+    expect(moduleAccountingLockReason("accounting", reversed)).toBe("posted-voucher-delete");
   });
   it("protects paid payroll and dispatched sales from un-reversed edits/deletes", () => {
     const paidPayroll = ["Ramesh", "Operator", "₹18,000", "₹1,800", "₹16,200", "Paid", "Dec 2026"];
