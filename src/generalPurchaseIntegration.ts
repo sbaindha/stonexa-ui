@@ -31,6 +31,7 @@ export const GENERAL_PURCHASE_POSTINGS_KEY = "stonexa-general-purchase-postings-
 const JOURNAL_KEY = "stonexa-accounting-journal-v1";
 const MOVEMENT_KEY = "stonexa-inventory-movements-v1";
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+const normalizeSupplier = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 
 export function generalPurchaseIsStockItem(purchase: Pick<GeneralPurchasePosting, "category" | "unit">): boolean {
   return purchase.category.trim().toLowerCase() !== "services" && purchase.unit.trim().toLowerCase() !== "service";
@@ -99,8 +100,12 @@ export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralP
 export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, returnedQuantity: number, date = new Date().toISOString().slice(0, 10)): { movement: InventoryMovement; journal: JournalEntry; returnAmount: number } {
   if (!generalPurchaseIsStockItem(purchase)) throw new Error("Services cannot be returned through stock purchase return.");
   const purchaseJournal = readJournal(storage);
-  const activePurchase = purchaseJournal.some(row => row.sourceId === `GENERAL-PURCHASE:${purchase.id}` && row.type === "PURCHASE" && !purchaseJournal.some(reversal => reversal.reverses === row.id));
+  const activePurchase = purchaseJournal.find(row => row.sourceId === `GENERAL-PURCHASE:${purchase.id}` && row.type === "PURCHASE" && !purchaseJournal.some(reversal => reversal.reverses === row.id));
   if (!activePurchase) throw new Error("Return requires an active posted purchase bill.");
+  const payableLine = activePurchase.lines.find(line => line.account.startsWith("Accounts Payable - "));
+  if (!payableLine || normalizeSupplier(payableLine.account.slice("Accounts Payable - ".length)) !== normalizeSupplier(purchase.supplier)) {
+    throw new Error("Purchase supplier does not match its accounting bill.");
+  }
   if (!Number.isFinite(returnedQuantity) || returnedQuantity <= 0 || returnedQuantity > purchase.quantity) {
     throw new Error("Return quantity must be positive and cannot exceed the purchased quantity.");
   }
