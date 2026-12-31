@@ -137,7 +137,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     </section>
     <section className="panel module-records">
       <div className="module-records-head"><div><h2>Purchase Return Register</h2><p>{returns.length} active supplier return vouchers</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("returns")}><Download size={15}/> Export CSV</button><button type="button" className="secondary-btn" onClick={()=>window.print()}><Printer size={15}/> Print / PDF</button></div>
-      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Return Date</th><th>Voucher</th><th>Supplier</th><th>Purchase No.</th><th>Return Details</th><th>Return Amount</th></tr></thead><tbody>
+      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Return Date</th><th>Return No.</th><th>Supplier</th><th>Purchase No.</th><th>Return Details</th><th>Return Amount</th></tr></thead><tbody>
         {returns.map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{journalNumber(entry.id)}</td><td>{line?.account.replace("Accounts Payable - ","")}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td></tr>;})}
         {!returns.length&&<tr><td colSpan={6} className="module-no-results">No supplier returns recorded.</td></tr>}
       </tbody></table></div>
@@ -158,7 +158,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     </section>
     <section className="panel module-records">
       <div className="module-records-head"><div><h2>Stock Reconciliation</h2><p>General Purchase inward and supplier-return movement totals.</p></div><button type="button" className="secondary-btn" onClick={()=>setRefresh(value=>value+1)}>Refresh</button></div>
-      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Purchase ID</th><th>Item</th><th>Inward</th><th>Supplier Return</th><th>Net Stock</th></tr></thead><tbody>
+      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Purchase No.</th><th>Item</th><th>Inward</th><th>Supplier Return</th><th>Net Stock</th></tr></thead><tbody>
         {purchases.filter(p=>p.category.trim().toLowerCase()!=="services"&&p.unit.toLowerCase()!=="service").map(p=>{const rows=movements.filter(m=>m.itemId===p.id&&(m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`)||m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)));const net=rows.reduce((sum,m)=>sum+(m.movement==="IN"?m.quantity:m.movement==="OUT"?-m.quantity:0),0);const inward=rows.filter(m=>m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`)).reduce((sum,m)=>sum+(m.movement==="IN"?m.quantity:m.movement==="OUT"?-m.quantity:0),0);const returned=rows.filter(m=>m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)).reduce((sum,m)=>sum+(m.movement==="OUT"?m.quantity:m.movement==="IN"?-m.quantity:0),0);return <tr key={p.id}><td>{purchaseNumbers.get(p.id) ?? "—"}</td><td>{p.item}</td><td>{inward} {p.unit}</td><td>{returned} {p.unit}</td><td>{net} {p.unit}</td></tr>;})}
         {!purchases.length&&<tr><td colSpan={5} className="module-no-results">No purchase stock records.</td></tr>}
       </tbody></table></div>
