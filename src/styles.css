@@ -4367,3 +4367,12 @@ button { font:inherit; }
   .bp-inward-table-wrap input.bp-inward-field[type="number"] { flex: 1 1 0; width: auto; min-width: 0; }
   .bp-inward-table-wrap select.bp-inward-field { flex: 1 1 auto; width: auto; }
 }
+@media (min-width: 761px) and (max-width: 1024px) {
+  .bp-inward-table-wrap .module-table { min-width: 0; }
+  .bp-inward-table-wrap .module-table th, .bp-inward-table-wrap .module-table td { padding: 10px 6px; font-size: 12px; }
+  .bp-inward-table-wrap .bp-inward-field { width: 56px; }
+  .bp-inward-table-wrap input.bp-inward-field[type="number"] { width: 44px; }
+  .bp-inward-table-wrap select.bp-inward-field { width: 92px; }
+  .bp-inward-table-wrap .module-table td:nth-child(2) { max-width: 120px; overflow-wrap: anywhere; }
+  .bp-inward-table-wrap .module-table td:nth-child(7) { max-width: 100px; overflow-wrap: anywhere; }
+}
