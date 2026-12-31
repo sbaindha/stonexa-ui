@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
+import { verifyJournalBalance } from './purchaseReconciliation';
+import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, createLinkedReversalJournalEntry, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -20,6 +21,18 @@ describe('ERP transaction primitives', () => {
     const s = storage(); const e = createJournalEntry({ sourceId: 'BILL-1', sourceModule: 'purchase', type: 'BILL', date: '2026-12-29', description: 'Supplier bill', lines: [{ account: 'Inventory', debit: 100, credit: 0 }, { account: 'Accounts Payable', debit: 0, credit: 100 }] });
     expect(postJournalEntry(s, e).ok).toBe(true); expect(postJournalEntry(s, e).duplicate).toBe(true);
     const rev = reverseJournalEntry(e); expect(rev.lines[0].debit).toBe(0); expect(rev.lines[0].credit).toBe(100); expect(readJournal(s)).toHaveLength(1);
+  });
+
+  it('creates voucher-linked reversals that pass journal integrity verification', () => {
+    const original = createJournalEntry({
+      sourceId: 'JV-2026-0012', sourceModule: 'blockPurchase', type: 'SUPPLIER_BILL',
+      date: '2026-12-29', description: 'Block purchase supplier bill',
+      lines: [{ account: 'Inventory', debit: 100, credit: 0 }, { account: 'Accounts Payable - Supplier A', debit: 0, credit: 100 }],
+    });
+    const reversal = createLinkedReversalJournalEntry(original, 'RV-2026-0003', 'Reversal of supplier bill', '2026-12-30');
+    expect(reversal).toMatchObject({ sourceId: 'RV-2026-0003', sourceModule: 'blockPurchase', type: 'REVERSAL', reverses: original.id });
+    expect(reversal.lines).toEqual([{ account: 'Inventory', debit: 0, credit: 100 }, { account: 'Accounts Payable - Supplier A', debit: 100, credit: 0 }]);
+    expect(verifyJournalBalance([original, reversal]).integrityIssues).toEqual([]);
   });
   it('records and reverses inventory movement exactly once', () => {
     const s = storage(); const move = postInventoryMovement(s, { sourceId: 'DISP-1', itemId: 'SLAB-1', movement: 'OUT', quantity: 12, unit: 'sqft', reason: 'Dispatch' });
