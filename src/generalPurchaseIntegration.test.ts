@@ -10,7 +10,7 @@ import {
 } from "./generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "./erpTransactions";
 import { buildGeneralPurchaseSupplierReconciliation } from "./generalPurchaseIntegration";
-import { generalPurchaseOutstanding, postGeneralPurchasePayment, listGeneralPurchasePayments } from "./generalPurchasePayments";
+import { generalPurchaseOutstanding, postGeneralPurchasePayment, listGeneralPurchasePayments, postGeneralPurchaseAdvance, generalPurchaseSupplierAdvanceBalance, allocateGeneralPurchaseAdvance, listGeneralPurchaseAdvances } from "./generalPurchasePayments";
 
 function storage(): Storage {
   const map = new Map<string, string>();
@@ -104,7 +104,7 @@ describe("General Purchase integration", () => {
     }, 0);
     expect(payableBalance).toBe(590);
     const supplierSummary = buildGeneralPurchaseSupplierReconciliation(journal);
-    expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, reversalCredits: 0, purchaseReturnDebits: 0, paymentDebits: 0, netPayable: 590, entries: 3 }]);
+    expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, reversalCredits: 0, purchaseReturnDebits: 0, paymentDebits: 0, advanceAdjustments: 0, netPayable: 590, entries: 3 }]);
   });
 
 
@@ -186,6 +186,33 @@ describe("General Purchase integration", () => {
     expect(listGeneralPurchasePayments(readJournal(s), row.id)).toHaveLength(0);
     const payable = readJournal(s).reduce((sum, entry) => { const line = entry.lines.find(item => item.account === "Accounts Payable - Shree Stone Suppliers"); return sum + (line?.credit ?? 0) - (line?.debit ?? 0); }, 0);
     expect(payable).toBe(0);
+  });
+
+  it("records supplier advances and allocates them against bills without over-adjustment", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    const advance = postGeneralPurchaseAdvance(s, { supplier: row.supplier, date: "2026-12-31", amount: 700, mode: "Bank", reference: "ADV-UTR" });
+    expect(advance.type).toBe("PURCHASE_ADVANCE");
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(s), row.supplier)).toBe(700);
+    expect(listGeneralPurchaseAdvances(readJournal(s))).toHaveLength(1);
+    const adjustment = allocateGeneralPurchaseAdvance(s, row, 500, "2026-12-31");
+    expect(adjustment.type).toBe("PURCHASE_ADVANCE_ADJUSTMENT");
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(s), row.supplier)).toBe(200);
+    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(680);
+    expect(() => allocateGeneralPurchaseAdvance(s, row, 201, "2026-12-31")).toThrow(/available supplier advance/);
+    expect(() => allocateGeneralPurchaseAdvance(s, row, 681, "2026-12-31")).toThrow(/available supplier advance/);
+  });
+
+  it("restores supplier advance when an adjusted purchase is reversed", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    postGeneralPurchaseAdvance(s, { supplier: row.supplier, date: "2026-12-31", amount: 700, mode: "Bank" });
+    allocateGeneralPurchaseAdvance(s, row, 500, "2026-12-31");
+    reverseGeneralPurchasePostings(s, row.id);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(s), row.supplier)).toBe(700);
+    expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(0);
   });
 
   it("rejects inconsistent purchase totals before posting", () => {
