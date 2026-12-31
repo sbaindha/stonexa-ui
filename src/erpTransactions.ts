@@ -191,6 +191,22 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
   else if (payment) { debitAccount = `Accounts Payable - ${party}`; creditAccount = 'Cash / Bank'; }
   else if (sale) { debitAccount = `Accounts Receivable - ${party}`; creditAccount = 'Sales Revenue'; }
   else { debitAccount = 'Inventory / Purchase'; creditAccount = `Accounts Payable - ${party}`; }
+  if (sale) {
+    const taxable = Number(voucher[8]) > 0 ? Number(voucher[8]) : amount;
+    const gst = Number(voucher[9]) > 0 ? Number(voucher[9]) : Math.max(0, amount - taxable);
+    const lines: JournalLine[] = reversal
+      ? [
+          { account: `Accounts Receivable - ${party}`, debit: 0, credit: amount },
+          { account: 'Sales Revenue', debit: taxable, credit: 0 },
+          ...(gst > 0 ? [{ account: 'GST Payable', debit: gst, credit: 0 }] : []),
+        ]
+      : [
+          { account: `Accounts Receivable - ${party}`, debit: amount, credit: 0 },
+          { account: 'Sales Revenue', debit: 0, credit: taxable },
+          ...(gst > 0 ? [{ account: 'GST Payable', debit: 0, credit: gst }] : []),
+        ];
+    return createJournalEntry({ sourceId, sourceModule: 'accounting', type: reversal ? 'REVERSAL' : type, date: voucher[5] || new Date().toISOString().slice(0, 10), description: `${type}: ${party}`, lines });
+  }
   const lines: JournalLine[] = reversal
     ? [{ account: debitAccount, debit: 0, credit: amount }, { account: creditAccount, debit: amount, credit: 0 }]
     : [{ account: debitAccount, debit: amount, credit: 0 }, { account: creditAccount, debit: 0, credit: amount }];
