@@ -145,14 +145,20 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!editable) return;
+    const date = String(form.date ?? "").trim();
+    const supplier = String(form.supplier ?? "").trim();
+    const item = String(form.item ?? "").trim();
     const quantity = Number(form.quantity), rate = Number(form.rate), enteredGstRate = Number(form.gstRate), enteredGst = Number(form.gstAmount);
-    if (!validIsoDate(form.date) || !form.supplier.trim() || !form.item.trim() ||
-        !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(rate) || rate < 0 ||
-        (form.gstMode === "rate" && (!Number.isFinite(enteredGstRate) || enteredGstRate < 0 || enteredGstRate > 100)) ||
-        (form.gstMode === "manual" && (!Number.isFinite(enteredGst) || enteredGst < 0))) {
-      setNotice(hi ? "तारीख, सप्लायर, सामान, मात्रा, दर और सही GST जानकारी भरें।" : "Enter a valid date, supplier, item, quantity, rate and GST details.");
-      return;
-    }
+    let validationError = "";
+    if (!validIsoDate(date)) validationError = hi ? "खरीद तारीख सही नहीं है। तारीख दोबारा चुनें।" : "Purchase date is invalid. Please select the date again.";
+    else if (!supplier) validationError = hi ? "Supplier का नाम भरें।" : "Enter the supplier name.";
+    else if (!item) validationError = hi ? "सामान / सेवा का नाम भरें।" : "Enter the item or service name.";
+    else if (!Number.isFinite(quantity) || quantity <= 0) validationError = hi ? "Quantity शून्य से अधिक होनी चाहिए।" : "Quantity must be greater than zero.";
+    else if (!Number.isFinite(rate) || rate < 0) validationError = hi ? "Rate सही नहीं है। शून्य या उससे अधिक दर भरें।" : "Rate is invalid. Enter zero or a positive amount.";
+    else if (form.gstMode !== "rate" && form.gstMode !== "manual") validationError = hi ? "GST तरीका चुनें।" : "Select a valid GST mode.";
+    else if (form.gstMode === "rate" && (!Number.isFinite(enteredGstRate) || enteredGstRate < 0 || enteredGstRate > 100)) validationError = hi ? "GST प्रतिशत 0 से 100 के बीच होना चाहिए।" : "GST rate must be between 0 and 100 percent.";
+    else if (form.gstMode === "manual" && (!Number.isFinite(enteredGst) || enteredGst < 0)) validationError = hi ? "GST राशि सही नहीं है।" : "GST amount is invalid.";
+    if (validationError) { setNotice(validationError); return; }
     const billNo = form.billNo.trim();
     const duplicate = billNo && generalRows.some(row => row.id !== editingId && row.supplier.trim().toLowerCase() === form.supplier.trim().toLowerCase() && row.billNo.trim().toLowerCase() === billNo.toLowerCase());
     if (duplicate) { setNotice(hi ? "इस सप्लायर का यह बिल नंबर पहले से दर्ज है।" : "This bill number is already recorded for this supplier."); return; }
@@ -160,7 +166,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     const computedGst = form.gstMode === "manual" ? enteredGst : computedTaxable * enteredGstRate / 100;
     const record: GeneralPurchase = {
       ...form, id: editingId || `GP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      supplier: form.supplier.trim(), billNo, item: form.item.trim(), notes: form.notes.trim(),
+      date, supplier, billNo, item, notes: form.notes.trim(),
       quantity, rate, gstRate: form.gstMode === "rate" ? enteredGstRate : 0,
       gstAmount: computedGst, total: computedTaxable + computedGst
     };
