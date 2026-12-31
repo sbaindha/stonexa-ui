@@ -166,9 +166,10 @@ export function moduleAccountingLockReason(page: string, row: string[], nextRow?
     if (!nextRow) return "posted-voucher-delete";
     if (row[6] === "Reversed" || row.slice(0, 6).some((value, index) => value !== nextRow[index]) || nextRow[6] !== "Reversed") return "posted-voucher-edit";
   }
-  if (page === "payroll" && row[5] === "Paid") {
+  if (page === "payroll" && (row[5] === "Paid" || row[5] === "Reversed")) {
     if (!nextRow) return "paid-payroll-delete";
-    if (row.some((value, index) => value !== nextRow[index])) return "paid-payroll-edit";
+    if (row[5] === "Reversed" || row.slice(0, 5).some((value, index) => value !== nextRow[index]) ||
+        row[6] !== nextRow[6] || nextRow[5] !== "Reversed") return "paid-payroll-edit";
   }
   if (page === "sales" && row[4] === "Dispatched") {
     if (!nextRow) return "dispatched-sale-delete";
@@ -567,6 +568,21 @@ export function payrollVoucherRowForPayroll(rows: string[][], pay: string[], dat
   if (hasLegacySamePeriod) return null;
   const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^PY-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 64);
   return ["PY-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(net).toLocaleString("en-IN"), "Bank transfer", date || "—", "Posted", String(Math.round(gross * 100) / 100), String(Math.round(deductions * 100) / 100)];
+}
+
+/** Builds a payroll reversal voucher using the gross/deduction split stored on the original voucher. */
+export function payrollReversalVoucherRowForPayroll(rows: string[][], original: string[], date: string): string[] | null {
+  const party = (original[1] ?? "").trim();
+  const transaction = (original[2] ?? "").trim();
+  const net = parseFloat((original[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const gross = Number(original[7]);
+  const deductions = Number(original[8]);
+  if (!party || !transaction.startsWith("Salary payment - ") || net <= 0 || !Number.isFinite(gross) || !Number.isFinite(deductions) ||
+      gross <= 0 || deductions < 0 || Math.abs(gross - deductions - net) > 1) return null;
+  const description = `Reversal of ${transaction}`;
+  if (rows.some(row => row[2] === description)) return null;
+  const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^PYR-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
+  return ["PYR-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(net).toLocaleString("en-IN"), original[4] || "Bank transfer", date || "—", "Posted", String(gross), String(deductions)];
 }
 
 export function blockCostingComputed(row: string[]): { total: string; perSqFt: string } {

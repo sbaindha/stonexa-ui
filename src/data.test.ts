@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { journalEntryForVoucher } from "./erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, accountingReversalVoucherRow, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, accountingReversalVoucherRow, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, payrollReversalVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -914,6 +914,18 @@ describe('payroll deep-check (v0.40)', () => {
       { account: 'Cash / Bank', debit: 28800, credit: 0 },
     ]);
   });
+  it('creates one period-linked payroll reversal voucher with the original gross/deduction split', () => {
+    const original = ['PY-0065', 'Suresh Sharma', 'Salary payment - Dec 2026', '₹28,800', 'Bank transfer', '27 Dec 2026', 'Posted', '32000', '3200'];
+    const reversal = payrollReversalVoucherRowForPayroll([original], original, '31 Dec 2026');
+    expect(reversal).toEqual(['PYR-0001', 'Suresh Sharma', 'Reversal of Salary payment - Dec 2026', '₹28,800', 'Bank transfer', '31 Dec 2026', 'Posted', '32000', '3200']);
+    const journal = reversal ? journalEntryForVoucher(reversal) : null;
+    expect(journal?.lines).toEqual([
+      { account: 'Salary Expense', debit: 0, credit: 32000 },
+      { account: 'Salary Deductions Payable', debit: 3200, credit: 0 },
+      { account: 'Cash / Bank', debit: 28800, credit: 0 },
+    ]);
+    expect(payrollReversalVoucherRowForPayroll([original, reversal as string[]], original, '31 Dec 2026')).toBeNull();
+  });
   it('total payroll metric sums NET PAY', () => {
     expect(metricValueFor('Total payroll (₹)', seedPay())).toBe('₹60,300');
   });
@@ -1028,6 +1040,8 @@ describe("accounting-impact record guards", () => {
     const paidPayroll = ["Ramesh", "Operator", "₹18,000", "₹1,800", "₹16,200", "Paid", "Dec 2026"];
     const dispatchedSale = ["SO-1", "ABC Stones", "Granite slabs", "50 sq.ft", "Dispatched", "31 Dec 2026"];
     expect(moduleAccountingLockReason("payroll", paidPayroll)).toBe("paid-payroll-delete");
+    expect(moduleAccountingLockReason("payroll", paidPayroll, [...paidPayroll.slice(0, 5), "Reversed", ...paidPayroll.slice(6)])).toBeNull();
+    expect(moduleAccountingLockReason("payroll", [...paidPayroll.slice(0, 5), "Reversed", ...paidPayroll.slice(6)])).toBe("paid-payroll-delete");
     expect(moduleAccountingLockReason("payroll", paidPayroll, [...paidPayroll.slice(0, 4), "₹17,000", ...paidPayroll.slice(5)])).toBe("paid-payroll-edit");
     expect(moduleAccountingLockReason("sales", dispatchedSale)).toBe("dispatched-sale-delete");
     expect(moduleAccountingLockReason("sales", dispatchedSale, [...dispatchedSale.slice(0, 3), "60 sq.ft", ...dispatchedSale.slice(4)])).toBe("dispatched-sale-edit");
