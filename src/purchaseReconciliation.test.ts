@@ -165,6 +165,14 @@ describe("v0.69 reconciliation closure", () => {
     expect(matches.find(m => m.supplier === "Shree Granite Suppliers")).toBeUndefined();
   });
 
+  it("flags duplicate readable journal document numbers even when entries balance", () => {
+    const first: JournalEntry = { id: "JV-ID-1", documentNo: "JV-2026-0042", sourceId: "SRC-1", sourceModule: "accounting", type: "JOURNAL", date: "2026-12-31", description: "First", createdAt: "2026-12-31T00:00:00.000Z", lines: [{ account: "Expense", debit: 100, credit: 0 }, { account: "Cash", debit: 0, credit: 100 }] };
+    const second: JournalEntry = { ...first, id: "JV-ID-2", sourceId: "SRC-2", description: "Second" };
+    const result = verifyJournalBalance([first, second]);
+    expect(result.integrityIssues.some(issue => issue.issue === "Duplicate document number: JV-2026-0042")).toBe(true);
+    expect(result.balanced).toBe(false);
+  });
+
   it("detects duplicate source postings, missing reversal targets and double reversals", () => {
     const original: JournalEntry = { id: "JV-DUP", sourceId: "PURCHASE-1", sourceModule: "purchase", type: "PURCHASE", date: "2026-01-01", description: "Purchase", createdAt: "2026-01-01T00:00:00.000Z", lines: [{ account: "Inventory", debit: 100, credit: 0 }, { account: "Accounts Payable - ABC", debit: 0, credit: 100 }] };
     const duplicate: JournalEntry = { ...original, id: "JV-DUP-2" };
