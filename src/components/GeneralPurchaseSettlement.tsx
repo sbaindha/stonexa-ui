@@ -47,7 +47,7 @@ export function GeneralPurchaseSettlement({ purchases, language, role }: { purch
       setActiveId(""); setAmount(""); setReference(""); setRefresh(value => value + 1);
     } catch (error) { setNotice(error instanceof Error ? error.message : "Payment could not be recorded."); }
   };
-  const purchaseForEntry = (sourceId: string) => sourceId.split(":")[1] ?? "—";
+  const purchaseForEntry = (sourceId: string) => sourceId.match(/^GENERAL-PURCHASE-(?:RETURN|PAYMENT):([^:]+):/)?.[1] ?? sourceId.replace(/^GENERAL-PURCHASE:/, "");
   return <div className="general-purchase-settlement">
     {notice && <div className="module-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>×</button></div>}
     <div className="module-stat-grid">
@@ -88,10 +88,10 @@ export function GeneralPurchaseSettlement({ purchases, language, role }: { purch
       <div className="module-records-head"><div><h2>Stock Reconciliation</h2><p>General Purchase inward and supplier-return movement totals.</p></div><button type="button" className="secondary-btn" onClick={() => setRefresh(value => value + 1)}>Refresh</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Purchase ID</th><th>Item</th><th>Inward</th><th>Supplier Return</th><th>Net Stock</th></tr></thead><tbody>
         {purchases.filter(p => p.category.trim().toLowerCase() !== "services" && p.unit.toLowerCase() !== "service").map(p => {
-          const rows = movements.filter(m => m.itemId === p.id && (m.sourceId === `GENERAL-PURCHASE-INWARD:${p.id}` || m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)));
+          const rows = movements.filter(m => m.itemId === p.id && (m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`) || m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)));
           const net = rows.reduce((sum, m) => sum + (m.movement === "IN" ? m.quantity : m.movement === "OUT" ? -m.quantity : 0), 0);
-          const inward = rows.filter(m => m.sourceId === `GENERAL-PURCHASE-INWARD:${p.id}` && m.movement === "IN").reduce((sum,m)=>sum+m.quantity,0);
-          const returned = rows.filter(m => m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`) && m.movement === "OUT").reduce((sum,m)=>sum+m.quantity,0);
+          const inward = rows.filter(m => m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`)).reduce((sum,m)=>sum+m.quantity,0);
+          const returned = rows.filter(m => m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)).reduce((sum,m)=>sum+(m.movement === "OUT" ? m.quantity : m.movement === "IN" ? -m.quantity : 0),0);
           return <tr key={p.id}><td>{p.id}</td><td>{p.item}</td><td>{inward} {p.unit}</td><td>{returned} {p.unit}</td><td>{net} {p.unit}</td></tr>;
         })}
         {!purchases.length && <tr><td colSpan={5} className="module-no-results">No purchase stock records.</td></tr>}
