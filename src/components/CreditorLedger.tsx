@@ -30,7 +30,8 @@ function makeGeneralPurchaseJournalEntries(journal: JournalEntry[]): Entry[] {
     if (!payableLine) continue;
     const supplier = payableLine.account.slice("Accounts Payable - ".length).trim();
     if (!supplier) continue;
-    const match = entry.type === "PURCHASE_RETURN"\n      ? entry.sourceId.match(/^GENERAL-PURCHASE-RETURN:([^:]+):/)\n      : entry.sourceId.match(/^GENERAL-PURCHASE:(.+?)(?::REV:|$)/);
+    const match = entry.type === "PURCHASE_RETURN"
+      ? entry.sourceId.match(/^GENERAL-PURCHASE-RETURN:([^:]+):/)\n      : entry.sourceId.match(/^GENERAL-PURCHASE:(.+?)(?::REV:|$)/);
     const purchaseId = match?.[1] || entry.sourceId;
     const debit = Math.max(0, payableLine.debit);
     const credit = Math.max(0, payableLine.credit);
