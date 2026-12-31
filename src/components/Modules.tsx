@@ -13,7 +13,7 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { createJournalEntry, journalEntryForVoucher, postJournalEntry, postJournalEntriesWithChanges, commitInventoryMovementAndJournalWithRows, readInventoryMovements, commitInventoryMovementWithRows } from "../erpTransactions";
+import { createJournalEntry, journalEntryForVoucher, postJournalEntriesWithChanges, commitInventoryMovementAndJournalWithRows, readInventoryMovements, commitInventoryMovementWithRows } from "../erpTransactions";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, accountingReversalVoucherRow, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, moduleAccountingLockReason, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
