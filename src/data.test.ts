@@ -946,6 +946,28 @@ describe('payroll deep-check (v0.40)', () => {
     ]);
     expect(payrollReversalVoucherRowForPayroll([original, reversal as string[]], original, '31 Dec 2026')).toBeNull();
   });
+  it('preserves paise exactly in payroll voucher, journal and reversal', () => {
+    const pay = ['Decimal Employee', 'Operator', '₹ 100.50', '₹ 10.25', '₹ 90.25', 'Paid', 'Dec 2026'];
+    const voucher = payrollVoucherRowForPayroll([], pay, '27 Dec 2026');
+    expect(voucher?.[3]).toBe('₹90.25');
+    const journal = voucher ? journalEntryForVoucher(voucher) : null;
+    expect(journal?.lines).toEqual([
+      { account: 'Salary Expense', debit: 100.5, credit: 0 },
+      { account: 'Salary Deductions Payable', debit: 0, credit: 10.25 },
+      { account: 'Cash / Bank', debit: 0, credit: 90.25 },
+    ]);
+    const reversal = voucher ? payrollReversalVoucherRowForPayroll([voucher], voucher, '31 Dec 2026') : null;
+    expect(reversal?.[3]).toBe('₹90.25');
+    const reversedJournal = reversal ? journalEntryForVoucher(reversal) : null;
+    expect(reversedJournal?.lines).toEqual([
+      { account: 'Salary Expense', debit: 0, credit: 100.5 },
+      { account: 'Salary Deductions Payable', debit: 10.25, credit: 0 },
+      { account: 'Cash / Bank', debit: 90.25, credit: 0 },
+    ]);
+  });
+  it('rejects payroll amount mismatches greater than one paisa', () => {
+    expect(payrollVoucherRowForPayroll([], ['Decimal Employee', 'Operator', '₹ 100.50', '₹ 10.25', '₹ 90.00', 'Paid', 'Dec 2026'], '27 Dec 2026')).toBeNull();
+  });
   it('total payroll metric sums NET PAY', () => {
     expect(metricValueFor('Total payroll (₹)', seedPay())).toBe('₹60,300');
   });
