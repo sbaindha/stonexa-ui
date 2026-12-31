@@ -38,7 +38,7 @@ export function assignDocumentNumber<T extends NumberedRecord>(
 export function assignDocumentNumbers<T extends NumberedRecord>(
   storage: Storage, records: T[], seriesFor: (record: T) => string
 ): T[] {
-  let next = records.slice();
+  const next = records.slice();
   const ordered = records.map((record, index) => ({ record, index }))
     .filter(({ record }) => !record.documentNo)
     .sort((a, b) => (a.record.date || a.record.createdAt || "").localeCompare(b.record.date || b.record.createdAt || "") || a.record.id.localeCompare(b.record.id));
