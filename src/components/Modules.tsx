@@ -14,7 +14,7 @@ import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
 import { createJournalEntry, journalEntryForVoucher, postJournalEntry, postJournalEntriesWithChanges, commitInventoryMovementAndJournalWithRows, readInventoryMovements, commitInventoryMovementWithRows } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, planSlabDispatch, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -227,24 +227,17 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         const qty = parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
         if (qty <= 0) { setNotice(isHindi ? "डिस्पैच के लिए ऑर्डर मात्रा शून्य से अधिक होनी चाहिए।" : "Order quantity must be greater than zero before dispatch."); return; }
         const inventoryRows = readStoredRowsOrSeed("stonexa-module-slabInventory-v1", (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
-        const nextRows = dispatchSlabsForQty(inventoryRows, qty);
-        const selected = inventoryRows.filter((row, index) => row[5] === "Available" && nextRows[index]?.[5] === "Dispatched");
-        const areaOf = (row: string[]) => {
-          const dimensions = (row[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
-          return dimensions.length >= 2 ? dimensions[0] * dimensions[1] : 0;
-        };
-        const dispatchedArea = selected.reduce((sum, row) => sum + areaOf(row), 0);
-        if (dispatchedArea + 0.005 < qty) {
-          setNotice(isHindi ? `पर्याप्त उपलब्ध स्लैब नहीं हैं। आवश्यक: ${qty.toFixed(2)} sq.ft, उपलब्ध: ${dispatchedArea.toFixed(2)} sq.ft।` : `Insufficient available slab stock. Required: ${qty.toFixed(2)} sq.ft; available: ${dispatchedArea.toFixed(2)} sq.ft.`);
+        const plan = planSlabDispatch(inventoryRows, qty);
+        if (!plan.valid) {
+          const message = plan.reason === "insufficient-stock"
+            ? (isHindi ? `पर्याप्त उपलब्ध स्लैब नहीं हैं। आवश्यक: ${qty.toFixed(2)} sq.ft, उपलब्ध: ${plan.area.toFixed(2)} sq.ft।` : `Insufficient available slab stock. Required: ${qty.toFixed(2)} sq.ft; available: ${plan.area.toFixed(2)} sq.ft.`)
+            : plan.reason === "missing-cost"
+              ? (isHindi ? "चुने गए स्लैब का लागत मूल्य उपलब्ध नहीं है। पहले Slab Cost अपडेट करें।" : "The selected slabs have no usable cost value. Update slab cost before dispatch.")
+              : (isHindi ? "डिस्पैच मात्रा मान्य नहीं है।" : "Dispatch quantity is invalid.");
+          setNotice(message);
           return;
         }
-        const parseMoney = (value: string | undefined) => Number(String(value ?? "").replace(/[^0-9.-]/g, "")) || 0;
-        const cost = selected.reduce((sum, row) => {
-          const storedCost = parseMoney(row[11]);
-          return sum + (storedCost > 0 ? storedCost : areaOf(row) * parseMoney(row[12]));
-        }, 0);
-        if (cost <= 0) { setNotice(isHindi ? "चुने गए स्लैब का लागत मूल्य उपलब्ध नहीं है। पहले Slab Cost अपडेट करें।" : "The selected slabs have no usable cost value. Update slab cost before dispatch."); return; }
-        dispatchPlan = { nextRows, area: dispatchedArea, cost: Math.round(cost * 100) / 100 };
+        dispatchPlan = { nextRows: plan.nextRows, area: plan.area, cost: plan.cost };
       }
     }
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
