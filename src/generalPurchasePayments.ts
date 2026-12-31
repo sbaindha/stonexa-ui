@@ -17,10 +17,11 @@ export type GeneralPurchasePaymentInput = {
 
 export function generalPurchaseOutstanding(journal: JournalEntry[], purchaseId: string): number {
   const base = `GENERAL-PURCHASE:${purchaseId}`;
-  const related = journal.filter(entry => entry.type !== "REVERSAL" && (\n    entry.sourceId === base ||
+  const related = journal.filter(entry => entry.type !== "REVERSAL" && (
+    entry.sourceId === base ||
     entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) ||
     entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`)
-  );
+  ));
   const ids = new Set(related.map(entry => entry.id));
   return round2(related.reduce((sum, entry) => {
     const line = entry.lines.find(item => item.account.startsWith("Accounts Payable - "));
