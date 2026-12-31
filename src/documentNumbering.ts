@@ -11,8 +11,11 @@ function readSequences(storage: Storage): SequenceState {
 }
 
 function yearOf(record: NumberedRecord): string {
-  const date = record.date || record.createdAt || "";
-  return /^\d{4}/.test(date) ? date.slice(0, 4) : String(new Date().getFullYear());
+  for (const value of [record.date, record.createdAt]) {
+    const match = /(?:^|[^0-9])(20\d{2})(?:[^0-9]|$)/.exec(value || "");
+    if (match) return match[1];
+  }
+  return String(new Date().getFullYear());
 }
 
 function parseSequence(value: string, series: string, year: string): number {
@@ -24,7 +27,8 @@ function parseSequence(value: string, series: string, year: string): number {
 export function assignDocumentNumber<T extends NumberedRecord>(
   storage: Storage, record: T, series: string, existing: T[] = []
 ): T {
-  if (record.documentNo) return record;
+  if (record.documentNo && !existing.some(row => row.id !== record.id && row.documentNo === record.documentNo)) return record;
+  if (record.documentNo) record = { ...record, documentNo: undefined };
   const year = yearOf(record);
   const key = `${series}:${year}`;
   const state = readSequences(storage);
@@ -40,11 +44,24 @@ export function assignDocumentNumbers<T extends NumberedRecord>(
 ): T[] {
   const next = records.slice();
   const ordered = records.map((record, index) => ({ record, index }))
-    .filter(({ record }) => !record.documentNo)
     .sort((a, b) => (a.record.date || a.record.createdAt || "").localeCompare(b.record.date || b.record.createdAt || "") || a.record.id.localeCompare(b.record.id));
+  const seen = new Set<string>();
+  const needsNumbering: Array<{ record: T; index: number }> = [];
   for (const item of ordered) {
     const series = seriesFor(item.record);
-    const numbered = assignDocumentNumber(storage, item.record, series, next);
+    const key = `${series}:${yearOf(item.record)}:${item.record.documentNo || ""}`;
+    if (!item.record.documentNo) {
+      needsNumbering.push(item);
+    } else if (seen.has(key)) {
+      const unnumbered = { ...item.record, documentNo: undefined } as T;
+      next[item.index] = unnumbered;
+      needsNumbering.push({ record: unnumbered, index: item.index });
+    } else {
+      seen.add(key);
+    }
+  }
+  for (const item of needsNumbering) {
+    const numbered = assignDocumentNumber(storage, item.record, seriesFor(item.record), next);
     next[item.index] = numbered;
   }
   return next;
