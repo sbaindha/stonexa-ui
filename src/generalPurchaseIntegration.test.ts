@@ -74,6 +74,8 @@ describe("General Purchase integration", () => {
     expect(readJournal(s)[1].reverses).toBe(readJournal(s)[0].id);
     expect(readInventoryMovements(s)[1].reverses).toBe(readInventoryMovements(s)[0].id);
     expect(reverseGeneralPurchasePostings(s, row.id)).toEqual({ journalReversed: false, stockReversed: 0 });
+    expect(() => postGeneralPurchaseAccounting(s, row)).not.toThrow();
+    expect(() => receiveGeneralPurchaseStock(s, row)).not.toThrow();
   });
 
   it("rejects inconsistent purchase totals before posting", () => {
