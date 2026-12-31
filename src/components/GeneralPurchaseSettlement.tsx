@@ -85,8 +85,8 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const purchaseNumbers = useMemo(() => {
     const counts = new Map<string, number>();
     const result = new Map<string, string>();
-    [...purchases].sort((a, b) => Number(a.id.match(/^GP-(\\d{10,})-/)?.[1] ?? 0) - Number(b.id.match(/^GP-(\\d{10,})-/)?.[1] ?? 0) || a.id.localeCompare(b.id)).forEach(purchase => {
-      const year = /^\\d{4}/.test(purchase.date) ? purchase.date.slice(0, 4) : "0000";
+    [...purchases].sort((a, b) => Number(a.id.match(/^GP-(\d{10,})-/)?.[1] ?? 0) - Number(b.id.match(/^GP-(\d{10,})-/)?.[1] ?? 0) || a.id.localeCompare(b.id)).forEach(purchase => {
+      const year = /^\d{4}/.test(purchase.date) ? purchase.date.slice(0, 4) : "0000";
       const next = (counts.get(year) ?? 0) + 1;
       counts.set(year, next);
       result.set(purchase.id, `GP-${year}-${String(next).padStart(4, "0")}`);
@@ -99,7 +99,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     journal.filter(entry => entry.sourceModule === "general-purchase")
       .slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       .forEach(entry => {
-        const year = /^\\d{4}/.test(entry.date) ? entry.date.slice(0, 4) : "0000";
+        const year = /^\d{4}/.test(entry.date) ? entry.date.slice(0, 4) : "0000";
         const next = (counts.get(year) ?? 0) + 1;
         counts.set(year, next);
         result.set(entry.id, `JRN-${year}-${String(next).padStart(4, "0")}`);
@@ -167,14 +167,14 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     <section className="panel module-records">
       <div className="module-records-head"><div><h2>Supplier Payment Register</h2><p>{payments.length} active payment entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("payments")}><Download size={15}/> Export CSV</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Payment ID</th><th>Supplier</th><th>Purchase ID</th><th>Narration / Mode / Ref</th><th>Amount</th></tr></thead><tbody>
-        {payments.map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.id}</td><td>{line?.account.replace("Accounts Payable - ","")}</td><td>{purchaseForEntry(entry.sourceId)}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td></tr>;})}
+        {payments.map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{journalNumber(entry.id)}</td><td>{line?.account.replace("Accounts Payable - ","")}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td></tr>;})}
         {!payments.length&&<tr><td colSpan={6} className="module-no-results">No supplier payments recorded.</td></tr>}
       </tbody></table></div>
     </section>
     <section className="panel module-records">
       <div className="module-records-head"><div><h2>Complete Purchase Transaction History</h2><p>Original bills, returns, payments, advance adjustments and reversals · {journal.filter(entry=>entry.sourceModule==="general-purchase").length} journal entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("history")}><Download size={15}/> Export Full History</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Type</th><th>Journal ID</th><th>Purchase / Source</th><th>Supplier / Account</th><th>Description</th><th>Debit</th><th>Credit</th></tr></thead><tbody>
-        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{entry.id}</td><td>{purchaseForEntry(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td></tr>;})}
+        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td></tr>;})}
         {!journal.some(entry=>entry.sourceModule==="general-purchase")&&<tr><td colSpan={8} className="module-no-results">No General Purchase history found.</td></tr>}
       </tbody></table></div>
     </section>
