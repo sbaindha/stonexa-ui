@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { assignDocumentNumber, assignDocumentNumbers } from "./documentNumbering";
+
+function storage(): Storage {
+  const map = new Map<string, string>();
+  return {
+    get length() { return map.size; },
+    clear: () => map.clear(),
+    getItem: key => map.get(key) ?? null,
+    key: index => [...map.keys()][index] ?? null,
+    removeItem: key => { map.delete(key); },
+    setItem: (key, value) => { map.set(key, String(value)); },
+  };
+}
+
+describe("persistent document numbering", () => {
+  it("assigns sequential numbers by series and year without changing internal IDs", () => {
+    const s = storage();
+    const first = assignDocumentNumber(s, { id: "internal-a", date: "2026-12-31" }, "JV");
+    const second = assignDocumentNumber(s, { id: "internal-b", date: "2026-12-31" }, "JV", [first]);
+    const nextYear = assignDocumentNumber(s, { id: "internal-c", date: "2027-01-01" }, "JV", [first, second]);
+    const payment = assignDocumentNumber(s, { id: "internal-d", date: "2026-12-31" }, "PV");
+    expect(first).toMatchObject({ id: "internal-a", documentNo: "JV-2026-0001" });
+    expect(second.documentNo).toBe("JV-2026-0002");
+    expect(nextYear.documentNo).toBe("JV-2027-0001");
+    expect(payment.documentNo).toBe("PV-2026-0001");
+  });
+
+  it("backfills legacy rows deterministically and preserves assigned numbers on later reads", () => {
+    const s = storage();
+    const legacy = [
+      { id: "b", date: "2026-02-01" },
+      { id: "a", date: "2026-01-01" },
+    ];
+    const migrated = assignDocumentNumbers(s, legacy, () => "GP");
+    expect(migrated.find(row => row.id === "a")?.documentNo).toBe("GP-2026-0001");
+    expect(migrated.find(row => row.id === "b")?.documentNo).toBe("GP-2026-0002");
+    expect(assignDocumentNumbers(s, migrated, () => "GP")).toEqual(migrated);
+  });
+});
