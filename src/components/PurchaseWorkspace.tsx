@@ -40,9 +40,11 @@ function readGeneralPurchases(): GeneralPurchase[] {
     const rows = value.filter((row): row is GeneralPurchase => !!row && typeof row === "object" &&
       typeof (row as GeneralPurchase).id === "string" && typeof (row as GeneralPurchase).date === "string" &&
       typeof (row as GeneralPurchase).supplier === "string" && Number.isFinite(Number((row as GeneralPurchase).total)));
-    const numbered = assignDocumentNumbers(localStorage, rows, () => "GP");
-    if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) localStorage.setItem(GENERAL_KEY, JSON.stringify(numbered));
-    return numbered;
+    try {
+      const numbered = assignDocumentNumbers(localStorage, rows, () => "GP");
+      if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) localStorage.setItem(GENERAL_KEY, JSON.stringify(numbered));
+      return numbered;
+    } catch { return rows; }
   } catch { return []; }
 }
 function readSupplierNames(): string[] {
@@ -180,8 +182,9 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       quantity, rate, gstRate: form.gstMode === "rate" ? enteredGstRate : 0,
       gstAmount: computedGst, total: computedTaxable + computedGst
     };
-    const record = existing?.documentNo ? recordBase : assignDocumentNumber(localStorage, recordBase, "GP", generalRows);
+    let record: GeneralPurchase;
     try {
+      record = existing?.documentNo ? recordBase : assignDocumentNumber(localStorage, recordBase, "GP", generalRows);
       // Commit the purchase register and accounting together; edits also reverse prior linked postings atomically.
       createGeneralPurchaseJournal(record);
       const nextRows = editingId ? generalRows.map(row => row.id === editingId ? record : row) : [record, ...generalRows];
