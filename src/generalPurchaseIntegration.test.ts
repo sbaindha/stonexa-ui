@@ -5,6 +5,7 @@ import {
   postGeneralPurchaseAccounting,
   receiveGeneralPurchaseStock,
   reverseGeneralPurchasePostings,
+  returnGeneralPurchaseStock,
   type GeneralPurchasePosting,
 } from "./generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "./erpTransactions";
@@ -103,6 +104,36 @@ describe("General Purchase integration", () => {
     expect(payableBalance).toBe(590);
     const supplierSummary = buildGeneralPurchaseSupplierReconciliation(journal);
     expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, netPayable: 590, entries: 3 }]);
+  });
+
+
+  it("records a partial supplier return separately and reconciles stock and payable", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    receiveGeneralPurchaseStock(s, row, 10);
+
+    const result = returnGeneralPurchaseStock(s, row, 5, "2026-12-31");
+    expect(result.returnAmount).toBe(590);
+    expect(result.movement.movement).toBe("OUT");
+    expect(result.movement.quantity).toBe(5);
+
+    const movements = readInventoryMovements(s);
+    const stockBalance = movements.reduce((sum, entry) => sum + (entry.movement === "IN" ? entry.quantity : entry.movement === "OUT" ? -entry.quantity : 0), 0);
+    expect(stockBalance).toBe(5);
+
+    const journal = readJournal(s);
+    expect(journal).toHaveLength(2);
+    expect(journal[1].type).toBe("PURCHASE_RETURN");
+    expect(journal[1].lines).toEqual([
+      { account: "Accounts Payable - Shree Stone Suppliers", debit: 590, credit: 0 },
+      { account: "Inventory", debit: 0, credit: 500 },
+      { account: "Input GST (ITC pending review)", debit: 0, credit: 90 },
+    ]);
+    const summary = buildGeneralPurchaseSupplierReconciliation(journal);
+    expect(summary[0].netPayable).toBe(590);
+    expect(summary[0].reversalDebits).toBe(590);
+    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-12-31")).toThrow(/available inward stock/);
   });
 
   it("rejects inconsistent purchase totals before posting", () => {
