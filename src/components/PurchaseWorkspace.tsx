@@ -17,12 +17,21 @@ const GENERAL_KEY = "stonexa-general-purchases-v1";
 const MASTER_KEY = "stonexa-master-records-v1";
 const CATEGORIES = ["Raw Material", "Consumables", "Machine Spare Parts", "Tools & Equipment", "Fuel & Lubricants", "Packing Material", "Maintenance", "Office Supplies", "Services", "Other"];
 const todayLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
-const validIsoDate = (value: string) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const parsed = new Date(`${value}T00:00:00`); return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; };
+const validIsoDate = (value: string) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false; const parsed = new Date(`${value}T00:00:00.000Z`); return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; };
 const emptyForm = (): GeneralForm => ({
   date: todayLocal(), supplier: "", billNo: "", category: "Consumables", item: "",
   quantity: 1, unit: "Nos", rate: 0, gstMode: "rate", gstRate: 18, gstAmount: 0, notes: ""
 });
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
+function isStoredGeneralPurchaseArray(raw: string | null): boolean {
+  if (raw === null) return true;
+  try {
+    const value: unknown = JSON.parse(raw);
+    return Array.isArray(value) && value.every(row => !!row && typeof row === "object" &&
+      typeof (row as GeneralPurchase).id === "string" && typeof (row as GeneralPurchase).date === "string" &&
+      typeof (row as GeneralPurchase).supplier === "string" && Number.isFinite(Number((row as GeneralPurchase).total)));
+  } catch { return false; }
+}
 function readGeneralPurchases(): GeneralPurchase[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(GENERAL_KEY) || "[]");
@@ -62,6 +71,10 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const [integrationVersion, setIntegrationVersion] = useState(0);
   const blockRows = useMemo(readBlockPurchases, [tab]);
   useEffect(() => {
+    if (!isStoredGeneralPurchaseArray(localStorage.getItem(GENERAL_KEY))) {
+      setNotice(hi ? "General Purchase का पुराना डेटा पढ़ने में समस्या है। डेटा सुरक्षित रखने के लिए सेव रोक दिया गया है; पहले Backup लें और डेटा जाँचें।" : "Existing General Purchase data is invalid. Saving was stopped to protect it; back up and repair the stored data first.");
+      return;
+    }
     try { localStorage.setItem(GENERAL_KEY, JSON.stringify(generalRows)); }
     catch { setNotice(hi ? "ब्राउज़र स्टोरेज में रिकॉर्ड सेव नहीं हो पाया।" : "Could not save records to browser storage."); }
   }, [generalRows, hi]);
@@ -89,7 +102,8 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     const activeJournalRows = journal.filter(entry =>
       (entry.sourceId === `GENERAL-PURCHASE:${purchaseId}` ||
         entry.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) ||
-        entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`)) &&
+        entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) ||
+        entry.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchaseId}:`)) &&
       !journal.some(reversal => reversal.reverses === entry.id)
     );
     const activeStockRows = movements.filter(entry =>
