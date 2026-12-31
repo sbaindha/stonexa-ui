@@ -65,8 +65,10 @@ describe("General Purchase settlement lifecycle", () => {
     expect(generalPurchaseSupplierAdvanceBalance(journal, "test supplier")).toBe(300);
     expect(generalPurchaseOutstanding(journal, purchase.id)).toBe(800);
     expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 301, "2026-12-31")).toThrow(/available supplier advance/i);
-    postGeneralPurchaseAdvance(storage, { supplier: "Test Supplier", date: "2026-12-31", amount: 1000, mode: "Bank" });
-    expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 801, "2026-12-31")).toThrow(/bill outstanding/i);
+    const cappedStorage = new MemoryStorage(); seedPurchase(cappedStorage);
+    postGeneralPurchaseAdvance(cappedStorage, { supplier: "Test Supplier", date: "2026-12-31", amount: 801, mode: "Bank" });
+    postGeneralPurchasePayment(cappedStorage, purchase, { date: "2026-12-31", amount: 200, mode: "Cash" });
+    expect(() => allocateGeneralPurchaseAdvance(cappedStorage, purchase, 801, "2026-12-31")).toThrow(/bill outstanding/i);
   });
 
   it("reverses a supplier advance once and removes it from available balance", () => {
