@@ -14,7 +14,7 @@ import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
 import { journalEntryForVoucher, postJournalEntry, commitInventoryMovementWithRows } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -248,10 +248,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     } else if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
       const gstRows = readStoredRowsOrSeed("stonexa-module-gst-v1", (moduleDemo.gst?.rows ?? []).map(r => [...r]));
       writeStoredRows("stonexa-module-gst-v1", applyInvoiceToGst(gstRows, vals));
-      if (vals[3] === "Paid") {
-      const accRows = readStoredRowsOrSeed("stonexa-module-accounting-v1", (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
-      const vr = voucherRowForInvoice(accRows, vals);
-      if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r])); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); const journal = journalEntryForVoucher(vr); if (journal) postJournalEntry(window.localStorage, journal); } }
     } else if (page === "enquiries" && vals[4] === "Converted") { const quotRows = readStoredRowsOrSeed("stonexa-module-quotations-v1", (moduleDemo.quotations?.rows ?? []).map(r => [...r])); const validTill = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const qr = quotationRowForEnquiry(quotRows, vals, validTill); if (qr) writeStoredRows("stonexa-module-quotations-v1", [...quotRows, qr]);
     } else if (page === "quotations" && vals[5] === "Accepted") {
       const salesRows = readStoredRowsOrSeed("stonexa-module-sales-v1", (moduleDemo.sales?.rows ?? []).map(r => [...r]));
@@ -276,6 +272,27 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const dr = dispatchRowForSale(dispRows, vals[1] ?? "", vals[5] ?? "");
       if (dr) writeStoredRows(dispKey, [...dispRows, dr]);
     }
+    }
+    if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
+      const accountingKey = "stonexa-module-accounting-v1";
+      const ledgerKey = "stonexa-module-ledger-v1";
+      const accRows = readStoredRowsOrSeed(accountingKey, (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
+      const invoiceVoucher = salesInvoiceVoucherRowForInvoice(accRows, vals);
+      const afterInvoice = invoiceVoucher ? [...accRows, invoiceVoucher] : accRows;
+      const receiptVoucher = vals[3] === "Paid" ? voucherRowForInvoice(afterInvoice, vals) : null;
+      const newVouchers = [invoiceVoucher, receiptVoucher].filter((row): row is string[] => row !== null);
+      if (newVouchers.length) {
+        const ledRows = readStoredRowsOrSeed(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
+        const nextLedger = [...ledRows];
+        for (const voucher of newVouchers) {
+          const ledgerRow = ledgerRowForVoucher(nextLedger, voucher);
+          if (ledgerRow) nextLedger.push(ledgerRow);
+          const journal = journalEntryForVoucher(voucher);
+          if (journal) postJournalEntry(window.localStorage, journal);
+        }
+        writeStoredRows(accountingKey, [...afterInvoice, ...(receiptVoucher ? [receiptVoucher] : [])]);
+        writeStoredRows(ledgerKey, nextLedger);
+      }
     }
     if (page === "payroll" && vals[5] === "Paid") { const accRows = readStoredRowsOrSeed("stonexa-module-accounting-v1", (moduleDemo.accounting?.rows ?? []).map(r => [...r])); const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const vr = payrollVoucherRowForPayroll(accRows, vals, today); if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r])); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); const journal = journalEntryForVoucher(vr); if (journal) postJournalEntry(window.localStorage, journal); } }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
