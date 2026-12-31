@@ -59,26 +59,30 @@ export function createGeneralPurchaseJournal(purchase: GeneralPurchasePosting): 
 }
 
 /** Posts the bill once. Stock is intentionally not increased here; physical receipt is a separate action. */
-export function postGeneralPurchaseAccounting(storage: Storage, purchase: GeneralPurchasePosting): JournalEntry {
+export function postGeneralPurchaseAccounting(storage: Storage, purchase: GeneralPurchasePosting, additionalChanges: Record<string, string> = {}): JournalEntry {
   const journal = readJournal(storage);
   const sourceId = `GENERAL-PURCHASE:${purchase.id}`;
   const activePurchasePosting = journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !journal.some(reversal => reversal.reverses === row.id));
   if (activePurchasePosting) throw new Error("This General Purchase is already posted to accounting.");
   const entry = createGeneralPurchaseJournal(purchase);
-  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]) }, "general-purchase.accounting.post", purchase.id);
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]), ...additionalChanges }, "general-purchase.accounting.post", purchase.id);
   return entry;
 }
 
-/** Records physical receipt separately; services can never create stock movements. */
+/** Records one receipt batch. Multiple inward entries are allowed up to the bill quantity. */
 export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, receivedQuantity = purchase.quantity): InventoryMovement | null {
   if (!generalPurchaseIsStockItem(purchase)) return null;
-  if (!Number.isFinite(receivedQuantity) || receivedQuantity <= 0 || receivedQuantity > purchase.quantity) {
-    throw new Error("Received quantity must be positive and cannot exceed the purchased quantity.");
+  if (!Number.isFinite(receivedQuantity) || receivedQuantity <= 0) {
+    throw new Error("Received quantity must be greater than zero.");
   }
   const rows = readInventoryMovements(storage);
-  const sourceId = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
-  const activeInward = rows.some(row => row.sourceId === sourceId && row.itemId === purchase.id && row.movement === "IN" && !rows.some(reversal => reversal.reverses === row.id));
-  if (activeInward) throw new Error("Stock inward has already been recorded for this purchase.");
+  const prefix = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
+  const activeInwards = rows.filter(row => row.sourceId.startsWith(prefix) && row.itemId === purchase.id && row.movement === "IN" &&
+    !rows.some(reversal => reversal.reverses === row.id));
+  const receivedSoFar = round2(activeInwards.reduce((sum, row) => sum + row.quantity, 0));
+  const remaining = round2(purchase.quantity - receivedSoFar);
+  if (receivedQuantity > remaining) throw new Error(`Received quantity exceeds remaining bill quantity (${remaining} ${purchase.unit}).`);
+  const sourceId = activeInwards.length === 0 ? prefix : `${prefix}:REC:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const movement = createInventoryMovementEntry({
     sourceId, itemId: purchase.id, movement: "IN", quantity: receivedQuantity, unit: purchase.unit,
     to: "General Purchase Store", reason: `Received against bill ${purchase.billNo || purchase.id}: ${purchase.item}`,
@@ -91,6 +95,9 @@ export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralP
 /** Records a supplier return as a separate stock OUT and payable debit; original purchase remains untouched. */
 export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, returnedQuantity: number, date = new Date().toISOString().slice(0, 10)): { movement: InventoryMovement; journal: JournalEntry; returnAmount: number } {
   if (!generalPurchaseIsStockItem(purchase)) throw new Error("Services cannot be returned through stock purchase return.");
+  const purchaseJournal = readJournal(storage);
+  const activePurchase = purchaseJournal.some(row => row.sourceId === `GENERAL-PURCHASE:${purchase.id}` && row.type === "PURCHASE" && !purchaseJournal.some(reversal => reversal.reverses === row.id));
+  if (!activePurchase) throw new Error("Return requires an active posted purchase bill.");
   if (!Number.isFinite(returnedQuantity) || returnedQuantity <= 0 || returnedQuantity > purchase.quantity) {
     throw new Error("Return quantity must be positive and cannot exceed the purchased quantity.");
   }
@@ -99,7 +106,7 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
   if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) throw new Error("Enter a valid return date.");
   const movements = readInventoryMovements(storage);
   const inwardSource = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
-  const inwardRows = movements.filter(row => row.sourceId === inwardSource && row.itemId === purchase.id && row.movement === "IN" && !movements.some(reversal => reversal.reverses === row.id));
+  const inwardRows = movements.filter(row => row.sourceId.startsWith(inwardSource) && row.itemId === purchase.id && row.movement === "IN" && !movements.some(reversal => reversal.reverses === row.id));
   const receivedBalance = round2(inwardRows.reduce((sum, row) => sum + row.quantity, 0));
   const previousReturns = movements.filter(row => row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.itemId === purchase.id);
   const returnedBalance = round2(previousReturns.reduce((sum, row) => sum + (row.movement === "OUT" ? row.quantity : row.movement === "IN" ? -row.quantity : 0), 0));
@@ -136,12 +143,12 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
 }
 
 /** Reversals are append-only. Call before editing/deleting an already-posted purchase. */
-export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: string): { journalReversed: boolean; stockReversed: number } {
+export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: string, additionalChanges: Record<string, string> = {}): { journalReversed: boolean; stockReversed: number } {
   const journal = readJournal(storage);
   const movements = readInventoryMovements(storage);
   const sourceId = `GENERAL-PURCHASE:${purchaseId}`;
   const posted = journal.filter(row => (row.sourceId === sourceId && row.type === "PURCHASE") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.type === "PURCHASE_RETURN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) && row.type === "PURCHASE_PAYMENT") || (row.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchaseId}:`) && row.type === "PURCHASE_ADVANCE_ADJUSTMENT"));
-  const stock = movements.filter(row => (row.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && row.movement === "IN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.movement === "OUT"));
+  const stock = movements.filter(row => (row.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchaseId}`) && row.movement === "IN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.movement === "OUT"));
   const nextJournal = [...journal];
   const nextMovements = [...movements];
   let journalReversed = false;
@@ -158,9 +165,40 @@ export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: str
     commitStorageTransaction(storage, {
       [JOURNAL_KEY]: JSON.stringify(nextJournal),
       [MOVEMENT_KEY]: JSON.stringify(nextMovements),
+      ...additionalChanges,
     }, "general-purchase.reverse", purchaseId);
+  } else if (Object.keys(additionalChanges).length) {
+    commitStorageTransaction(storage, additionalChanges, "general-purchase.record.update", purchaseId);
   }
   return { journalReversed, stockReversed: nextMovements.length - movements.length };
+}
+
+
+/** Reverses all old bill-linked postings and posts the revised bill in one rollback-protected storage transaction. */
+export function replaceGeneralPurchasePostings(storage: Storage, purchase: GeneralPurchasePosting, additionalChanges: Record<string, string> = {}): JournalEntry {
+  const journal = readJournal(storage);
+  const movements = readInventoryMovements(storage);
+  const sourceId = `GENERAL-PURCHASE:${purchase.id}`;
+  const posted = journal.filter(row => (row.sourceId === sourceId && row.type === "PURCHASE") ||
+    (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.type === "PURCHASE_RETURN") ||
+    (row.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchase.id}:`) && row.type === "PURCHASE_PAYMENT") ||
+    (row.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchase.id}:`) && row.type === "PURCHASE_ADVANCE_ADJUSTMENT"));
+  const stock = movements.filter(row => (row.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchase.id}`) && row.movement === "IN") ||
+    (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.movement === "OUT"));
+  const nextJournal = [...journal];
+  const nextMovements = [...movements];
+  for (const entry of posted) if (!nextJournal.some(row => row.reverses === entry.id)) nextJournal.push(reverseJournalEntry(entry));
+  for (const movement of stock) if (!nextMovements.some(row => row.reverses === movement.id)) nextMovements.push(reverseInventoryMovementEntry(movement));
+  const entry = createGeneralPurchaseJournal(purchase);
+  if (nextJournal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !nextJournal.some(reversal => reversal.reverses === row.id))) {
+    throw new Error("This General Purchase is already posted to accounting.");
+  }
+  commitStorageTransaction(storage, {
+    [JOURNAL_KEY]: JSON.stringify([...nextJournal, entry]),
+    [MOVEMENT_KEY]: JSON.stringify(nextMovements),
+    ...additionalChanges,
+  }, "general-purchase.replace", purchase.id);
+  return entry;
 }
 
 export type GeneralPurchaseSupplierReconciliation = { supplier: string; billCredits: number; reversalDebits: number; reversalCredits: number; purchaseReturnDebits: number; paymentDebits: number; advanceAdjustments: number; netPayable: number; entries: number };
