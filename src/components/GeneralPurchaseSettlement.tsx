@@ -160,7 +160,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     </section>
     <section className="panel module-records stonexa-print-target-advances">
       <div className="module-records-head"><div><h2>Supplier Advance Register</h2><p>{advances.length} active advance entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("advances")}><Download size={15}/> Export CSV</button><button type="button" className="secondary-btn" onClick={()=>printReport("advances")}><Printer size={15}/> Print / PDF</button></div>
-      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Advance No.</th><th>Supplier</th><th>Narration / Mode / Ref</th><th>Advance Amount</th><th>Unadjusted Balance</th></tr></thead><tbody>
+      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Advance No.</th><th>Supplier</th><th>Narration / Mode / Ref</th><th>Advance Amount</th><th>Supplier Available Balance</th></tr></thead><tbody>
         {advances.map(entry=>{const line=accountLine(entry);const supplier=line?.account.replace("Supplier Advances - ","")??"";return <tr key={entry.id}><td>{entry.date}</td><td>{journalNumber(entry.id)}</td><td>{supplier}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(generalPurchaseSupplierAdvanceBalance(journal,supplier))}</td></tr>;})}
         {!advances.length&&<tr><td colSpan={6} className="module-no-results">No supplier advances recorded.</td></tr>}
       </tbody></table></div>
