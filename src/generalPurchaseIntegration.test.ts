@@ -5,6 +5,7 @@ import {
   postGeneralPurchaseAccounting,
   receiveGeneralPurchaseStock,
   reverseGeneralPurchasePostings,
+  replaceGeneralPurchasePostings,
   returnGeneralPurchaseStock,
   type GeneralPurchasePosting,
 } from "./generalPurchaseIntegration";
@@ -116,6 +117,46 @@ describe("General Purchase integration", () => {
     expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, reversalCredits: 0, purchaseReturnDebits: 0, paymentDebits: 0, advanceAdjustments: 0, netPayable: 590, entries: 3 }]);
   });
 
+
+  it("supports multiple partial inward batches without exceeding the bill quantity", () => {
+    const s = storage();
+    const row = purchase();
+    expect(receiveGeneralPurchaseStock(s, row, 6)?.quantity).toBe(6);
+    expect(receiveGeneralPurchaseStock(s, row, 4)?.quantity).toBe(4);
+    expect(readInventoryMovements(s).filter(m => m.movement === "IN")).toHaveLength(2);
+    expect(() => receiveGeneralPurchaseStock(s, row, 0.1)).toThrow(/remaining bill quantity/);
+  });
+
+  it("rejects supplier returns unless the original purchase is actively posted", () => {
+    const s = storage();
+    const row = purchase();
+    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-12-31")).toThrow(/active posted purchase/);
+    postGeneralPurchaseAccounting(s, row);
+    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-12-31")).toThrow(/available inward stock/);
+  });
+
+  it("reverses all receipt batches when a purchase is edited or deleted", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    receiveGeneralPurchaseStock(s, row, 4);
+    receiveGeneralPurchaseStock(s, row, 6);
+    const result = reverseGeneralPurchasePostings(s, row.id);
+    expect(result.stockReversed).toBe(2);
+    const net = readInventoryMovements(s).reduce((sum, m) => sum + (m.movement === "IN" ? m.quantity : m.movement === "OUT" ? -m.quantity : 0), 0);
+    expect(net).toBe(0);
+  });
+
+  it("atomically replaces a purchase journal and its register storage value", () => {
+    const s = storage();
+    const original = purchase();
+    postGeneralPurchaseAccounting(s, original);
+    const revised = purchase({ quantity: 5, gstAmount: 90, total: 590 });
+    replaceGeneralPurchasePostings(s, revised, { "stonexa-general-purchases-v1": JSON.stringify([revised]) });
+    expect(JSON.parse(s.getItem("stonexa-general-purchases-v1") || "[]")).toEqual([revised]);
+    expect(generalPurchaseOutstanding(readJournal(s), original.id)).toBe(590);
+    expect(readJournal(s)).toHaveLength(3);
+  });
 
   it("records a partial supplier return separately and reconciles stock and payable", () => {
     const s = storage();
