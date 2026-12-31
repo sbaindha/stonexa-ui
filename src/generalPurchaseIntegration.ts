@@ -31,7 +31,7 @@ export const GENERAL_PURCHASE_POSTINGS_KEY = "stonexa-general-purchase-postings-
 const JOURNAL_KEY = "stonexa-accounting-journal-v1";
 const MOVEMENT_KEY = "stonexa-inventory-movements-v1";
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const normalizeSupplier = (value: string) => value.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+const normalizeSupplier = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 
 export function generalPurchaseIsStockItem(purchase: Pick<GeneralPurchasePosting, "category" | "unit">): boolean {
   return purchase.category.trim().toLowerCase() !== "services" && purchase.unit.trim().toLowerCase() !== "service";
