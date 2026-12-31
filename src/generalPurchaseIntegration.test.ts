@@ -30,6 +30,15 @@ const purchase = (overrides: Partial<GeneralPurchasePosting> = {}): GeneralPurch
 });
 
 describe("General Purchase integration", () => {
+  it("accepts valid calendar dates without depending on the browser timezone", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    receiveGeneralPurchaseStock(s, row, 10);
+    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-12-31")).not.toThrow();
+    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-02-30")).toThrow(/valid return date/);
+  });
+
   it("creates a balanced purchase journal with GST separated from taxable value", () => {
     const entry = createGeneralPurchaseJournal(purchase());
     expect(entry.lines).toEqual([
