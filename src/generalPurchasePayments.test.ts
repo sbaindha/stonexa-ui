@@ -66,6 +66,16 @@ describe("General Purchase settlement lifecycle", () => {
     expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 801, "2026-12-31")).toThrow(/bill outstanding/i);
   });
 
+  it("reverses a supplier advance once and removes it from available balance", () => {
+    const storage = new MemoryStorage();
+    const advance = postGeneralPurchaseAdvance(storage, { supplier: "Test Supplier", date: "2026-12-31", amount: 500, mode: "Bank" });
+    expect(generalPurchaseSupplierAdvanceBalance(JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!), "Test Supplier")).toBe(500);
+    reverseGeneralPurchaseSettlement(storage, advance.id, "2026-12-31");
+    const journal = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);
+    expect(generalPurchaseSupplierAdvanceBalance(journal, "Test Supplier")).toBe(0);
+    expect(() => reverseGeneralPurchaseSettlement(storage, advance.id, "2026-12-31")).toThrow(/already been reversed/i);
+  });
+
   it("reverses an advance allocation once and restores both payable and advance balance", () => {
     const storage = new MemoryStorage(); seedPurchase(storage);
     postGeneralPurchaseAdvance(storage, { supplier: "Test Supplier", date: "2026-12-31", amount: 500, mode: "Bank" });
