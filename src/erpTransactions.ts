@@ -102,7 +102,7 @@ export function reverseInventoryMovementEntry(movement: InventoryMovement, now =
 }
 
 export function postInventoryMovement(storage: Storage, movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
-  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const rows = readInventoryMovements(storage);
   if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error('Duplicate inventory movement for this source and item.');
   const entry = assignDocumentNumber(storage, createInventoryMovementEntry(movement), inventorySeries(movement.movement), rows);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move', movement.sourceId);
