@@ -49,15 +49,19 @@ export function assignDocumentNumbers<T extends NumberedRecord>(
   return next;
 }
 
-export function journalSeries(type: string): string {
-  switch (type) {
-    case "PURCHASE_RETURN": return "PRV";
-    case "PURCHASE_PAYMENT": return "PV";
-    case "PURCHASE_ADVANCE": return "ADV";
-    case "PURCHASE_ADVANCE_ADJUSTMENT": return "AADJ";
-    case "REVERSAL": return "RV";
-    default: return "JV";
-  }
+export function journalSeries(type: string, description = "", sourceId = ""): string {
+  const label = `${type} ${description} ${sourceId}`.toLowerCase();
+  if (label.includes("reversal") || type === "REVERSAL") return "RV";
+  if (label.includes("purchase_return") || label.includes("purchase return")) return "PRV";
+  if (label.includes("advance_adjustment") || label.includes("advance adjustment")) return "AADJ";
+  if (label.includes("advance")) return "ADV";
+  if (label.includes("tds")) return "TDS";
+  if (label.includes("credit note")) return "CN";
+  if (label.includes("debit note")) return "DN";
+  if (label.includes("transporter bill")) return "TV";
+  if (label.includes("payment") || label.includes("settlement")) return "PV";
+  if (label.includes("receipt")) return "RCV";
+  return "JV";
 }
 
 export function inventorySeries(movement: string, reverses?: string): string {
