@@ -79,7 +79,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     } catch (error) { setNotice(error instanceof Error ? error.message : "Advance adjustment failed."); }
     finally { setSaving(false); }
   };
-  const purchaseForEntry = (sourceId: string) => sourceId.match(/^GENERAL-PURCHASE-(?:RETURN|PAYMENT|ADVANCE-ALLOCATION):([^:]+):/)?.[1] ?? sourceId.replace(/^GENERAL-PURCHASE:/, "");
+  const purchaseForEntry = (sourceId: string) => sourceId.match(/^GENERAL-PURCHASE-(?:RETURN|PAYMENT|ADVANCE-ALLOCATION):([^:]+):/)?.[1] ?? sourceId.match(/^GENERAL-PURCHASE:(.+?)(?::REV:|$)/)?.[1] ?? sourceId.replace(/^GENERAL-PURCHASE:/, "");
   const accountLine = (entry: typeof journal[number]) => entry.lines.find(line => line.account.startsWith("Accounts Payable - ") || line.account.startsWith("Supplier Advances - "));
   return <div className="general-purchase-settlement">
     {notice && <div className="module-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>×</button></div>}
