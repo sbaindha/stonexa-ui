@@ -52,7 +52,9 @@ describe("General Purchase settlement lifecycle", () => {
     expect(() => postGeneralPurchasePayment(storage, purchase, { date: "2026-02-30", amount: 100, mode: "Cash" })).toThrow(/valid payment date/i);
     expect(() => postGeneralPurchasePayment(storage, purchase, { date: "2026-12-31", amount: 0, mode: "Cash" })).toThrow(/greater than zero/i);
     expect(() => postGeneralPurchasePayment(storage, purchase, { date: "2026-12-31", amount: 100, mode: "Cash" })).toThrow(/supplier does not match/i);
-    const after = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);\n    expect(after).toHaveLength(1);\n    expect(after.some((entry: { type: string }) => entry.type === "PURCHASE_PAYMENT")).toBe(false);
+    const after = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);
+    expect(after).toHaveLength(1);
+    expect(after.some((entry: { type: string }) => entry.type === "PURCHASE_PAYMENT")).toBe(false);
   });
 
   it("tracks supplier advances separately and allocates only available advance against outstanding", () => {
