@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BarChart3, Boxes, CalendarDays, FilePlus2, Mountain, Package, Plus, ReceiptText, Search, Trash2, Wallet, Pencil, X } from "lucide-react";
 import type { Language, Role } from "../types";
 import { BlockPurchaseWorkspace } from "./BlockPurchase";
+import { generalPurchaseIsStockItem, postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
+import { readInventoryMovements } from "../erpTransactions";
 
 type GeneralPurchase = {
   id: string; date: string; supplier: string; billNo: string; category: string; item: string;
@@ -55,6 +57,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [suppliers, setSuppliers] = useState<string[]>(readSupplierNames);
+  const [, setIntegrationVersion] = useState(0);
   const blockRows = useMemo(readBlockPurchases, [tab]);
   useEffect(() => {
     try { localStorage.setItem(GENERAL_KEY, JSON.stringify(generalRows)); }
@@ -105,6 +108,14 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       quantity, rate, gstRate: form.gstMode === "rate" ? enteredGstRate : 0,
       gstAmount: computedGst, total: computedTaxable + computedGst
     };
+    try {
+      if (editingId) reverseGeneralPurchasePostings(localStorage, editingId);
+      postGeneralPurchaseAccounting(localStorage, record);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Purchase accounting could not be posted.");
+      return;
+    }
+    setIntegrationVersion(value => value + 1);
     setGeneralRows(rows => editingId ? rows.map(row => row.id === editingId ? record : row) : [record, ...rows]);
     setForm(emptyForm()); setFormOpen(false); setEditingId(null);
     setNotice(hi ? (editingId ? "Purchase रिकॉर्ड अपडेट हो गया।" : "General Purchase रिकॉर्ड सेव हो गया।") : (editingId ? "Purchase record updated." : "General Purchase record saved."));
@@ -112,6 +123,9 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const remove = (id: string) => {
     if (!editable) return;
     if (!window.confirm(hi ? "क्या यह Purchase रिकॉर्ड हटाना है?" : "Delete this purchase record?")) return;
+    try { reverseGeneralPurchasePostings(localStorage, id); }
+    catch (error) { setNotice(error instanceof Error ? error.message : "Purchase reversal failed."); return; }
+    setIntegrationVersion(value => value + 1);
     setGeneralRows(rows => rows.filter(row => row.id !== id));
     if (editingId === id) { setEditingId(null); setFormOpen(false); setForm(emptyForm()); }
     setNotice(hi ? "Purchase रिकॉर्ड हटा दिया गया।" : "Purchase record deleted.");
@@ -157,8 +171,8 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
         <div className="general-purchase-form-actions"><button type="button" className="secondary-btn" onClick={()=>{setFormOpen(false);setEditingId(null);setForm(emptyForm());}}><X size={15}/>{hi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><Plus size={15}/>{hi ? (editingId ? "अपडेट करें" : "खरीद सेव करें") : (editingId ? "Update Purchase" : "Save Purchase")}</button></div>
       </form>}
       <div className="general-purchase-list-head"><div><h3>{hi ? "खरीद रिकॉर्ड" : "Purchase Records"}</h3><p>{filteredRows.length} {hi ? "रिकॉर्ड" : "records"}</p></div><label className="general-purchase-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={hi ? "सप्लायर, बिल या सामान खोजें" : "Search supplier, bill or item"}/></label></div>
-      <div className="general-purchase-table-wrap"><table className="general-purchase-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "सप्लायर" : "Supplier"}</th><th>{hi ? "बिल नंबर" : "Bill No."}</th><th>{hi ? "श्रेणी / सामान" : "Category / Item"}</th><th>{hi ? "मात्रा" : "Qty"}</th><th>{hi ? "कुल राशि" : "Total"}</th><th>{hi ? "एक्शन" : "Action"}</th></tr></thead><tbody>{filteredRows.map(row=><tr key={row.id}><td>{row.date}</td><td>{row.supplier}</td><td>{row.billNo || "—"}</td><td><b>{row.category}</b><small>{row.item}</small></td><td>{row.quantity} {row.unit}</td><td>{money(row.total)}</td><td><div className="general-purchase-row-actions"><button type="button" className="general-purchase-delete" onClick={()=>edit(row)} disabled={!editable} aria-label={hi ? "रिकॉर्ड एडिट करें" : "Edit purchase record"} title={hi ? "एडिट" : "Edit"}><Pencil size={14}/></button><button type="button" className="general-purchase-delete" onClick={()=>remove(row.id)} disabled={!editable} aria-label={hi ? "रिकॉर्ड हटाएँ" : "Delete purchase record"} title={hi ? "हटाएँ" : "Delete"}><Trash2 size={15}/></button></div></td></tr>)}</tbody></table>{filteredRows.length === 0 && <div className="general-purchase-empty"><Package size={24}/><b>{hi ? "अभी कोई General Purchase रिकॉर्ड नहीं है" : "No general purchase records yet"}</b><span>{hi ? "पहली खरीद दर्ज करने के लिए नई खरीद चुनें।" : "Choose New Purchase to add the first record."}</span></div>}</div>
-      <p className="general-purchase-footnote">{hi ? "यह frontend register है। Stock Inward, Material Issue और accounting voucher integration अभी अलग चरण में बाकी है।" : "Frontend register only. Stock inward, material issue and accounting voucher integration are not connected yet."}</p>
+      <div className="general-purchase-table-wrap"><table className="general-purchase-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "सप्लायर" : "Supplier"}</th><th>{hi ? "बिल नंबर" : "Bill No."}</th><th>{hi ? "श्रेणी / सामान" : "Category / Item"}</th><th>{hi ? "मात्रा" : "Qty"}</th><th>{hi ? "कुल राशि" : "Total"}</th><th>{hi ? "एक्शन" : "Action"}</th></tr></thead><tbody>{filteredRows.map(row=><tr key={row.id}><td>{row.date}</td><td>{row.supplier}</td><td>{row.billNo || "—"}</td><td><b>{row.category}</b><small>{row.item}</small></td><td>{row.quantity} {row.unit}</td><td>{money(row.total)}</td><td><div className="general-purchase-row-actions">{generalPurchaseIsStockItem(row) && <button type="button" className="secondary-btn" onClick={()=>{try { receiveGeneralPurchaseStock(localStorage, row); setIntegrationVersion(value=>value+1); setNotice(hi ? "Stock inward दर्ज हो गया।" : "Stock inward recorded."); } catch(error) { setNotice(error instanceof Error ? error.message : "Stock inward failed."); }}}>{readInventoryMovements(localStorage).some(m=>m.sourceId===`GENERAL-PURCHASE-INWARD:${row.id}` && m.movement==="IN") ? (hi ? "Inward Done" : "Inward Done") : (hi ? "Stock Inward" : "Stock Inward")}</button>}<button type="button" className="general-purchase-delete" onClick={()=>edit(row)} disabled={!editable} aria-label={hi ? "रिकॉर्ड एडिट करें" : "Edit purchase record"} title={hi ? "एडिट" : "Edit"}><Pencil size={14}/></button><button type="button" className="general-purchase-delete" onClick={()=>remove(row.id)} disabled={!editable} aria-label={hi ? "रिकॉर्ड हटाएँ" : "Delete purchase record"} title={hi ? "हटाएँ" : "Delete"}><Trash2 size={15}/></button></div></td></tr>)}</tbody></table>{filteredRows.length === 0 && <div className="general-purchase-empty"><Package size={24}/><b>{hi ? "अभी कोई General Purchase रिकॉर्ड नहीं है" : "No general purchase records yet"}</b><span>{hi ? "पहली खरीद दर्ज करने के लिए नई खरीद चुनें।" : "Choose New Purchase to add the first record."}</span></div>}</div>
+      <p className="general-purchase-footnote">{hi ? "Accounting और अलग Stock Inward अब इस ब्राउज़र के transaction journal से जुड़े हैं। Services का stock नहीं बनेगा। Backend / multi-user connection अभी बाकी है।" : "Accounting voucher and explicit Stock Inward are now linked to the local browser transaction journal. Services do not create stock. Backend / multi-user persistence is not connected yet."}</p>
     </div>}
   </section>;
 }
