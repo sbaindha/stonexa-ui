@@ -6,7 +6,7 @@ import { PageHeading, StatCard } from "./ui";
 import { isDateRangeValid } from "../validation";
 import { useDebouncedValue } from "../performance";
 import { buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "../purchaseReconciliation";
-import { readJournal } from "../erpTransactions";
+import { readJournal, type JournalEntry } from "../erpTransactions";
 import { readStoredRowsOrSeed } from "../data";
 import { billStatutoryAmounts, draftBills, type GstTreatment, type Phase2PurchaseDraft } from "../phase2Purchase";
 
@@ -21,6 +21,28 @@ const num = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n
 const norm = (v: string) => v.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 function loadDrafts(): Draft[] { try { const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(parsed) ? parsed.filter(x => x && typeof x === "object") as Draft[] : []; } catch { return []; } }
 function loadParties(): Party[] { try { const parsed = JSON.parse(localStorage.getItem(PARTY_KEY) ?? "null") as { parties?: unknown } | null; return Array.isArray(parsed?.parties) ? parsed!.parties!.filter((p): p is Party => !!p && typeof p === "object" && typeof (p as Party).id === "number" && typeof (p as Party).name === "string") : []; } catch { return []; } }
+function makeGeneralPurchaseJournalEntries(journal: JournalEntry[]): Entry[] {
+  const out: Entry[] = [];
+  for (const entry of journal) {
+    if (entry.sourceModule !== "general-purchase") continue;
+    const payableLine = entry.lines.find(line => line.account.startsWith("Accounts Payable - "));
+    if (!payableLine) continue;
+    const supplier = payableLine.account.slice("Accounts Payable - ".length).trim();
+    if (!supplier) continue;
+    const match = entry.sourceId.match(/^GENERAL-PURCHASE:(.+?)(?::REV:|$)/);
+    const purchaseId = match?.[1] || entry.sourceId;
+    const debit = Math.max(0, payableLine.debit);
+    const credit = Math.max(0, payableLine.credit);
+    out.push({
+      date: entry.date, party: supplier, partyId: `Supplier:name:${norm(supplier)}`,
+      type: "Supplier", ref: entry.id, narration: entry.type === "REVERSAL"
+        ? `General Purchase reversal · ${entry.description}`
+        : `General Purchase bill · ${entry.description}`,
+      debit, credit, purchaseId, mode: entry.type === "REVERSAL" ? "Reversal" : "Bill",
+    });
+  }
+  return out;
+}
 function makeEntries(drafts: Draft[], parties: Party[]): Entry[] {
   const out: Entry[] = [];
   const findParty = (name: string, type: "Supplier" | "Transporter") => parties.find(p => norm(p.name) === norm(name) && (String(p.type || "").toLowerCase().includes(type.toLowerCase()) || String(p.type || "").toLowerCase() === "both"));
@@ -67,7 +89,7 @@ export function CreditorLedger({ language }: { language: Language }) {
   const [selectedParty, setSelectedParty] = useState("All");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
   const drafts = useMemo(() => loadDrafts(), [refresh]);
-  const entries = useMemo(() => makeEntries(drafts, loadParties()), [drafts]);
+  const entries = useMemo(() => [...makeEntries(drafts, loadParties()), ...makeGeneralPurchaseJournalEntries(readJournal(localStorage))].sort((a,b) => a.date.localeCompare(b.date) || a.purchaseId.localeCompare(b.purchaseId)), [drafts, refresh]);
   const reconciliation = useMemo(() => buildPurchaseReconciliation(drafts), [drafts]);
   const reconciliationTotals = useMemo(() => reconciliation.reduce((a, r) => ({ supplierPayable: a.supplierPayable + r.supplierPayable, supplierPaid: a.supplierPaid + r.supplierPaid, supplierOutstanding: a.supplierOutstanding + r.supplierOutstanding, transporterPayable: a.transporterPayable + r.transporterPayable, transporterPaid: a.transporterPaid + r.transporterPaid, transporterOutstanding: a.transporterOutstanding + r.transporterOutstanding }), { supplierPayable: 0, supplierPaid: 0, supplierOutstanding: 0, transporterPayable: 0, transporterPaid: 0, transporterOutstanding: 0 }), [reconciliation]);
   const warningCount = reconciliation.reduce((sum, row) => sum + row.warnings.length, 0);
