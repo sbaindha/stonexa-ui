@@ -63,7 +63,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     if (saving) return; setSaving(true);
     try {
       const entry = postGeneralPurchaseAdvance(localStorage, { supplier: advanceSupplier, date, amount: Number(advanceAmount), mode: advanceMode, reference: advanceReference });
-      setNotice(`Supplier advance recorded · ${money(Number(advanceAmount))} · ${entry.id}`);
+      setNotice(`Supplier advance recorded · ${money(Number(advanceAmount))} · ${journalNumber(entry.id)}`);
       setAdvanceOpen(false); setAdvanceAmount(""); setAdvanceReference(""); setRefresh(value => value + 1);
     } catch (error) { setNotice(error instanceof Error ? error.message : "Advance could not be recorded."); }
     finally { setSaving(false); }
@@ -74,7 +74,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     if (!purchase) { setSaving(false); return; }
     try {
       const entry = allocateGeneralPurchaseAdvance(localStorage, purchase, Number(adjustAmount), date);
-      setNotice(`Advance adjusted against ${purchase.billNo || purchase.id} · ${money(Number(adjustAmount))} · ${entry.id}`);
+      setNotice(`Advance adjusted against ${purchase.billNo || purchaseNumbers.get(purchase.id) || "—"} · ${money(Number(adjustAmount))} · ${entry.id}`);
       setAdjustId(""); setAdjustAmount(""); setRefresh(value => value + 1);
     } catch (error) { setNotice(error instanceof Error ? error.message : "Advance adjustment failed."); }
     finally { setSaving(false); }
@@ -85,7 +85,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const purchaseNumbers = useMemo(() => {
     const counts = new Map<string, number>();
     const result = new Map<string, string>();
-    [...purchases].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).forEach(purchase => {
+    [...purchases].sort((a, b) => Number(a.id.match(/^GP-(\\d{10,})-/)?.[1] ?? 0) - Number(b.id.match(/^GP-(\\d{10,})-/)?.[1] ?? 0) || a.id.localeCompare(b.id)).forEach(purchase => {
       const year = /^\\d{4}/.test(purchase.date) ? purchase.date.slice(0, 4) : "0000";
       const next = (counts.get(year) ?? 0) + 1;
       counts.set(year, next);
@@ -97,7 +97,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     const counts = new Map<string, number>();
     const result = new Map<string, string>();
     journal.filter(entry => entry.sourceModule === "general-purchase")
-      .slice().sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+      .slice().sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
       .forEach(entry => {
         const year = /^\\d{4}/.test(entry.date) ? entry.date.slice(0, 4) : "0000";
         const next = (counts.get(year) ?? 0) + 1;
