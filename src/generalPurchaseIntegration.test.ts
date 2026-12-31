@@ -136,6 +136,22 @@ describe("General Purchase integration", () => {
     expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-12-31")).toThrow(/available inward stock/);
   });
 
+  it("rejects supplier returns when the purchase payable is mapped to a different supplier", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    receiveGeneralPurchaseStock(s, row, 10);
+    const journal = readJournal(s);
+    journal[0].lines = journal[0].lines.map(line => line.account.startsWith("Accounts Payable - ")
+      ? { ...line, account: "Accounts Payable - Wrong Supplier" }
+      : line);
+    s.setItem("stonexa-accounting-journal-v1", JSON.stringify(journal));
+
+    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-12-31")).toThrow(/supplier does not match its accounting bill/);
+    expect(readInventoryMovements(s)).toHaveLength(1);
+    expect(readJournal(s)).toHaveLength(1);
+  });
+
   it("reverses all receipt batches when a purchase is edited or deleted", () => {
     const s = storage();
     const row = purchase();
