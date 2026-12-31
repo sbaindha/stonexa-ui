@@ -74,7 +74,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     if (!purchase) { setSaving(false); return; }
     try {
       const entry = allocateGeneralPurchaseAdvance(localStorage, purchase, Number(adjustAmount), date);
-      setNotice(`Advance adjusted against ${purchase.billNo || purchaseNumbers.get(purchase.id) || "—"} · ${money(Number(adjustAmount))} · ${entry.id}`);
+      setNotice(`Advance adjusted against ${purchase.billNo || purchaseNumbers.get(purchase.id) || "—"} · ${money(Number(adjustAmount))} · ${journalNumber(entry.id)}`);
       setAdjustId(""); setAdjustAmount(""); setRefresh(value => value + 1);
     } catch (error) { setNotice(error instanceof Error ? error.message : "Advance adjustment failed."); }
     finally { setSaving(false); }
