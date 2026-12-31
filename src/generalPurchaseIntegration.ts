@@ -174,9 +174,12 @@ export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry
     if (!supplier) continue;
     const key = supplier.toLocaleLowerCase().replace(/\s+/g, " ");
     const row = suppliers.get(key) ?? { supplier, billCredits: 0, reversalDebits: 0, reversalCredits: 0, purchaseReturnDebits: 0, netPayable: 0, entries: 0 };
-    row.billCredits = round2(row.billCredits + payable.credit);
-    if (entry.type === "PURCHASE_RETURN") row.purchaseReturnDebits = round2(row.purchaseReturnDebits + payable.debit);
-    else row.reversalDebits = round2(row.reversalDebits + payable.debit);
+    if (entry.type === "PURCHASE") row.billCredits = round2(row.billCredits + payable.credit);
+    else if (entry.type === "PURCHASE_RETURN") row.purchaseReturnDebits = round2(row.purchaseReturnDebits + payable.debit);
+    else if (entry.type === "REVERSAL") {
+      row.reversalDebits = round2(row.reversalDebits + payable.debit);
+      row.reversalCredits = round2(row.reversalCredits + payable.credit);
+    }
     row.netPayable = round2(row.netPayable + payable.credit - payable.debit);
     row.entries += 1;
     suppliers.set(key, row);
