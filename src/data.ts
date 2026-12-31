@@ -476,7 +476,7 @@ export function applyInvoiceReversalToGst(rows: string[][], inv: string[], adjus
   if (taxable <= 0) return rows;
   const gst = Math.round(taxable * rate) / 100;
   const invoicePeriod = /([A-Za-z]{3})\s+(\d{4})/.exec(inv[4] ?? "")?.slice(1).join(" ");
-  const fmt = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+  const fmt = (n: number) => (n < 0 ? "-₹" : "₹") + Math.abs(Math.round(n)).toLocaleString("en-IN");
   const pendingIndex = invoicePeriod ? rows.findIndex(row => row[0] === "GSTR-1" && row[1] === invoicePeriod && row[4] === "Pending") : -1;
   if (pendingIndex >= 0) {
     return rows.map((row, index) => {
