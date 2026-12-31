@@ -454,14 +454,14 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
       const journalDate = vr[5] && vr[5] !== "—" ? vr[5] : localToday();
       const originalJournal = originalVoucherId ? readJournal(window.localStorage).find(entry => entry.sourceId === originalVoucherId) : undefined;
       if (originalVoucherId && !originalJournal) throw new Error("Original journal entry for this voucher was not found; reversal was not posted.");
+      const mappedVoucher = lines && lines.length ? null : journalEntryForVoucher(vr);
       const journal = originalJournal
         ? createLinkedReversalJournalEntry(originalJournal, vr[0], description, journalDate)
-        : (() => {
-            const legacyEntry = lines && lines.length
-              ? createJournalEntry({ sourceId: vr[0], sourceModule: "blockPurchase", type: mode === "Reversal" ? "LEGACY_REVERSAL" : description, date: journalDate, description, lines })
-              : journalEntryForVoucher(vr);
-            return legacyEntry && mode === "Reversal" ? { ...legacyEntry, type: "LEGACY_REVERSAL" } : legacyEntry;
-          })();
+        : lines && lines.length
+          ? createJournalEntry({ sourceId: vr[0], sourceModule: "blockPurchase", type: mode === "Reversal" ? "LEGACY_REVERSAL" : description, date: journalDate, description, lines })
+          : mappedVoucher
+            ? createJournalEntry({ sourceId: vr[0], sourceModule: "blockPurchase", type: mode === "Reversal" ? "LEGACY_REVERSAL" : mappedVoucher.type, date: journalDate, description, lines: mappedVoucher.lines })
+            : null;
       if (!journal || !postJournalEntry(window.localStorage, journal).ok) throw new Error("Journal entry was not posted.");
     } catch {
       writeStoredRows(accountingKey, accRows);
