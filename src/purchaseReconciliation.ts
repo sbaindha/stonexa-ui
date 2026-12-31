@@ -330,16 +330,20 @@ export function auditDuplicatePurchaseAndSupplierMappings(
   const generalById = new Map(generalRows.map(row => [row.id, row]));
   for (const entry of journal) {
     const module = String(entry.sourceModule || "").toLowerCase();
-    let purchaseId = "";
-    let expectedSupplier = "";
-    if (module === "general-purchase") {
-      const match = String(entry.sourceId || "").match(/^GENERAL-PURCHASE(?:-RETURN|-PAYMENT|-ADVANCE-ALLOCATION)?:([^:]+)/);
-      purchaseId = match?.[1] || "";
-      expectedSupplier = generalById.get(purchaseId)?.supplier || "";
-    } else if (["purchase", "blockpurchase", "block-purchase"].includes(module)) {
-      purchaseId = String(entry.sourceId || "");
-      expectedSupplier = blockById.get(purchaseId)?.supplier || "";
-    } else continue;
+    const mapping = module === "general-purchase"
+      ? (() => {
+          const match = String(entry.sourceId || "").match(/^GENERAL-PURCHASE(?:-RETURN|-PAYMENT|-ADVANCE-ALLOCATION)?:([^:]+)/);
+          const purchaseId = match?.[1] || "";
+          return { purchaseId, expectedSupplier: generalById.get(purchaseId)?.supplier || "" };
+        })()
+      : ["purchase", "blockpurchase", "block-purchase"].includes(module)
+        ? (() => {
+            const purchaseId = String(entry.sourceId || "");
+            return { purchaseId, expectedSupplier: blockById.get(purchaseId)?.supplier || "" };
+          })()
+        : null;
+    if (!mapping) continue;
+    const { purchaseId, expectedSupplier } = mapping;
     if (!expectedSupplier) continue;
     const payableLines = (entry.lines || []).filter(line => /^accounts payable - /i.test(line.account.trim()));
     for (const line of payableLines) {
