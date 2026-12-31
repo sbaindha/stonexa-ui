@@ -134,7 +134,28 @@ describe("General Purchase integration", () => {
     expect(summary[0].netPayable).toBe(590);
     expect(summary[0].reversalDebits).toBe(0);
     expect(summary[0].purchaseReturnDebits).toBe(590);
-    expect(() => returnGeneralPurchaseStock(s, row, 1, "2026-12-31")).toThrow(/available inward stock/);
+    expect(() => returnGeneralPurchaseStock(s, row, 6, "2026-12-31")).toThrow(/available inward stock/);
+  });
+
+
+  it("reverses purchase return postings when the original purchase is edited or deleted", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    receiveGeneralPurchaseStock(s, row, 10);
+    returnGeneralPurchaseStock(s, row, 5, "2026-12-31");
+
+    const result = reverseGeneralPurchasePostings(s, row.id);
+    expect(result).toEqual({ journalReversed: true, stockReversed: 2 });
+    const movements = readInventoryMovements(s);
+    const stockBalance = movements.reduce((sum, entry) => sum + (entry.movement === "IN" ? entry.quantity : entry.movement === "OUT" ? -entry.quantity : 0), 0);
+    expect(stockBalance).toBe(0);
+    const journal = readJournal(s);
+    const payableBalance = journal.reduce((sum, entry) => {
+      const line = entry.lines.find(item => item.account === "Accounts Payable - Shree Stone Suppliers");
+      return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
+    }, 0);
+    expect(payableBalance).toBe(0);
   });
 
   it("rejects inconsistent purchase totals before posting", () => {
