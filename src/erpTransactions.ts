@@ -49,6 +49,20 @@ export function reverseJournalEntry(entry: JournalEntry, date = new Date().toISO
     lines: entry.lines.map(line => ({ account: line.account, debit: line.credit, credit: line.debit })) });
 }
 
+/** Creates a linked journal reversal while allowing the voucher workflow to retain its own source ID. */
+export function createLinkedReversalJournalEntry(original: JournalEntry, sourceId: string, description: string, date = new Date().toISOString().slice(0, 10)): JournalEntry {
+  if (!sourceId.trim() || !description.trim()) throw new Error("A reversal requires a source reference and description.");
+  return createJournalEntry({
+    sourceId,
+    sourceModule: original.sourceModule,
+    type: "REVERSAL",
+    date,
+    description,
+    reverses: original.id,
+    lines: original.lines.map(line => ({ account: line.account, debit: line.credit, credit: line.debit })),
+  });
+}
+
 /** Commits multiple localStorage values with best-effort rollback on quota/security errors. */
 export function commitStorageTransaction(storage: Storage, changes: Record<string, string>, action: string, sourceId: string): void {
   const keys = Object.keys(changes);
