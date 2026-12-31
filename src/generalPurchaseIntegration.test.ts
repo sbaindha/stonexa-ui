@@ -73,7 +73,7 @@ describe("General Purchase integration", () => {
     expect(readInventoryMovements(s)).toHaveLength(1);
     expect(receiveGeneralPurchaseStock(s, row, 2)?.quantity).toBe(2);
     expect(() => receiveGeneralPurchaseStock(s, row, 3)).toThrow(/remaining bill quantity/);
-    expect(() => receiveGeneralPurchaseStock(s, purchase({ id: "GP-101" }), 11)).toThrow(/cannot exceed/);
+    expect(() => receiveGeneralPurchaseStock(s, purchase({ id: "GP-101" }), 11)).toThrow(/exceeds remaining bill quantity/);
   });
 
   it("reverses posted journal and stock with append-only entries", () => {
