@@ -8,6 +8,7 @@ import {
   type GeneralPurchasePosting,
 } from "./generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "./erpTransactions";
+import { buildGeneralPurchaseSupplierReconciliation } from "./generalPurchaseIntegration";
 
 function storage(): Storage {
   const map = new Map<string, string>();
@@ -76,6 +77,32 @@ describe("General Purchase integration", () => {
     expect(reverseGeneralPurchasePostings(s, row.id)).toEqual({ journalReversed: false, stockReversed: 0 });
     expect(() => postGeneralPurchaseAccounting(s, row)).not.toThrow();
     expect(() => receiveGeneralPurchaseStock(s, row)).not.toThrow();
+  });
+
+  it("reconciles a 10 L purchase edit to 5 L across stock, journal and supplier ledger", () => {
+    const s = storage();
+    const original = purchase();
+    postGeneralPurchaseAccounting(s, original);
+    receiveGeneralPurchaseStock(s, original, 10);
+
+    reverseGeneralPurchasePostings(s, original.id);
+    const revised = purchase({ quantity: 5, gstAmount: 90, total: 590 });
+    postGeneralPurchaseAccounting(s, revised);
+    receiveGeneralPurchaseStock(s, revised, 5);
+
+    const movements = readInventoryMovements(s);
+    const stockBalance = movements.reduce((sum, row) => sum + (row.movement === "IN" ? row.quantity : row.movement === "OUT" ? -row.quantity : 0), 0);
+    expect(stockBalance).toBe(5);
+
+    const journal = readJournal(s);
+    expect(journal).toHaveLength(3);
+    const payableBalance = journal.reduce((sum, entry) => {
+      const line = entry.lines.find(item => item.account === "Accounts Payable - Shree Stone Suppliers");
+      return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
+    }, 0);
+    expect(payableBalance).toBe(590);
+    const supplierSummary = buildGeneralPurchaseSupplierReconciliation(journal);
+    expect(supplierSummary).toEqual([{ supplier: "Shree Stone Suppliers", billCredits: 1770, reversalDebits: 1180, netPayable: 590, entries: 3 }]);
   });
 
   it("rejects inconsistent purchase totals before posting", () => {
