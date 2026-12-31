@@ -4342,3 +4342,8 @@ button { font:inherit; }
   .bp-purchase-modal .bp-stepnav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 8px 10px; }
   .bp-purchase-modal .bp-stepnav button { min-width: 0; gap: 4px; padding: 4px; font-size: 11.5px; }
 }
+
+/* Compact reusable fields (inward modal blocks) */
+.bp-block-table-wrap .bp-inward-field { height: 32px; padding: 3px 7px; font-size: 13px; width: 84px; max-width: 100%; }
+.bp-block-table-wrap input.bp-inward-field[type="number"] { width: 62px; }
+.bp-block-table-wrap select.bp-inward-field { width: 118px; }
