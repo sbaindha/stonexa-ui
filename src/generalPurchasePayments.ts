@@ -8,7 +8,13 @@ const validDate = (value: string) => {
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
+const normalizeSupplier = (supplier: string) => supplier.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
 const supplierAccount = (supplier: string) => `Supplier Advances - ${supplier.trim()}`;
+const findSupplierAdvanceAccount = (journal: JournalEntry[], supplier: string) => {
+  const normalized = normalizeSupplier(supplier);
+  return journal.flatMap(entry => entry.lines).find(line => line.account.startsWith("Supplier Advances - ") &&
+    normalizeSupplier(line.account.slice("Supplier Advances - ".length)) === normalized)?.account ?? supplierAccount(supplier);
+};
 const payableAccount = (supplier: string) => `Accounts Payable - ${supplier.trim()}`;
 const advancePrefix = (supplier: string) => `GENERAL-PURCHASE-ADVANCE:${supplier.trim().toLocaleLowerCase()}:`;
 
@@ -68,26 +74,29 @@ export function postGeneralPurchaseAdvance(storage: Storage, input: { supplier: 
   if (!["Cash", "Bank", "UPI", "Cheque", "NEFT/RTGS"].includes(input.mode)) throw new Error("Select a valid payment mode.");
   const id = `ADV-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const rows = readJournal(storage);
+  const advanceAccount = findSupplierAdvanceAccount(rows, supplier);
   const entry = createJournalEntry({
     sourceId: `${advancePrefix(supplier)}${id}`, sourceModule: "general-purchase", type: "PURCHASE_ADVANCE", date: input.date,
     description: `Supplier advance · ${input.mode}${reference ? ` · Ref ${reference}` : ""}`,
-    lines: [{ account: supplierAccount(supplier), debit: amount, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: amount }],
+    lines: [{ account: advanceAccount, debit: amount, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: amount }],
   });
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.advance", id);
   return entry;
 }
 
 export function generalPurchaseSupplierAdvanceBalance(journal: JournalEntry[], supplier: string): number {
-  const account = supplierAccount(supplier);
-  const relevant = journal.filter(entry => entry.sourceModule === "general-purchase" && entry.lines.some(line => line.account === account));
+  const normalized = normalizeSupplier(supplier);
+  const isSupplierAccount = (account: string) => account.startsWith("Supplier Advances - ") &&
+    normalizeSupplier(account.slice("Supplier Advances - ".length)) === normalized;
+  const relevant = journal.filter(entry => entry.sourceModule === "general-purchase" && entry.lines.some(line => isSupplierAccount(line.account)));
   const originals = relevant.filter(entry => entry.type !== "REVERSAL");
   const ids = new Set(originals.map(entry => entry.id));
   const total = originals.reduce((sum, entry) => {
-    const line = entry.lines.find(item => item.account === account);
+    const line = entry.lines.find(item => isSupplierAccount(item.account));
     return sum + (line?.debit ?? 0) - (line?.credit ?? 0);
   }, 0);
   const reversals = relevant.filter(entry => entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses)).reduce((sum, entry) => {
-    const line = entry.lines.find(item => item.account === account);
+    const line = entry.lines.find(item => isSupplierAccount(item.account));
     return sum + (line?.debit ?? 0) - (line?.credit ?? 0);
   }, 0);
   return round2(total + reversals);
@@ -99,6 +108,7 @@ export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: Gener
   if (!Number.isFinite(value) || value <= 0) throw new Error("Adjustment amount must be greater than zero.");
   const rows = readJournal(storage);
   const available = generalPurchaseSupplierAdvanceBalance(rows, purchase.supplier);
+  const advanceAccount = findSupplierAdvanceAccount(rows, purchase.supplier);
   const outstanding = generalPurchaseOutstanding(rows, purchase.id);
   if (value > available) throw new Error(`Adjustment exceeds available supplier advance (${available.toFixed(2)}).`);
   if (value > outstanding) throw new Error(`Adjustment exceeds bill outstanding (${outstanding.toFixed(2)}).`);
@@ -106,7 +116,7 @@ export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: Gener
   const entry = createJournalEntry({
     sourceId: `GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchase.id}:${id}`, sourceModule: "general-purchase", type: "PURCHASE_ADVANCE_ADJUSTMENT", date,
     description: `Supplier advance adjusted against bill ${purchase.billNo || purchase.id}`,
-    lines: [{ account: payableAccount(purchase.supplier), debit: value, credit: 0 }, { account: supplierAccount(purchase.supplier), debit: 0, credit: value }],
+    lines: [{ account: payableAccount(purchase.supplier), debit: value, credit: 0 }, { account: advanceAccount, debit: 0, credit: value }],
   });
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, "general-purchase.advance.allocate", id);
   return entry;
