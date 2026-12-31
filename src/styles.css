@@ -4347,3 +4347,23 @@ button { font:inherit; }
 .bp-block-table-wrap .bp-inward-field { height: 32px; padding: 3px 7px; font-size: 13px; width: 84px; max-width: 100%; }
 .bp-block-table-wrap input.bp-inward-field[type="number"] { width: 62px; }
 .bp-block-table-wrap select.bp-inward-field { width: 118px; }
+@media (max-width: 760px) {
+  .bp-inward-table-wrap { overflow-x: visible; }
+  .bp-inward-table-wrap .module-table { min-width: 0; }
+  .bp-inward-table-wrap .module-table thead { display: none; }
+  .bp-inward-table-wrap .module-table, .bp-inward-table-wrap .module-table tbody, .bp-inward-table-wrap .module-table tr, .bp-inward-table-wrap .module-table td { display: block; width: 100%; }
+  .bp-inward-table-wrap .module-table tr { border: 1px solid var(--color-border-pale); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; background: var(--white); }
+  .bp-inward-table-wrap .module-table td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0; white-space: normal; overflow-wrap: anywhere; border: 0; position: static; }
+  .bp-inward-table-wrap .module-table td:nth-child(1) { justify-content: flex-start; }
+  .bp-inward-table-wrap .module-table td::before { color: var(--text-faint); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; flex: 0 0 auto; }
+  .bp-inward-table-wrap .module-table td:nth-child(2)::before { content: "Block"; }
+  .bp-inward-table-wrap .module-table td:nth-child(3)::before { content: "Mark"; }
+  .bp-inward-table-wrap .module-table td:nth-child(4)::before { content: "Dimensions"; }
+  .bp-inward-table-wrap .module-table td:nth-child(5)::before { content: "Weight"; }
+  .bp-inward-table-wrap .module-table td:nth-child(6)::before { content: "Quality"; }
+  .bp-inward-table-wrap .module-table td:nth-child(7)::before { content: "Permanent ID"; }
+  .bp-inward-table-wrap .module-table td:nth-child(4) { flex-wrap: wrap; }
+  .bp-inward-table-wrap .bp-inward-field { flex: 1 1 auto; min-width: 0; width: auto; }
+  .bp-inward-table-wrap input.bp-inward-field[type="number"] { flex: 1 1 52px; width: auto; }
+  .bp-inward-table-wrap select.bp-inward-field { flex: 1 1 auto; width: auto; }
+}
