@@ -61,7 +61,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const taxable = Math.max(0, Number(form.quantity) || 0) * Math.max(0, Number(form.rate) || 0);
   const gst = form.gstMode === "manual" ? Math.max(0, Number(form.gstAmount) || 0) : taxable * Math.max(0, Number(form.gstRate) || 0) / 100;
   const total = taxable + gst;
-  const update = <K extends keyof GeneralForm>(key: K, value: GeneralForm[K]) => setForm(old => ({ ...old, [key]: value }));
+  const update = <K extends keyof GeneralForm,>(key: K, value: GeneralForm[K]) => setForm(old => ({ ...old, [key]: value }));
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!form.date || !form.supplier.trim() || !form.item.trim() || !(Number(form.quantity) > 0) || Number(form.rate) < 0) {
