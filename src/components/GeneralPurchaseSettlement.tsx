@@ -60,6 +60,13 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     window.addEventListener("afterprint", cleanup, { once: true });
     try { window.print(); } catch (error) { cleanup(); throw error; }
   };
+  const printReport = (report: "advances" | "payments" | "stock") => {
+    const bodyClass = `stonexa-printing-purchase-${report}`;
+    document.body.classList.add(bodyClass);
+    const cleanup = () => document.body.classList.remove(bodyClass);
+    window.addEventListener("afterprint", cleanup, { once: true });
+    try { window.print(); } catch (error) { cleanup(); throw error; }
+  };
   const savePayment = () => {
     if (saving) return; setSaving(true);
     const purchase = purchases.find(row => row.id === activeId);
@@ -140,8 +147,8 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         <button type="button" className="secondary-btn" onClick={()=>setAdjustId("")}>Cancel</button>
       </div>}
     </section>
-    <section className="panel module-records">
-      <div className="module-records-head"><div><h2>Supplier Advance Register</h2><p>{advances.length} active advance entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("advances")}><Download size={15}/> Export CSV</button></div>
+    <section className="panel module-records stonexa-print-target-advances">
+      <div className="module-records-head"><div><h2>Supplier Advance Register</h2><p>{advances.length} active advance entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("advances")}><Download size={15}/> Export CSV</button><button type="button" className="secondary-btn" onClick={()=>printReport("advances")}><Printer size={15}/> Print / PDF</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Advance No.</th><th>Supplier</th><th>Narration / Mode / Ref</th><th>Advance Amount</th><th>Unadjusted Balance</th></tr></thead><tbody>
         {advances.map(entry=>{const line=accountLine(entry);const supplier=line?.account.replace("Supplier Advances - ","")??"";return <tr key={entry.id}><td>{entry.date}</td><td>{journalNumber(entry.id)}</td><td>{supplier}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(generalPurchaseSupplierAdvanceBalance(journal,supplier))}</td></tr>;})}
         {!advances.length&&<tr><td colSpan={6} className="module-no-results">No supplier advances recorded.</td></tr>}
@@ -154,8 +161,8 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         {!returns.length&&<tr><td colSpan={6} className="module-no-results">No supplier returns recorded.</td></tr>}
       </tbody></table></div>
     </section>
-    <section className="panel module-records">
-      <div className="module-records-head"><div><h2>Supplier Payment Register</h2><p>{payments.length} active payment entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("payments")}><Download size={15}/> Export CSV</button></div>
+    <section className="panel module-records stonexa-print-target-payments">
+      <div className="module-records-head"><div><h2>Supplier Payment Register</h2><p>{payments.length} active payment entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("payments")}><Download size={15}/> Export CSV</button><button type="button" className="secondary-btn" onClick={()=>printReport("payments")}><Printer size={15}/> Print / PDF</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Payment No.</th><th>Supplier</th><th>Purchase No.</th><th>Narration / Mode / Ref</th><th>Amount</th></tr></thead><tbody>
         {payments.map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{journalNumber(entry.id)}</td><td>{line?.account.replace("Accounts Payable - ","")}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td></tr>;})}
         {!payments.length&&<tr><td colSpan={6} className="module-no-results">No supplier payments recorded.</td></tr>}
@@ -168,8 +175,8 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         {!journal.some(entry=>entry.sourceModule==="general-purchase")&&<tr><td colSpan={8} className="module-no-results">No General Purchase history found.</td></tr>}
       </tbody></table></div>
     </section>
-    <section className="panel module-records">
-      <div className="module-records-head"><div><h2>Stock Reconciliation</h2><p>General Purchase inward and supplier-return movement totals.</p></div><button type="button" className="secondary-btn" onClick={()=>setRefresh(value=>value+1)}>Refresh</button></div>
+    <section className="panel module-records stonexa-print-target-stock">
+      <div className="module-records-head"><div><h2>Stock Reconciliation</h2><p>General Purchase inward and supplier-return movement totals.</p></div><button type="button" className="secondary-btn" onClick={()=>setRefresh(value=>value+1)}>Refresh</button><button type="button" className="secondary-btn" onClick={()=>printReport("stock")}><Printer size={15}/> Print / PDF</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Purchase No.</th><th>Item</th><th>Inward</th><th>Supplier Return</th><th>Net Stock</th></tr></thead><tbody>
         {purchases.filter(p=>p.category.trim().toLowerCase()!=="services"&&p.unit.toLowerCase()!=="service").map(p=>{const rows=movements.filter(m=>m.itemId===p.id&&(m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`)||m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)));const net=rows.reduce((sum,m)=>sum+(m.movement==="IN"?m.quantity:m.movement==="OUT"?-m.quantity:0),0);const inward=rows.filter(m=>m.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${p.id}`)).reduce((sum,m)=>sum+(m.movement==="IN"?m.quantity:m.movement==="OUT"?-m.quantity:0),0);const returned=rows.filter(m=>m.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${p.id}:`)).reduce((sum,m)=>sum+(m.movement==="OUT"?m.quantity:m.movement==="IN"?-m.quantity:0),0);return <tr key={p.id}><td>{purchaseNumbers.get(p.id) ?? "—"}</td><td>{p.item}</td><td>{inward} {p.unit}</td><td>{returned} {p.unit}</td><td>{net} {p.unit}</td></tr>;})}
         {!purchases.length&&<tr><td colSpan={5} className="module-no-results">No purchase stock records.</td></tr>}
