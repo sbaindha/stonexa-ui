@@ -5,7 +5,7 @@ const JOURNAL_KEY = "stonexa-accounting-journal-v1";
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const validDate = (value: string) => {
   if (value.length !== 10 || value[4] !== "-" || value[7] !== "-") return false;
-  const date = new Date(`${value}T00:00:00`);
+  const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
 const supplierAccount = (supplier: string) => `Supplier Advances - ${supplier.trim()}`;
