@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auditPurchaseJournalCrossReferences, buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "./purchaseReconciliation";
+import { auditDuplicatePurchaseAndSupplierMappings, auditPurchaseJournalCrossReferences, buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "./purchaseReconciliation";
 import type { JournalEntry } from "./erpTransactions";
 
 describe("purchase bill and creditor reconciliation", () => {
