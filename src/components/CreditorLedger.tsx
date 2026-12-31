@@ -5,7 +5,7 @@ import type { Language } from "../types";
 import { PageHeading, StatCard } from "./ui";
 import { isDateRangeValid } from "../validation";
 import { useDebouncedValue } from "../performance";
-import { buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "../purchaseReconciliation";
+import { auditPurchaseJournalCrossReferences, buildPurchaseReconciliation, buildReconciliationExceptions, buildSupplierAdvances, buildSupplierLedgerMatches, verifyJournalBalance } from "../purchaseReconciliation";
 import { generalPurchaseSupplierAdvanceBalance, listGeneralPurchaseAdvances } from "../generalPurchasePayments";
 import { readJournal, type JournalEntry } from "../erpTransactions";
 import { buildGeneralPurchaseSupplierReconciliation } from "../generalPurchaseIntegration";
@@ -136,7 +136,8 @@ export function CreditorLedger({ language }: { language: Language }) {
   const ledgerMatches = useMemo(() => buildSupplierLedgerMatches(reconciliation, journal, moduleLedgerRows, generalPurchaseReconciliation), [reconciliation, journal, moduleLedgerRows, generalPurchaseReconciliation]);
   const generalPurchaseTotals = useMemo(() => generalPurchaseReconciliation.reduce((sum, row) => ({ bills: sum.bills + row.billCredits, reversals: sum.reversals + row.reversalDebits, reversalCredits: sum.reversalCredits + row.reversalCredits, returns: sum.returns + row.purchaseReturnDebits, payments: sum.payments + row.paymentDebits, advanceAdjustments: sum.advanceAdjustments + row.advanceAdjustments, net: sum.net + row.netPayable }), { bills: 0, reversals: 0, reversalCredits: 0, returns: 0, payments: 0, advanceAdjustments: 0, net: 0 }), [generalPurchaseReconciliation]);
   const journalVerification = useMemo(() => verifyJournalBalance(journal), [journal]);
-  const exceptions = useMemo(() => buildReconciliationExceptions(reconciliation, ledgerMatches, journalVerification), [reconciliation, ledgerMatches, journalVerification]);
+  const purchaseCrossReferenceIssues = useMemo(() => auditPurchaseJournalCrossReferences(reconciliation, journal), [reconciliation, journal]);
+  const exceptions = useMemo(() => buildReconciliationExceptions(reconciliation, ledgerMatches, journalVerification, purchaseCrossReferenceIssues), [reconciliation, ledgerMatches, journalVerification, purchaseCrossReferenceIssues]);
   const partyOptions = useMemo(() => {
     const map = new Map<string, { id: string; name: string; type: string }>();
     entries.forEach(e => map.set(e.partyId, { id: e.partyId, name: e.party, type: e.type }));
