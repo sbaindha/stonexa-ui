@@ -146,4 +146,18 @@ describe("v0.69 reconciliation closure", () => {
     expect(matches.find(m => m.supplier === "Shree Granite Suppliers")).toBeUndefined();
   });
 
+  it("detects duplicate source postings, missing reversal targets and double reversals", () => {
+    const original: JournalEntry = { id: "JV-DUP", sourceId: "PURCHASE-1", sourceModule: "purchase", type: "PURCHASE", date: "2026-01-01", description: "Purchase", createdAt: "2026-01-01T00:00:00.000Z", lines: [{ account: "Inventory", debit: 100, credit: 0 }, { account: "Accounts Payable - ABC", debit: 0, credit: 100 }] };
+    const duplicate: JournalEntry = { ...original, id: "JV-DUP-2" };
+    const reversal: JournalEntry = { id: "RV-1", sourceId: "PURCHASE-1:REV:JV-DUP", sourceModule: "purchase", type: "REVERSAL", date: "2026-01-02", description: "Reversal", createdAt: "2026-01-02T00:00:00.000Z", reverses: "JV-DUP", lines: [{ account: "Inventory", debit: 0, credit: 100 }, { account: "Accounts Payable - ABC", debit: 100, credit: 0 }] };
+    const secondReversal: JournalEntry = { ...reversal, id: "RV-2", sourceId: "PURCHASE-1:REV:JV-DUP-2" };
+    const missingTarget: JournalEntry = { ...reversal, id: "RV-3", sourceId: "MISSING:REV", reverses: "NOT-FOUND" };
+    const result = verifyJournalBalance([original, duplicate, reversal, secondReversal, missingTarget]);
+    expect(result.integrityIssues.map(issue => issue.issue)).toContain("Duplicate or missing source posting reference");
+    expect(result.integrityIssues.map(issue => issue.issue)).toContain("Original journal entry has multiple reversals");
+    expect(result.integrityIssues.map(issue => issue.issue)).toContain("Reversal is missing its original journal entry");
+    expect(result.balanced).toBe(false);
+    expect(buildReconciliationExceptions([], [], result).length).toBeGreaterThanOrEqual(3);
+  });
+
 });

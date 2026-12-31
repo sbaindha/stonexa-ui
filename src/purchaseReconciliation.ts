@@ -246,12 +246,18 @@ export interface JournalVerification {
   totalCredit: number;
   balanced: boolean;
   unbalanced: { id: string; description: string; difference: number }[];
+  integrityIssues: { id: string; description: string; issue: string }[];
 }
 
 export function verifyJournalBalance(journal: JournalEntry[]): JournalVerification {
   let totalDebit = 0;
   let totalCredit = 0;
   const unbalanced: JournalVerification["unbalanced"] = [];
+  const integrityIssues: JournalVerification["integrityIssues"] = [];
+  const ids = new Set<string>();
+  const sourceTypes = new Set<string>();
+  const reversalTargets = new Set<string>();
+  const knownIds = new Set(journal.map(entry => entry.id));
   for (const entry of journal) {
     for (const line of entry.lines || []) {
       totalDebit = round2(totalDebit + (Number(line.debit) || 0));
@@ -259,8 +265,19 @@ export function verifyJournalBalance(journal: JournalEntry[]): JournalVerificati
     }
     const check = validateJournalLines(entry.lines || []);
     if (!check.ok) unbalanced.push({ id: entry.id, description: entry.description || "", difference: round2(check.difference || 0) });
+    if (!entry.id || ids.has(entry.id)) integrityIssues.push({ id: entry.id || "—", description: entry.description || "", issue: "Duplicate or missing journal entry ID" });
+    ids.add(entry.id);
+    if (entry.type !== "REVERSAL") {
+      const sourceKey = `${entry.sourceModule}::${entry.sourceId}::${entry.type}`;
+      if (!entry.sourceId || sourceTypes.has(sourceKey)) integrityIssues.push({ id: entry.id, description: entry.description || "", issue: "Duplicate or missing source posting reference" });
+      sourceTypes.add(sourceKey);
+    } else {
+      if (!entry.reverses || !knownIds.has(entry.reverses)) integrityIssues.push({ id: entry.id, description: entry.description || "", issue: "Reversal is missing its original journal entry" });
+      if (entry.reverses && reversalTargets.has(entry.reverses)) integrityIssues.push({ id: entry.id, description: entry.description || "", issue: "Original journal entry has multiple reversals" });
+      if (entry.reverses) reversalTargets.add(entry.reverses);
+    }
   }
-  return { entries: journal.length, totalDebit, totalCredit, balanced: unbalanced.length === 0 && Math.abs(totalDebit - totalCredit) <= 0.005, unbalanced };
+  return { entries: journal.length, totalDebit, totalCredit, balanced: unbalanced.length === 0 && integrityIssues.length === 0 && Math.abs(totalDebit - totalCredit) <= 0.005, unbalanced, integrityIssues };
 }
 
 export interface ReconciliationException {
@@ -288,6 +305,9 @@ export function buildReconciliationExceptions(
   }
   for (const u of verification.unbalanced) {
     out.push({ supplier: "—", purchaseId: "—", issue: `Unbalanced journal entry ${u.id}` });
+  }
+  for (const issue of verification.integrityIssues) {
+    out.push({ supplier: "—", purchaseId: "—", issue: `${issue.issue}: ${issue.id}` });
   }
   return out;
 }
