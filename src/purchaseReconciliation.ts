@@ -318,7 +318,7 @@ export function auditPurchaseJournalCrossReferences(rows: ReconciliationRow[], j
   }
   const payableFor = (entries: JournalEntry[]) => round2(entries.reduce((sum, entry) => sum + (entry.lines || []).reduce((lineSum, line) => /^accounts payable - /i.test(line.account.trim()) ? lineSum + (Number(line.credit) || 0) - (Number(line.debit) || 0) : lineSum, 0), 0));
   for (const row of purchaseRows) {
-    const linked = row.journalSourceIds !== undefined
+    const linked = row.journalSourceIds?.length
       ? [...new Set(row.journalSourceIds)].flatMap(source => allEntriesBySource.get(source) || [])
       : entriesBySource.get(row.purchaseId) || [];
     if (!linked.length) { issues.push({ supplier: row.supplier, purchaseId: row.purchaseId, issue: "Missing purchase journal posting or source reference" }); }
