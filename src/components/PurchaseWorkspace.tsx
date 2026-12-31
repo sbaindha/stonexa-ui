@@ -1,36 +1,41 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { BarChart3, Boxes, CalendarDays, FilePlus2, Mountain, Package, Plus, ReceiptText, Search, Trash2, Wallet } from "lucide-react";
+import { BarChart3, Boxes, CalendarDays, FilePlus2, Mountain, Package, Plus, ReceiptText, Search, Trash2, Wallet, Pencil, X } from "lucide-react";
 import type { Language, Role } from "../types";
 import { BlockPurchaseWorkspace } from "./BlockPurchase";
 
 type GeneralPurchase = {
-  id: string;
-  date: string;
-  supplier: string;
-  billNo: string;
-  category: string;
-  item: string;
-  quantity: number;
-  unit: string;
-  rate: number;
-  gstMode: "rate" | "manual";
-  gstRate: number;
-  gstAmount: number;
-  total: number;
-  notes: string;
+  id: string; date: string; supplier: string; billNo: string; category: string; item: string;
+  quantity: number; unit: string; rate: number; gstMode: "rate" | "manual";
+  gstRate: number; gstAmount: number; total: number; notes: string;
 };
 type GeneralForm = Omit<GeneralPurchase, "id" | "total">;
+type PartyMasterRow = { id?: number; name?: string; type?: string; status?: string };
 const GENERAL_KEY = "stonexa-general-purchases-v1";
+const MASTER_KEY = "stonexa-master-records-v1";
 const CATEGORIES = ["Raw Material", "Consumables", "Machine Spare Parts", "Tools & Equipment", "Fuel & Lubricants", "Packing Material", "Maintenance", "Office Supplies", "Services", "Other"];
+const todayLocal = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 const emptyForm = (): GeneralForm => ({
-  date: new Date().toISOString().slice(0, 10), supplier: "", billNo: "", category: "Consumables",
-  item: "", quantity: 1, unit: "Nos", rate: 0, gstMode: "rate", gstRate: 18, gstAmount: 0, notes: ""
+  date: todayLocal(), supplier: "", billNo: "", category: "Consumables", item: "",
+  quantity: 1, unit: "Nos", rate: 0, gstMode: "rate", gstRate: 18, gstAmount: 0, notes: ""
 });
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 function readGeneralPurchases(): GeneralPurchase[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(GENERAL_KEY) || "[]");
-    return Array.isArray(value) ? value.filter((row): row is GeneralPurchase => !!row && typeof row === "object" && typeof (row as GeneralPurchase).id === "string") : [];
+    if (!Array.isArray(value)) return [];
+    return value.filter((row): row is GeneralPurchase => !!row && typeof row === "object" &&
+      typeof (row as GeneralPurchase).id === "string" && typeof (row as GeneralPurchase).date === "string" &&
+      typeof (row as GeneralPurchase).supplier === "string" && Number.isFinite(Number((row as GeneralPurchase).total)));
+  } catch { return []; }
+}
+function readSupplierNames(): string[] {
+  try {
+    const value = JSON.parse(localStorage.getItem(MASTER_KEY) || "{}") as { parties?: PartyMasterRow[] };
+    if (!Array.isArray(value.parties)) return [];
+    return [...new Set(value.parties.filter(p => {
+      const type = String(p.type || "").toLowerCase();
+      return (type.includes("supplier") || type === "both") && String(p.status || "Active").toLowerCase() !== "inactive";
+    }).map(p => String(p.name || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   } catch { return []; }
 }
 function readBlockPurchases() {
@@ -41,57 +46,91 @@ function readBlockPurchases() {
 }
 export function PurchaseWorkspace({ language, role }: { language: Language; role: Role }) {
   const hi = language === "hi";
+  const editable = role !== "worker";
   const [tab, setTab] = useState<"overview" | "block" | "general">("overview");
   const [generalRows, setGeneralRows] = useState<GeneralPurchase[]>(readGeneralPurchases);
   const [form, setForm] = useState<GeneralForm>(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
+  const [suppliers, setSuppliers] = useState<string[]>(readSupplierNames);
   const blockRows = useMemo(readBlockPurchases, [tab]);
   useEffect(() => {
     try { localStorage.setItem(GENERAL_KEY, JSON.stringify(generalRows)); }
-    catch { setNotice(hi ? "ब्राउज़र स्टोरेज में रिकॉर्ड सेव नहीं हो पाया।" : "Could not save the record to browser storage."); }
+    catch { setNotice(hi ? "ब्राउज़र स्टोरेज में रिकॉर्ड सेव नहीं हो पाया।" : "Could not save records to browser storage."); }
   }, [generalRows, hi]);
+  useEffect(() => {
+    const refresh = () => setSuppliers(readSupplierNames());
+    window.addEventListener("storage", refresh);
+    window.addEventListener("focus", refresh);
+    return () => { window.removeEventListener("storage", refresh); window.removeEventListener("focus", refresh); };
+  }, []);
   const blockValue = blockRows.reduce((sum, row) => sum + (row.blocks || []).reduce((subtotal, block) => subtotal + (Number(block.weightTon) || 0) * (Number(row.rate) || 0), 0), 0);
   const generalValue = generalRows.reduce((sum, row) => sum + (Number(row.total) || 0), 0);
-  const month = new Date().toISOString().slice(0, 7);
+  const month = todayLocal().slice(0, 7);
   const monthValue = blockRows.filter(row => row.date?.startsWith(month)).reduce((sum, row) => sum + (row.blocks || []).reduce((subtotal, block) => subtotal + (Number(block.weightTon) || 0) * (Number(row.rate) || 0), 0), 0)
     + generalRows.filter(row => row.date.startsWith(month)).reduce((sum, row) => sum + row.total, 0);
-  const filteredRows = generalRows.filter(row => [row.id,row.date,row.supplier,row.billNo,row.category,row.item].join(" ").toLowerCase().includes(query.toLowerCase()));
+  const filteredRows = generalRows.filter(row => [row.id,row.date,row.supplier,row.billNo,row.category,row.item].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const taxable = Math.max(0, Number(form.quantity) || 0) * Math.max(0, Number(form.rate) || 0);
-  const gst = form.gstMode === "manual" ? Math.max(0, Number(form.gstAmount) || 0) : taxable * Math.max(0, Number(form.gstRate) || 0) / 100;
+  const gstRate = Math.min(100, Math.max(0, Number(form.gstRate) || 0));
+  const gst = form.gstMode === "manual" ? Math.max(0, Number(form.gstAmount) || 0) : taxable * gstRate / 100;
   const total = taxable + gst;
   const update = <K extends keyof GeneralForm,>(key: K, value: GeneralForm[K]) => setForm(old => ({ ...old, [key]: value }));
+  const openNew = () => { setEditingId(null); setForm(emptyForm()); setNotice(""); setFormOpen(true); };
+  const edit = (row: GeneralPurchase) => {
+    setEditingId(row.id);
+    setForm({ date: row.date, supplier: row.supplier, billNo: row.billNo, category: row.category, item: row.item, quantity: row.quantity, unit: row.unit, rate: row.rate, gstMode: row.gstMode, gstRate: row.gstRate, gstAmount: row.gstAmount, notes: row.notes });
+    setFormOpen(true); setNotice("");
+  };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form.date || !form.supplier.trim() || !form.item.trim() || !(Number(form.quantity) > 0) || Number(form.rate) < 0) {
-      setNotice(hi ? "तारीख, सप्लायर, सामान, सही मात्रा और दर भरें।" : "Enter date, supplier, item, a valid quantity and rate.");
+    if (!editable) return;
+    const quantity = Number(form.quantity), rate = Number(form.rate), enteredGstRate = Number(form.gstRate), enteredGst = Number(form.gstAmount);
+    if (!form.date || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || !form.supplier.trim() || !form.item.trim() ||
+        !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(rate) || rate < 0 ||
+        (form.gstMode === "rate" && (!Number.isFinite(enteredGstRate) || enteredGstRate < 0 || enteredGstRate > 100)) ||
+        (form.gstMode === "manual" && (!Number.isFinite(enteredGst) || enteredGst < 0))) {
+      setNotice(hi ? "तारीख, सप्लायर, सामान, मात्रा, दर और सही GST जानकारी भरें।" : "Enter a valid date, supplier, item, quantity, rate and GST details.");
       return;
     }
-    const record: GeneralPurchase = { ...form, id: `GP-${Date.now()}`, supplier: form.supplier.trim(), billNo: form.billNo.trim(), item: form.item.trim(), quantity: Number(form.quantity), rate: Number(form.rate), gstRate: Number(form.gstRate) || 0, gstAmount: gst, total, notes: form.notes.trim() };
-    setGeneralRows(rows => [record, ...rows]);
-    setForm(emptyForm()); setFormOpen(false);
-    setNotice(hi ? "General Purchase रिकॉर्ड सेव हो गया।" : "General Purchase record saved.");
+    const billNo = form.billNo.trim();
+    const duplicate = billNo && generalRows.some(row => row.id !== editingId && row.supplier.trim().toLowerCase() === form.supplier.trim().toLowerCase() && row.billNo.trim().toLowerCase() === billNo.toLowerCase());
+    if (duplicate) { setNotice(hi ? "इस सप्लायर का यह बिल नंबर पहले से दर्ज है।" : "This bill number is already recorded for this supplier."); return; }
+    const computedTaxable = quantity * rate;
+    const computedGst = form.gstMode === "manual" ? enteredGst : computedTaxable * enteredGstRate / 100;
+    const record: GeneralPurchase = {
+      ...form, id: editingId || `GP-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      supplier: form.supplier.trim(), billNo, item: form.item.trim(), notes: form.notes.trim(),
+      quantity, rate, gstRate: form.gstMode === "rate" ? enteredGstRate : 0,
+      gstAmount: computedGst, total: computedTaxable + computedGst
+    };
+    setGeneralRows(rows => editingId ? rows.map(row => row.id === editingId ? record : row) : [record, ...rows]);
+    setForm(emptyForm()); setFormOpen(false); setEditingId(null);
+    setNotice(hi ? (editingId ? "Purchase रिकॉर्ड अपडेट हो गया।" : "General Purchase रिकॉर्ड सेव हो गया।") : (editingId ? "Purchase record updated." : "General Purchase record saved."));
   };
   const remove = (id: string) => {
+    if (!editable) return;
     if (!window.confirm(hi ? "क्या यह Purchase रिकॉर्ड हटाना है?" : "Delete this purchase record?")) return;
     setGeneralRows(rows => rows.filter(row => row.id !== id));
+    if (editingId === id) { setEditingId(null); setFormOpen(false); setForm(emptyForm()); }
+    setNotice(hi ? "Purchase रिकॉर्ड हटा दिया गया।" : "Purchase record deleted.");
   };
   return <section className="purchase-hub">
     <header className="purchase-hub-heading">
-      <div><span className="purchase-eyebrow">{hi ? "खरीद प्रबंधन" : "PURCHASE MANAGEMENT"}</span><h1>{hi ? "Purchase" : "Purchase"}</h1><p>{hi ? "ब्लॉक खरीद और फैक्ट्री की अन्य खरीद को अलग-अलग व्यवस्थित करें।" : "Manage block purchases and all other factory purchases separately."}</p></div>
+      <div><span className="purchase-eyebrow">{hi ? "खरीद प्रबंधन" : "PURCHASE MANAGEMENT"}</span><h1>Purchase</h1><p>{hi ? "ब्लॉक खरीद और फैक्ट्री की अन्य खरीद को अलग-अलग व्यवस्थित करें।" : "Manage block purchases and all other factory purchases separately."}</p></div>
     </header>
     <div className="purchase-tabs" role="tablist" aria-label={hi ? "खरीद सेक्शन" : "Purchase sections"}>
-      <button type="button" role="tab" aria-selected={tab === "overview"} className={tab === "overview" ? "selected" : ""} onClick={() => {setTab("overview");setNotice("");}}><BarChart3 size={17}/>{hi ? "Purchase Dashboard" : "Purchase Dashboard"}</button>
-      <button type="button" role="tab" aria-selected={tab === "block"} className={tab === "block" ? "selected" : ""} onClick={() => {setTab("block");setNotice("");}}><Mountain size={17}/>{hi ? "Block Purchase" : "Block Purchase"}</button>
-      <button type="button" role="tab" aria-selected={tab === "general"} className={tab === "general" ? "selected" : ""} onClick={() => {setTab("general");setNotice("");}}><Package size={17}/>{hi ? "General Purchase" : "General Purchase"}</button>
+      <button type="button" role="tab" aria-selected={tab === "overview"} className={tab === "overview" ? "selected" : ""} onClick={() => {setTab("overview");setNotice("");}}><BarChart3 size={17}/>Purchase Dashboard</button>
+      <button type="button" role="tab" aria-selected={tab === "block"} className={tab === "block" ? "selected" : ""} onClick={() => {setTab("block");setNotice("");}}><Mountain size={17}/>Block Purchase</button>
+      <button type="button" role="tab" aria-selected={tab === "general"} className={tab === "general" ? "selected" : ""} onClick={() => {setTab("general");setNotice("");}}><Package size={17}/>General Purchase</button>
     </div>
     {notice && <div className="purchase-hub-notice" role="status">{notice}</div>}
     {tab === "overview" && <div className="purchase-overview" role="tabpanel">
-      <div className="purchase-overview-intro"><div><h2>{hi ? "Purchase Overview" : "Purchase Overview"}</h2><p>{hi ? "सभी खरीद का संक्षिप्त सारांश। रिकॉर्ड खोलने के लिए संबंधित सेक्शन चुनें।" : "A summary of purchase activity. Open the relevant section to view or manage records."}</p></div><span><CalendarDays size={15}/>{new Date().toLocaleDateString(hi ? "en-IN" : "en-IN", { day:"2-digit", month:"short", year:"numeric" })}</span></div>
+      <div className="purchase-overview-intro"><div><h2>Purchase Overview</h2><p>{hi ? "सभी खरीद का संक्षिप्त सारांश। रिकॉर्ड खोलने के लिए संबंधित सेक्शन चुनें।" : "A summary of purchase activity. Open the relevant section to view or manage records."}</p></div><span><CalendarDays size={15}/>{new Date().toLocaleDateString("en-IN", { day:"2-digit", month:"short", year:"numeric" })}</span></div>
       <div className="purchase-overview-grid">
         <article className="purchase-overview-card"><span><Wallet size={18}/>{hi ? "कुल खरीद मूल्य" : "Total Purchase Value"}</span><strong>{money(blockValue + generalValue)}</strong><small>{hi ? "Block + General Purchase" : "Block + General Purchase"}</small></article>
-        <article className="purchase-overview-card"><span><Mountain size={18}/>{hi ? "Block Purchase" : "Block Purchase"}</span><strong>{money(blockValue)}</strong><small>{blockRows.length} {hi ? "रिकॉर्ड" : "records"}</small></article>
+        <article className="purchase-overview-card"><span><Mountain size={18}/>{hi ? "Block Purchase (Base Value)" : "Block Purchase (Base Value)"}</span><strong>{money(blockValue)}</strong><small>{blockRows.length} {hi ? "रिकॉर्ड" : "records"} · {hi ? "GST / अतिरिक्त खर्च अलग" : "GST / additional expenses excluded"}</small></article>
         <article className="purchase-overview-card"><span><Package size={18}/>{hi ? "General Purchase" : "General Purchase"}</span><strong>{money(generalValue)}</strong><small>{generalRows.length} {hi ? "बिल / रिकॉर्ड" : "bills / records"}</small></article>
         <article className="purchase-overview-card"><span><ReceiptText size={18}/>{hi ? "इस माह की खरीद" : "Purchases This Month"}</span><strong>{money(monthValue)}</strong><small>{hi ? "वर्तमान माह" : "Current month"}</small></article>
         <article className="purchase-overview-card"><span><Boxes size={18}/>{hi ? "Block Purchase Entries" : "Block Purchase Entries"}</span><strong>{blockRows.length}</strong><small>{hi ? "खरीद ड्राफ्ट / रिकॉर्ड" : "Purchase drafts / records"}</small></article>
@@ -101,25 +140,25 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     </div>}
     {tab === "block" && <div role="tabpanel"><BlockPurchaseWorkspace language={language} role={role}/></div>}
     {tab === "general" && <div className="general-purchase-panel" role="tabpanel">
-      <div className="general-purchase-heading"><div><h2>{hi ? "General Purchase Register" : "General Purchase Register"}</h2><p>{hi ? "ब्लॉक के अलावा फैक्ट्री के सामान और सेवाओं की खरीद।" : "Purchase of factory materials, supplies, equipment and services other than granite blocks."}</p></div><button type="button" className="primary-btn" onClick={() => {setForm(emptyForm());setFormOpen(v => !v);}}><Plus size={16}/>{hi ? "नई खरीद" : "New Purchase"}</button></div>
+      <div className="general-purchase-heading"><div><h2>General Purchase Register</h2><p>{hi ? "ब्लॉक के अलावा फैक्ट्री के सामान और सेवाओं की खरीद।" : "Purchase of factory materials, supplies, equipment and services other than granite blocks."}</p></div>{editable && <button type="button" className="primary-btn" onClick={openNew}><Plus size={16}/>{hi ? "नई खरीद" : "New Purchase"}</button>}</div>
       {formOpen && <form className="general-purchase-form" onSubmit={save}>
         <label>{hi ? "खरीद तारीख" : "Purchase Date"}<input type="date" value={form.date} onChange={e=>update("date",e.target.value)} required/></label>
-        <label>{hi ? "सप्लायर" : "Supplier"}<input value={form.supplier} onChange={e=>update("supplier",e.target.value)} placeholder={hi ? "सप्लायर का नाम" : "Supplier name"} required/></label>
-        <label>{hi ? "बिल नंबर" : "Bill Number"}<input value={form.billNo} onChange={e=>update("billNo",e.target.value)} placeholder="Invoice / Bill No."/></label>
+        <label>{hi ? "सप्लायर" : "Supplier"}<input list="general-purchase-suppliers" value={form.supplier} onChange={e=>update("supplier",e.target.value)} placeholder={hi ? "पार्टी मास्टर से चुनें या नाम लिखें" : "Select from Party Master or enter name"} required/><datalist id="general-purchase-suppliers">{suppliers.map(name=><option key={name} value={name}/>)}</datalist></label>
+        <label>{hi ? "बिल नंबर" : "Bill Number"}<input value={form.billNo} maxLength={80} onChange={e=>update("billNo",e.target.value)} placeholder="Invoice / Bill No."/></label>
         <label>{hi ? "खरीद श्रेणी" : "Purchase Category"}<select value={form.category} onChange={e=>update("category",e.target.value)}>{CATEGORIES.map(category=><option key={category}>{category}</option>)}</select></label>
-        <label className="general-purchase-wide">{hi ? "सामान / सेवा का नाम" : "Item / Service Name"}<input value={form.item} onChange={e=>update("item",e.target.value)} placeholder={hi ? "जैसे: Cutting Blade, Diesel, Bearing" : "e.g. Cutting Blade, Diesel, Bearing"} required/></label>
+        <label className="general-purchase-wide">{hi ? "सामान / सेवा का नाम" : "Item / Service Name"}<input value={form.item} maxLength={160} onChange={e=>update("item",e.target.value)} placeholder={hi ? "जैसे: Cutting Blade, Diesel, Bearing" : "e.g. Cutting Blade, Diesel, Bearing"} required/></label>
         <label>{hi ? "मात्रा" : "Quantity"}<input type="number" min="0.001" step="0.001" value={form.quantity} onChange={e=>update("quantity",Number(e.target.value))} required/></label>
         <label>{hi ? "इकाई" : "Unit"}<select value={form.unit} onChange={e=>update("unit",e.target.value)}>{["Nos","Kg","Litre","Meter","Box","Set","Pack","Hour","Service"].map(unit=><option key={unit}>{unit}</option>)}</select></label>
         <label>{hi ? "दर (₹)" : "Rate (₹)"}<input type="number" min="0" step="0.01" value={form.rate} onChange={e=>update("rate",Number(e.target.value))} required/></label>
         <label>{hi ? "GST तरीका" : "GST Mode"}<select value={form.gstMode} onChange={e=>update("gstMode",e.target.value as GeneralForm["gstMode"])}><option value="rate">{hi ? "प्रतिशत से गणना" : "Calculate by percentage"}</option><option value="manual">{hi ? "GST राशि मैन्युअल" : "Enter GST amount manually"}</option></select></label>
         {form.gstMode === "rate" ? <label>{hi ? "GST %" : "GST Rate (%)"}<input type="number" min="0" max="100" step="0.01" value={form.gstRate} onChange={e=>update("gstRate",Number(e.target.value))}/></label> : <label>{hi ? "GST राशि (₹)" : "GST Amount (₹)"}<input type="number" min="0" step="0.01" value={form.gstAmount} onChange={e=>update("gstAmount",Number(e.target.value))}/></label>}
-        <label className="general-purchase-wide">{hi ? "नोट्स" : "Notes"}<input value={form.notes} onChange={e=>update("notes",e.target.value)} placeholder={hi ? "वैकल्पिक जानकारी" : "Optional notes"}/></label>
-        <div className="general-purchase-total"><span>{hi ? "Taxable Amount" : "Taxable Amount"} <b>{money(taxable)}</b></span><span>GST <b>{money(gst)}</b></span><strong>{hi ? "कुल बिल राशि" : "Invoice Total"} <b>{money(total)}</b></strong></div>
-        <div className="general-purchase-form-actions"><button type="button" className="secondary-btn" onClick={()=>setFormOpen(false)}>{hi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><Plus size={15}/>{hi ? "खरीद सेव करें" : "Save Purchase"}</button></div>
+        <label className="general-purchase-wide">{hi ? "नोट्स" : "Notes"}<input value={form.notes} maxLength={500} onChange={e=>update("notes",e.target.value)} placeholder={hi ? "वैकल्पिक जानकारी" : "Optional notes"}/></label>
+        <div className="general-purchase-total"><span>Taxable Amount <b>{money(taxable)}</b></span><span>GST <b>{money(gst)}</b></span><strong>{hi ? "कुल बिल राशि" : "Invoice Total"} <b>{money(total)}</b></strong></div>
+        <div className="general-purchase-form-actions"><button type="button" className="secondary-btn" onClick={()=>{setFormOpen(false);setEditingId(null);setForm(emptyForm());}}><X size={15}/>{hi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><Plus size={15}/>{hi ? (editingId ? "अपडेट करें" : "खरीद सेव करें") : (editingId ? "Update Purchase" : "Save Purchase")}</button></div>
       </form>}
       <div className="general-purchase-list-head"><div><h3>{hi ? "खरीद रिकॉर्ड" : "Purchase Records"}</h3><p>{filteredRows.length} {hi ? "रिकॉर्ड" : "records"}</p></div><label className="general-purchase-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={hi ? "सप्लायर, बिल या सामान खोजें" : "Search supplier, bill or item"}/></label></div>
-      <div className="general-purchase-table-wrap"><table className="general-purchase-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "सप्लायर" : "Supplier"}</th><th>{hi ? "बिल नंबर" : "Bill No."}</th><th>{hi ? "श्रेणी / सामान" : "Category / Item"}</th><th>{hi ? "मात्रा" : "Qty"}</th><th>{hi ? "कुल राशि" : "Total"}</th><th>{hi ? "एक्शन" : "Action"}</th></tr></thead><tbody>{filteredRows.map(row=><tr key={row.id}><td>{row.date}</td><td>{row.supplier}</td><td>{row.billNo || "—"}</td><td><b>{row.category}</b><small>{row.item}</small></td><td>{row.quantity} {row.unit}</td><td>{money(row.total)}</td><td><button type="button" className="general-purchase-delete" onClick={()=>remove(row.id)} aria-label={hi ? "रिकॉर्ड हटाएँ" : "Delete purchase record"}><Trash2 size={15}/></button></td></tr>)}</tbody></table>{filteredRows.length === 0 && <div className="general-purchase-empty"><Package size={24}/><b>{hi ? "अभी कोई General Purchase रिकॉर्ड नहीं है" : "No general purchase records yet"}</b><span>{hi ? "पहली खरीद दर्ज करने के लिए नई खरीद चुनें।" : "Choose New Purchase to add the first record."}</span></div>}</div>
-      <p className="general-purchase-footnote">{hi ? "यह शुरुआती frontend register है। Stock Inward, Material Issue और accounting voucher integration अगले चरण में जोड़े जाएँगे।" : "This is the initial frontend register. Stock inward, material issue and accounting voucher integration are separate next steps."}</p>
+      <div className="general-purchase-table-wrap"><table className="general-purchase-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "सप्लायर" : "Supplier"}</th><th>{hi ? "बिल नंबर" : "Bill No."}</th><th>{hi ? "श्रेणी / सामान" : "Category / Item"}</th><th>{hi ? "मात्रा" : "Qty"}</th><th>{hi ? "कुल राशि" : "Total"}</th><th>{hi ? "एक्शन" : "Action"}</th></tr></thead><tbody>{filteredRows.map(row=><tr key={row.id}><td>{row.date}</td><td>{row.supplier}</td><td>{row.billNo || "—"}</td><td><b>{row.category}</b><small>{row.item}</small></td><td>{row.quantity} {row.unit}</td><td>{money(row.total)}</td><td><div className="general-purchase-row-actions"><button type="button" className="general-purchase-delete" onClick={()=>edit(row)} disabled={!editable} aria-label={hi ? "रिकॉर्ड एडिट करें" : "Edit purchase record"} title={hi ? "एडिट" : "Edit"}><Pencil size={14}/></button><button type="button" className="general-purchase-delete" onClick={()=>remove(row.id)} disabled={!editable} aria-label={hi ? "रिकॉर्ड हटाएँ" : "Delete purchase record"} title={hi ? "हटाएँ" : "Delete"}><Trash2 size={15}/></button></div></td></tr>)}</tbody></table>{filteredRows.length === 0 && <div className="general-purchase-empty"><Package size={24}/><b>{hi ? "अभी कोई General Purchase रिकॉर्ड नहीं है" : "No general purchase records yet"}</b><span>{hi ? "पहली खरीद दर्ज करने के लिए नई खरीद चुनें।" : "Choose New Purchase to add the first record."}</span></div>}</div>
+      <p className="general-purchase-footnote">{hi ? "यह frontend register है। Stock Inward, Material Issue और accounting voucher integration अभी अलग चरण में बाकी है।" : "Frontend register only. Stock inward, material issue and accounting voucher integration are not connected yet."}</p>
     </div>}
   </section>;
 }
