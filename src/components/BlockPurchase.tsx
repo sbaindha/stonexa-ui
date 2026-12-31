@@ -31,7 +31,7 @@ export type PurchaseDraft = {
   transport: string; notes: string; blocks: BlockMeasurement[]; weighmentMode: "individual" | "truck"; grossWeightTon: string; tareWeightTon: string; status: "Draft" | "Inwarded"; supplierBill?: SupplierBill; supplierBills?: SupplierBill[]; trips?: PurchaseTrip[]; purchaseReturns?: PurchaseReturn[]; supplierNotes?: SupplierAdjustmentNote[]; payments?: SupplierPayment[]; transporterPayments?: SupplierPayment[]; advanceAdjustments?: AdvanceAdjustment[]; documents?: PurchaseDocument[];
 };
 type PurchaseForm = Omit<PurchaseDraft, "id" | "status">;
-const emptyBlock = (): BlockMeasurement => ({ id: `TMP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`, supplierMark: "", length: "", width: "", height: "", weightTon: "", quality: "Standard", photoName: "", photoDataUrl: "", notes: "" });
+const emptyBlock = (existingIds: string[] = []): BlockMeasurement => { const maxSuffix = existingIds.reduce((max, id) => { const match = /^TMP-(\d+)$/.exec(id); return match ? Math.max(max, Number(match[1])) : max; }, 0); return { id: `TMP-${String(maxSuffix + 1).padStart(2, "0")}`, supplierMark: "", length: "", width: "", height: "", weightTon: "", quality: "Standard", photoName: "", photoDataUrl: "", notes: "" }; };
 const KEY = "stonexa-block-purchase-drafts-v1";
 function effectiveSupplierPaid(row: PurchaseDraft): number {
   // Existing payment entries already reduce supplier outstanding in this frontend ledger model.
@@ -720,7 +720,7 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
     setEditingId(row.id);
     const { id: _id, status: _status, ...values } = row;
     void _id; void _status;
-    setForm({ ...emptyForm(), ...values, vehicleNo: row.vehicleNo || "", blocks: Array.isArray(row.blocks) ? row.blocks.map(block => ({ ...block, weightTon: typeof block.weightTon === "string" ? block.weightTon : "" })) : [], weighmentMode: row.weighmentMode === "truck" ? "truck" : "individual", grossWeightTon: row.grossWeightTon ?? "", tareWeightTon: row.tareWeightTon ?? "" }); setBlockEntry(emptyBlock()); setBlockNotice(""); setNotice(""); setInwardExcluded([]); setOpen(true);
+    setForm({ ...emptyForm(), ...values, vehicleNo: row.vehicleNo || "", blocks: Array.isArray(row.blocks) ? row.blocks.map(block => ({ ...block, weightTon: typeof block.weightTon === "string" ? block.weightTon : "" })) : [], weighmentMode: row.weighmentMode === "truck" ? "truck" : "individual", grossWeightTon: row.grossWeightTon ?? "", tareWeightTon: row.tareWeightTon ?? "" }); setBlockEntry(emptyBlock((row.blocks || []).map(block => block.id))); setBlockNotice(""); setNotice(""); setInwardExcluded([]); setOpen(true);
   };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -878,14 +878,14 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
       setForm(old => ({ ...old, blocks: [...old.blocks, blockEntry] }));
       setBlockNotice(hi ? "ब्लॉक माप जोड़ दिया गया।" : "Block measurement added.");
     }
-    setBlockEntry(emptyBlock());
+    setBlockEntry(emptyBlock([...form.blocks.map(existing => existing.id), blockEntry.id]));
   };
   const editBlock = (block: BlockMeasurement) => { if (block.permanentBlockId) { setBlockNotice(hi ? "Inward हो चुका ब्लॉक edit नहीं हो सकता।" : "An inwarded block cannot be edited."); return; } setBlockEntry({ ...block }); setBlockNotice(hi ? "माप बदलकर अपडेट करें।" : "Edit the values and update the block."); };
   const removeBlock = (block: BlockMeasurement) => {
     if (block.permanentBlockId) { setBlockNotice(hi ? "Inward हो चुका ब्लॉक हटाया नहीं जा सकता।" : "An inwarded block cannot be removed."); return; }
     if (!window.confirm(hi ? "क्या यह ब्लॉक हटाना चाहते हैं?" : "Remove this block measurement?")) return;
     setForm(old => ({ ...old, blocks: old.blocks.filter(item => item.id !== block.id) }));
-    if (blockEntry.id === block.id) setBlockEntry(emptyBlock());
+    if (blockEntry.id === block.id) setBlockEntry(emptyBlock(form.blocks.map(existing => existing.id)));
   };
   const attachBlockPhoto = (file?: File) => {
     if (!file) return;
