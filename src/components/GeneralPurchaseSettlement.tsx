@@ -144,7 +144,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     </section>
     <section className="panel module-records">
       <div className="module-records-head"><div><h2>Supplier Payment Register</h2><p>{payments.length} active payment entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("payments")}><Download size={15}/> Export CSV</button></div>
-      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Payment No.</th><th>Supplier</th><th>Purchase ID</th><th>Narration / Mode / Ref</th><th>Amount</th></tr></thead><tbody>
+      <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Payment No.</th><th>Supplier</th><th>Purchase No.</th><th>Narration / Mode / Ref</th><th>Amount</th></tr></thead><tbody>
         {payments.map(entry=>{const line=accountLine(entry);return <tr key={entry.id}><td>{entry.date}</td><td>{journalNumber(entry.id)}</td><td>{line?.account.replace("Accounts Payable - ","")}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td></tr>;})}
         {!payments.length&&<tr><td colSpan={6} className="module-no-results">No supplier payments recorded.</td></tr>}
       </tbody></table></div>
