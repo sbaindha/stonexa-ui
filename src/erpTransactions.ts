@@ -76,7 +76,7 @@ export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: b
   if (rows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type))) return { ok: false, duplicate: true };
   const check = validateJournalLines(entry.lines);
   if (!check.ok) throw new Error(check.error);
-  const numbered = assignDocumentNumber(storage, entry, journalSeries(entry.type), rows);
+  const numbered = assignDocumentNumber(storage, entry, journalSeries(entry.type, entry.description, entry.sourceId), rows);
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, numbered]) }, 'journal.post', entry.sourceId);
   return { ok: true, duplicate: false };
 }
@@ -122,7 +122,7 @@ export function reverseInventoryMovement(storage: Storage, movement: InventoryMo
 
 export function readJournal(storage: Storage): JournalEntry[] {
   const rows = readArray<JournalEntry>(storage, JOURNAL_KEY);
-  const numbered = assignDocumentNumbers(storage, rows, row => journalSeries(row.type));
+  const numbered = assignDocumentNumbers(storage, rows, row => journalSeries(row.type, row.description, row.sourceId));
   if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) { try { storage.setItem(JOURNAL_KEY, JSON.stringify(numbered)); } catch { /* keep in-memory read usable when storage is full */ } }
   return numbered;
 }
