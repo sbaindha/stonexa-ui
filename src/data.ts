@@ -141,10 +141,11 @@ export type ModuleAccountingLockReason = "posted-invoice-delete" | "posted-invoi
 
 /** Prevents edits/deletes that would orphan a posted journal or inventory dispatch. */
 export function moduleAccountingLockReason(page: string, row: string[], nextRow?: string[]): ModuleAccountingLockReason | null {
-  if (page === "invoices" && ["Issued", "Paid"].includes(row[3] ?? "")) {
+  if (page === "invoices" && (["Issued", "Paid", "Cancelled"].includes(row[3] ?? ""))) {
     if (!nextRow) return "posted-invoice-delete";
-    if (row[1] !== nextRow[1] || row[2] !== nextRow[2] || row[4] !== nextRow[4] || row[6] !== nextRow[6] ||
-        (row[3] === "Paid" && nextRow[3] !== "Paid") || (row[3] === "Issued" && !["Issued", "Paid"].includes(nextRow[3] ?? ""))) {
+    if (row[3] === "Cancelled" || row[1] !== nextRow[1] || row[2] !== nextRow[2] || row[4] !== nextRow[4] || row[6] !== nextRow[6] ||
+        (row[3] === "Paid" && !["Paid", "Cancelled"].includes(nextRow[3] ?? "")) ||
+        (row[3] === "Issued" && !["Issued", "Paid", "Cancelled"].includes(nextRow[3] ?? ""))) {
       return "posted-invoice-edit";
     }
   }
@@ -435,6 +436,67 @@ export function orderRowForQuotation(rows: string[][], quote: string[], date: st
   if (rows.some(r => r[1] === customer && r[2] === details && r[3] === qty)) return null;
   const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^SO-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 110);
   return ["SO-" + String(max + 1).padStart(4, "0"), customer, details, qty, "Confirmed", date || "—"];
+}
+
+/** Creates an auditable sales credit-note voucher for a previously issued invoice. */
+export function salesInvoiceReversalVoucherRowForInvoice(rows: string[][], inv: string[], date = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })): string[] | null {
+  const invoiceId = (inv[0] ?? "").trim();
+  const party = (inv[1] ?? "").trim();
+  const taxable = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const rateValue = (inv[6] ?? "").trim() === "" ? 12 : Number(inv[6]);
+  const rate = Number.isFinite(rateValue) ? Math.max(0, Math.min(100, rateValue)) : 12;
+  if (!invoiceId || !party || taxable <= 0) return null;
+  const amount = Math.round((taxable + Math.round(taxable * rate) / 100) * 100) / 100;
+  const description = `Sales invoice reversal ${invoiceId}`;
+  if (rows.some(row => row[2] === description)) return null;
+  const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^SIR-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
+  return ["SIR-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Credit note", date, "Posted", String(rate), String(taxable), String(Math.round(taxable * rate) / 100)];
+}
+
+/** Reverses the receipt as well when an already-paid invoice is cancelled. */
+export function customerReceiptReversalVoucherRowForInvoice(rows: string[][], inv: string[], date = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })): string[] | null {
+  const invoiceId = (inv[0] ?? "").trim();
+  const party = (inv[1] ?? "").trim();
+  const taxable = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const rateValue = (inv[6] ?? "").trim() === "" ? 12 : Number(inv[6]);
+  const rate = Number.isFinite(rateValue) ? Math.max(0, Math.min(100, rateValue)) : 12;
+  if (!invoiceId || !party || taxable <= 0) return null;
+  const amount = Math.round((taxable + Math.round(taxable * rate) / 100) * 100) / 100;
+  const description = `Customer receipt reversal for ${invoiceId}`;
+  if (rows.some(row => row[2] === description)) return null;
+  const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^RCR-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
+  return ["RCR-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Receipt reversal", date, "Posted"];
+}
+
+/** Reverses a pending GSTR-1 amount in-place; if its period is already filed, records a credit-note adjustment in the current open period. */
+export function applyInvoiceReversalToGst(rows: string[][], inv: string[], adjustmentDate = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })): string[][] {
+  const taxable = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  const rateValue = (inv[6] ?? "").trim() === "" ? 12 : Number(inv[6]);
+  const rate = Number.isFinite(rateValue) ? Math.max(0, Math.min(100, rateValue)) : 12;
+  if (taxable <= 0) return rows;
+  const gst = Math.round(taxable * rate) / 100;
+  const invoicePeriod = /([A-Za-z]{3})\s+(\d{4})/.exec(inv[4] ?? "")?.slice(1).join(" ");
+  const fmt = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+  const pendingIndex = invoicePeriod ? rows.findIndex(row => row[0] === "GSTR-1" && row[1] === invoicePeriod && row[4] === "Pending") : -1;
+  if (pendingIndex >= 0) {
+    return rows.map((row, index) => {
+      if (index !== pendingIndex) return row;
+      const nextTaxable = (parseFloat((row[2] ?? "").replace(/[^0-9.-]/g, "")) || 0) - taxable;
+      const nextGst = (parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) - gst;
+      return [row[0] ?? "", row[1] ?? "", fmt(nextTaxable), fmt(nextGst), row[4] ?? "Pending", row[5] ?? "—"];
+    });
+  }
+  const match = /([A-Za-z]{3})\s+(\d{4})/.exec(adjustmentDate);
+  if (!match) return rows;
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const mi = months.indexOf(match[1]);
+  if (mi < 0) return rows;
+  const period = match[1] + " " + match[2];
+  const dueMon = mi === 11 ? "Jan" : months[mi + 1];
+  const dueYear = mi === 11 ? Number(match[2]) + 1 : Number(match[2]);
+  const existing = rows.findIndex(row => row[0] === "GSTR-1" && row[1] === period && row[4] === "Pending");
+  if (existing >= 0) return rows.map((row, index) => index === existing ? [row[0] ?? "", row[1] ?? "", fmt((parseFloat((row[2] ?? "").replace(/[^0-9.-]/g, "")) || 0) - taxable), fmt((parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) - gst), row[4] ?? "Pending", row[5] ?? "—"] : row);
+  return [...rows, ["GSTR-1", period, fmt(-taxable), fmt(-gst), "Pending", "11 " + dueMon + " " + dueYear]];
 }
 
 export function applyInvoiceToGst(rows: string[][], inv: string[]): string[][] {
