@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { verifyJournalBalance } from './purchaseReconciliation';
-import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, createLinkedReversalJournalEntry, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, createLinkedReversalJournalEntry, postJournalEntriesWithChanges, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -33,6 +33,26 @@ describe('ERP transaction primitives', () => {
     expect(reversal).toMatchObject({ sourceId: 'RV-2026-0003', sourceModule: 'blockPurchase', type: 'REVERSAL', reverses: original.id });
     expect(reversal.lines).toEqual([{ account: 'Inventory', debit: 0, credit: 100 }, { account: 'Accounts Payable - Supplier A', debit: 100, credit: 0 }]);
     expect(verifyJournalBalance([original, reversal]).integrityIssues).toEqual([]);
+  });
+  it('atomically posts invoice and receipt journals with their module registers', () => {
+    const s = storage();
+    const invoice = createJournalEntry({
+      sourceId: 'SI-0001', sourceModule: 'sales', type: 'Sales invoice INV-1', date: '2026-12-31',
+      description: 'Sales invoice INV-1', lines: [{ account: 'Accounts Receivable - ABC', debit: 1000, credit: 0 }, { account: 'Sales Revenue', debit: 0, credit: 1000 }],
+    });
+    const receipt = createJournalEntry({
+      sourceId: 'RC-0001', sourceModule: 'sales', type: 'Customer receipt for INV-1', date: '2026-12-31',
+      description: 'Customer receipt for INV-1', lines: [{ account: 'Cash / Bank', debit: 1000, credit: 0 }, { account: 'Accounts Receivable - ABC', debit: 0, credit: 1000 }],
+    });
+    const posted = postJournalEntriesWithChanges(s, [invoice, receipt], {
+      'stonexa-module-accounting-v1': JSON.stringify([['SI-0001'], ['RC-0001']]),
+      'stonexa-module-ledger-v1': JSON.stringify([['31 Dec', 'ABC (Debtor)']]),
+    }, 'sales.invoice.accounting.sync', 'INV-1');
+    expect(posted).toHaveLength(2);
+    expect(readJournal(s)).toHaveLength(2);
+    expect(s.getItem('stonexa-module-accounting-v1')).toContain('SI-0001');
+    expect(s.getItem('stonexa-module-ledger-v1')).toContain('ABC (Debtor)');
+    expect(verifyJournalBalance(readJournal(s)).balanced).toBe(true);
   });
   it('records and reverses inventory movement exactly once', () => {
     const s = storage(); const move = postInventoryMovement(s, { sourceId: 'DISP-1', itemId: 'SLAB-1', movement: 'OUT', quantity: 12, unit: 'sqft', reason: 'Dispatch' });

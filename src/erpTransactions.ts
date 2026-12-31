@@ -85,6 +85,32 @@ export function commitStorageTransaction(storage: Storage, changes: Record<strin
   }
 }
 
+/** Atomically posts several journal entries together with related module register/ledger changes. */
+export function postJournalEntriesWithChanges(
+  storage: Storage,
+  entries: JournalEntry[],
+  additionalChanges: Record<string, string>,
+  action: string,
+  sourceId: string,
+): JournalEntry[] {
+  const rows = readJournal(storage);
+  const nextRows = [...rows];
+  const numbered: JournalEntry[] = [];
+  for (const entry of entries) {
+    if (nextRows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type))) {
+      throw new Error(`Duplicate journal posting for source ${entry.sourceId}.`);
+    }
+    const check = validateJournalLines(entry.lines);
+    if (!check.ok) throw new Error(check.error);
+    const next = assignDocumentNumber(storage, entry, journalSeries(entry.type, entry.description, entry.sourceId), nextRows);
+    nextRows.push(next);
+    numbered.push(next);
+  }
+  if (!numbered.length && !Object.keys(additionalChanges).length) return [];
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify(nextRows), ...additionalChanges }, action, sourceId);
+  return numbered;
+}
+
 export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: boolean; duplicate: boolean } {
   const rows = readJournal(storage);
   if (rows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type))) return { ok: false, duplicate: true };
