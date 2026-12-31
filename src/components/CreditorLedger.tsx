@@ -31,7 +31,7 @@ function loadGeneralPurchaseNumbers(): Map<string, string> {
       .map(row => [row.id, row.documentNo || row.id]));
   } catch { return new Map(); }
 }
-function makeGeneralPurchaseJournalEntries(journal: JournalEntry[], purchaseNumbers: Map<string, string>): Entry[] {
+function makeGeneralPurchaseJournalEntries(journal: JournalEntry[], purchaseNumbers: Map<string, string>, parties: Party[]): Entry[] {
   const out: Entry[] = [];
   for (const entry of journal) {
     if (entry.sourceModule !== "general-purchase") continue;
@@ -39,17 +39,19 @@ function makeGeneralPurchaseJournalEntries(journal: JournalEntry[], purchaseNumb
     if (!payableLine) continue;
     const supplier = payableLine.account.slice("Accounts Payable - ".length).trim();
     if (!supplier) continue;
-    const originalSourceId = entry.type === "REVERSAL" ? journal.find(candidate => candidate.id === entry.reverses)?.sourceId ?? entry.sourceId : entry.sourceId;
+    const originalEntry = entry.type === "REVERSAL" ? journal.find(candidate => candidate.id === entry.reverses) : undefined;
+    const originalSourceId = originalEntry?.sourceId ?? entry.sourceId;
+    const mappedParty = parties.find(p => norm(p.name) === norm(supplier) && (String(p.type || "").toLowerCase().includes("supplier") || String(p.type || "").toLowerCase() === "both"));
     const match = originalSourceId.match(/^GENERAL-PURCHASE-(?:RETURN|PAYMENT):([^:]+):/) ?? originalSourceId.match(/^GENERAL-PURCHASE:(.+?)(?::REV:|$)/);
     const purchaseId = match?.[1] || entry.sourceId;
     const debit = Math.max(0, payableLine.debit);
     const credit = Math.max(0, payableLine.credit);
     out.push({
-      date: entry.date, party: supplier, partyId: `Supplier:name:${norm(supplier)}`,
+      date: entry.date, party: supplier, partyId: mappedParty ? `Supplier:${mappedParty.id}` : `Supplier:name:${norm(supplier)}`,
       type: "Supplier", ref: entry.documentNo || entry.id, narration: entry.type === "REVERSAL"
-        ? `General Purchase reversal · ${entry.description}`
+        ? `General Purchase reversal · ${journal.find(candidate => candidate.id === entry.reverses)?.documentNo || "related voucher"}`
         : entry.type === "PURCHASE_RETURN" ? `Supplier return · ${entry.description}` : entry.type === "PURCHASE_PAYMENT" ? `Supplier payment · ${entry.description}` : `General Purchase bill · ${entry.description}`,
-      debit, credit, purchaseId: purchaseNumbers.get(purchaseId) || purchaseId, mode: entry.type === "REVERSAL" ? "Reversal" : entry.type === "PURCHASE_RETURN" ? "Purchase Return" : entry.type === "PURCHASE_PAYMENT" ? "Payment" : "Bill",
+      debit, credit, purchaseId: purchaseNumbers.get(purchaseId) || "Legacy purchase", mode: entry.type === "REVERSAL" ? "Reversal" : entry.type === "PURCHASE_RETURN" ? "Purchase Return" : entry.type === "PURCHASE_PAYMENT" ? "Payment" : "Bill",
     });
   }
   return out;
@@ -74,12 +76,12 @@ function makeEntries(drafts: Draft[], parties: Party[]): Entry[] {
     for (const b of bills) {
       const a = billStatutoryAmounts(b);
       const date = b.billDate || d.date || "";
-      out.push({ date, party: supplier, partyId: supplierId, type: "Supplier", ref: b.invoiceNo || d.id || "—", narration: `Purchase bill · ${d.documentNo || d.id || ""}`, debit: 0, credit: a.supplierPayable, purchaseId: d.documentNo || d.id || "", mode: "Bill" });
+      out.push({ date, party: supplier, partyId: supplierId, type: "Supplier", ref: b.invoiceNo || d.id || "—", narration: `Purchase bill · ${d.documentNo || b.invoiceNo || "Supplier invoice"}`, debit: 0, credit: a.supplierPayable, purchaseId: d.documentNo || b.invoiceNo || "—", mode: "Bill" });
       if (a.transporterPayable > 0) {
         const transporter = b.transporterName?.trim() || "Unmapped transporter"; const tp = b.transporterName ? findParty(transporter, "Transporter") : undefined;
         const transporterId = tp ? `Transporter:${tp.id}` : `Transporter:name:${norm(transporter)}`;
         if (!firstTransporter) firstTransporter = { name: transporter, id: transporterId };
-        out.push({ date, party: transporter, partyId: transporterId, type: "Transporter", ref: b.transporterBillNo || d.id || "—", narration: `Freight bill · ${d.documentNo || d.id || ""}`, debit: 0, credit: a.transporterPayable, purchaseId: d.documentNo || d.id || "", mode: "Bill" });
+        out.push({ date, party: transporter, partyId: transporterId, type: "Transporter", ref: b.transporterBillNo || d.id || "—", narration: `Freight bill · ${d.documentNo || b.transporterBillNo || b.invoiceNo || "Transporter bill"}`, debit: 0, credit: a.transporterPayable, purchaseId: d.documentNo || b.transporterBillNo || b.invoiceNo || "—", mode: "Bill" });
       }
     }
     for (const payment of d.transporterPayments || []) { const partyName = (payment.party || "").trim(); const tp2 = partyName ? findParty(partyName, "Transporter") : undefined; const tName = partyName || firstTransporter?.name || "Unmapped transporter"; const tId = tp2 ? `Transporter:${tp2.id}` : (firstTransporter && norm(tName) === norm(firstTransporter.name) ? firstTransporter.id : `Transporter:name:${norm(tName)}`); out.push({ date: payment.date || "", party: tName, partyId: tId, type: "Transporter", ref: payment.reference || payment.id || "—", narration: `Freight payment · ${d.id || ""}`, debit: Math.max(0, num(payment.amount)), credit: 0, purchaseId: d.id || "", mode: payment.mode || "Payment" }); }
@@ -100,7 +102,7 @@ export function CreditorLedger({ language }: { language: Language }) {
   const [selectedParty, setSelectedParty] = useState("All");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
   const drafts = useMemo(() => loadDrafts(), [refresh]);
-  const entries = useMemo(() => [...makeEntries(drafts, loadParties()), ...makeGeneralPurchaseJournalEntries(readJournal(localStorage), loadGeneralPurchaseNumbers())].sort((a,b) => a.date.localeCompare(b.date) || a.purchaseId.localeCompare(b.purchaseId)), [drafts, refresh]);
+  const entries = useMemo(() => [...makeEntries(drafts, loadParties()), ...makeGeneralPurchaseJournalEntries(readJournal(localStorage), loadGeneralPurchaseNumbers(), loadParties())].sort((a,b) => a.date.localeCompare(b.date) || a.purchaseId.localeCompare(b.purchaseId)), [drafts, refresh]);
   const reconciliation = useMemo(() => buildPurchaseReconciliation(drafts), [drafts]);
   const reconciliationTotals = useMemo(() => reconciliation.reduce((a, r) => ({ supplierPayable: a.supplierPayable + r.supplierPayable, supplierPaid: a.supplierPaid + r.supplierPaid, supplierOutstanding: a.supplierOutstanding + r.supplierOutstanding, transporterPayable: a.transporterPayable + r.transporterPayable, transporterPaid: a.transporterPaid + r.transporterPaid, transporterOutstanding: a.transporterOutstanding + r.transporterOutstanding }), { supplierPayable: 0, supplierPaid: 0, supplierOutstanding: 0, transporterPayable: 0, transporterPaid: 0, transporterOutstanding: 0 }), [reconciliation]);
   const warningCount = reconciliation.reduce((sum, row) => sum + row.warnings.length, 0);
