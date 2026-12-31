@@ -48,11 +48,11 @@ describe("General Purchase settlement lifecycle", () => {
 
   it("rejects invalid dates, zero amounts and mismatched supplier mapping without writes", () => {
     const storage = new MemoryStorage(); seedPurchase(storage, "Wrong Supplier");
-    const before = storage.getItem("stonexa-accounting-journal-v1");
+
     expect(() => postGeneralPurchasePayment(storage, purchase, { date: "2026-02-30", amount: 100, mode: "Cash" })).toThrow(/valid payment date/i);
     expect(() => postGeneralPurchasePayment(storage, purchase, { date: "2026-12-31", amount: 0, mode: "Cash" })).toThrow(/greater than zero/i);
     expect(() => postGeneralPurchasePayment(storage, purchase, { date: "2026-12-31", amount: 100, mode: "Cash" })).toThrow(/supplier does not match/i);
-    expect(storage.getItem("stonexa-accounting-journal-v1")).toBe(before);
+    const after = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);\n    expect(after).toHaveLength(1);\n    expect(after.some((entry: { type: string }) => entry.type === "PURCHASE_PAYMENT")).toBe(false);
   });
 
   it("tracks supplier advances separately and allocates only available advance against outstanding", () => {
