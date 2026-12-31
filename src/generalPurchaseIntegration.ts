@@ -126,7 +126,7 @@ export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry
     if (!payable) continue;
     const supplier = payable.account.slice("Accounts Payable - ".length).trim();
     if (!supplier) continue;
-    const key = supplier.toLocaleLowerCase().replace(/\\s+/g, " ");
+    const key = supplier.toLocaleLowerCase().replace(/\s+/g, " ");
     const row = suppliers.get(key) ?? { supplier, billCredits: 0, reversalDebits: 0, netPayable: 0, entries: 0 };
     row.billCredits = round2(row.billCredits + payable.credit);
     row.reversalDebits = round2(row.reversalDebits + payable.debit);
