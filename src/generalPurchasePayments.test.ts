@@ -79,6 +79,28 @@ describe("General Purchase settlement lifecycle", () => {
     expect(() => reverseGeneralPurchaseSettlement(storage, advance.id, "2026-12-31")).toThrow(/already been reversed/i);
   });
 
+  it("blocks reversing a supplier advance while any of its supplier balance is allocated", () => {
+    const storage = new MemoryStorage(); seedPurchase(storage);
+    const advance = postGeneralPurchaseAdvance(storage, { supplier: "Test Supplier", date: "2026-12-31", amount: 500, mode: "Bank" });
+    allocateGeneralPurchaseAdvance(storage, purchase, 200, "2026-12-31");
+    expect(() => reverseGeneralPurchaseSettlement(storage, advance.id, "2026-12-31"))
+      .toThrow(/reverse active supplier advance allocations before reversing/i);
+    const journal = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);
+    expect(generalPurchaseSupplierAdvanceBalance(journal, "Test Supplier")).toBe(300);
+    expect(journal.filter((entry: {type:string}) => entry.type === "REVERSAL")).toHaveLength(0);
+  });
+
+  it("allows reversing an advance after its active allocations are reversed", () => {
+    const storage = new MemoryStorage(); seedPurchase(storage);
+    const advance = postGeneralPurchaseAdvance(storage, { supplier: "Test Supplier", date: "2026-12-31", amount: 500, mode: "Bank" });
+    const allocation = allocateGeneralPurchaseAdvance(storage, purchase, 200, "2026-12-31");
+    reverseGeneralPurchaseSettlement(storage, allocation.id, "2026-12-31");
+    reverseGeneralPurchaseSettlement(storage, advance.id, "2026-12-31");
+    const journal = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);
+    expect(generalPurchaseSupplierAdvanceBalance(journal, "Test Supplier")).toBe(0);
+    expect(generalPurchaseOutstanding(journal, purchase.id)).toBe(1000);
+  });
+
   it("reverses an advance allocation once and restores both payable and advance balance", () => {
     const storage = new MemoryStorage(); seedPurchase(storage);
     postGeneralPurchaseAdvance(storage, { supplier: "Test Supplier", date: "2026-12-31", amount: 500, mode: "Bank" });
