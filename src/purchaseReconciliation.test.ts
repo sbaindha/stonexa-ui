@@ -127,4 +127,23 @@ describe("v0.69 reconciliation closure", () => {
     const mismatched = buildSupplierLedgerMatches(rows, journal, [moduleLedgerRows[0]]);
     expect(buildReconciliationExceptions(rows, mismatched, verifyJournalBalance(journal)).some((e) => e.issue.includes("Module ledger vs journal mismatch (₹400.00)"))).toBe(true);
   });
+  it("includes General Purchase bill, return and payment postings in supplier-level reconciliation", () => {
+    const generalRows = [{
+      supplier: "Test Supplier", billCredits: 2360, reversalDebits: 0, reversalCredits: 0,
+      purchaseReturnDebits: 472, paymentDebits: 0, advanceAdjustments: 0, netPayable: 1888, entries: 2,
+    }];
+    const generalJournal: JournalEntry[] = [
+      { id: "JV-2026-0001", sourceId: "GENERAL-PURCHASE:GP-1", sourceModule: "general-purchase", type: "PURCHASE", date: "2026-12-31", description: "General purchase TEST-001: Bearing", createdAt: "2026-12-31T00:00:00.000Z", lines: [{ account: "Inventory", debit: 2000, credit: 0 }, { account: "Input GST", debit: 360, credit: 0 }, { account: "Accounts Payable - Test Supplier", debit: 0, credit: 2360 }] },
+      { id: "PRV-2026-0001", sourceId: "GENERAL-PURCHASE-RETURN:GP-1:RET-1", sourceModule: "general-purchase", type: "PURCHASE_RETURN", date: "2026-12-31", description: "Purchase return TEST-001: 2 Nos Bearing", createdAt: "2026-12-31T00:00:00.000Z", lines: [{ account: "Accounts Payable - Test Supplier", debit: 472, credit: 0 }, { account: "Inventory", debit: 0, credit: 400 }, { account: "Input GST", debit: 0, credit: 72 }] },
+    ];
+    const matches = buildSupplierLedgerMatches([], generalJournal, [], generalRows);
+    expect(matches[0]).toMatchObject({ supplier: "Test Supplier", billPayable: 2360, billPaid: 472, billOutstanding: 1888, ledgerNet: 1888, difference: 0, matched: true });
+  });
+
+  it("does not include unrelated JV/PY/RV module-ledger vouchers in purchase comparison", () => {
+    const unrelatedModuleRow = ["2026-01-01", "Shree Granite Suppliers (Creditor)", "—", "₹4,80,000.00", "₹4,80,000.00", "Pending", "JV-UNRELATED", "480000"];
+    const matches = buildSupplierLedgerMatches(rows, journal, [unrelatedModuleRow]);
+    expect(matches.find(m => m.supplier === "Shree Granite Suppliers")).toBeUndefined();
+  });
+
 });
