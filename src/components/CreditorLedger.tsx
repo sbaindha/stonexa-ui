@@ -30,7 +30,7 @@ function makeGeneralPurchaseJournalEntries(journal: JournalEntry[]): Entry[] {
     if (!payableLine) continue;
     const supplier = payableLine.account.slice("Accounts Payable - ".length).trim();
     if (!supplier) continue;
-    const match = entry.type === "PURCHASE_RETURN"
+    const match = entry.type === "PURCHASE_RETURN" || entry.type === "PURCHASE_PAYMENT"
       ? entry.sourceId.match(/^GENERAL-PURCHASE-RETURN:([^:]+):/)
       : entry.sourceId.match(/^GENERAL-PURCHASE:(.+?)(?::REV:|$)/);
     const purchaseId = match?.[1] || entry.sourceId;
@@ -40,8 +40,8 @@ function makeGeneralPurchaseJournalEntries(journal: JournalEntry[]): Entry[] {
       date: entry.date, party: supplier, partyId: `Supplier:name:${norm(supplier)}`,
       type: "Supplier", ref: entry.id, narration: entry.type === "REVERSAL"
         ? `General Purchase reversal · ${entry.description}`
-        : entry.type === "PURCHASE_RETURN" ? `Supplier return · ${entry.description}` : `General Purchase bill · ${entry.description}`,
-      debit, credit, purchaseId, mode: entry.type === "REVERSAL" ? "Reversal" : entry.type === "PURCHASE_RETURN" ? "Purchase Return" : "Bill",
+        : entry.type === "PURCHASE_RETURN" ? `Supplier return · ${entry.description}` : entry.type === "PURCHASE_PAYMENT" ? `Supplier payment · ${entry.description}` : `General Purchase bill · ${entry.description}`,
+      debit, credit, purchaseId, mode: entry.type === "REVERSAL" ? "Reversal" : entry.type === "PURCHASE_RETURN" ? "Purchase Return" : entry.type === "PURCHASE_PAYMENT" ? "Payment" : "Bill",
     });
   }
   return out;
