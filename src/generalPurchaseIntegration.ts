@@ -59,13 +59,13 @@ export function createGeneralPurchaseJournal(purchase: GeneralPurchasePosting): 
 }
 
 /** Posts the bill once. Stock is intentionally not increased here; physical receipt is a separate action. */
-export function postGeneralPurchaseAccounting(storage: Storage, purchase: GeneralPurchasePosting): JournalEntry {
+export function postGeneralPurchaseAccounting(storage: Storage, purchase: GeneralPurchasePosting, additionalChanges: Record<string, string> = {}): JournalEntry {
   const journal = readJournal(storage);
   const sourceId = `GENERAL-PURCHASE:${purchase.id}`;
   const activePurchasePosting = journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !journal.some(reversal => reversal.reverses === row.id));
   if (activePurchasePosting) throw new Error("This General Purchase is already posted to accounting.");
   const entry = createGeneralPurchaseJournal(purchase);
-  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]) }, "general-purchase.accounting.post", purchase.id);
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]), ...additionalChanges }, "general-purchase.accounting.post", purchase.id);
   return entry;
 }
 
