@@ -196,7 +196,7 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
     const gross = Number(voucher[7]);
     const deductions = Number(voucher[8]);
     const netPay = Number.isFinite(gross) && Number.isFinite(deductions) ? money(gross - deductions) : 0;
-    if (Number.isFinite(gross) && Number.isFinite(deductions) && gross > 0 && deductions >= 0 && netPay > 0 && Math.abs(netPay - amount) <= 1) {
+    if (Number.isFinite(gross) && Number.isFinite(deductions) && gross > 0 && deductions >= 0 && netPay > 0 && Math.abs(netPay - amount) <= 0.01) {
       const lines: JournalLine[] = [
         { account: "Salary Expense", debit: reversal ? 0 : gross, credit: reversal ? gross : 0 },
         ...(deductions > 0 ? [{ account: "Salary Deductions Payable", debit: reversal ? deductions : 0, credit: reversal ? 0 : deductions }] : []),
