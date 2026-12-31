@@ -887,14 +887,32 @@ describe('payroll deep-check (v0.40)', () => {
   it('creates a period-specific PY salary voucher for a Paid payroll row', () => {
     const pay = ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid', 'Dec 2026'];
     const row = payrollVoucherRowForPayroll(seedAcc(), pay, '27 Dec 2026');
-    expect(row).toEqual(['PY-0065', 'Suresh Sharma', 'Salary payment - Dec 2026', '₹28,800', 'Bank transfer', '27 Dec 2026', 'Posted']);
+    expect(row).toEqual(['PY-0065', 'Suresh Sharma', 'Salary payment - Dec 2026', '₹28,800', 'Bank transfer', '27 Dec 2026', 'Posted', '32000', '3200']);
     expect(payrollVoucherRowForPayroll([...seedAcc(), row as string[]], pay, '28 Dec 2026')).toBeNull();
+    expect(payrollVoucherRowForPayroll(seedAcc(), ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 2,000', '₹ 28,800', 'Paid', 'Dec 2026'], '27 Dec 2026')).toBeNull();
   });
   it('allows the same employee and salary amount to be paid in a different period', () => {
     const dec = payrollVoucherRowForPayroll(seedAcc(), ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid', 'Dec 2026'], '27 Dec 2026');
     const jan = payrollVoucherRowForPayroll([...seedAcc(), dec as string[]], ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid', 'Jan 2027'], '27 Jan 2027');
     expect(jan?.[0]).toBe('PY-0066');
     expect(jan?.[2]).toBe('Salary payment - Jan 2027');
+  });
+  it('posts gross salary expense, statutory deductions and net cash payment separately', () => {
+    const voucher = payrollVoucherRowForPayroll([], ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid', 'Dec 2026'], '27 Dec 2026');
+    const journal = voucher ? journalEntryForVoucher(voucher) : null;
+    expect(journal?.lines).toEqual([
+      { account: 'Salary Expense', debit: 32000, credit: 0 },
+      { account: 'Salary Deductions Payable', debit: 0, credit: 3200 },
+      { account: 'Cash / Bank', debit: 0, credit: 28800 },
+    ]);
+  });
+  it('reverses all payroll gross, deduction and net-pay journal lines', () => {
+    const journal = journalEntryForVoucher(['PY-R1', 'Suresh Sharma', 'Reversal of Salary payment - Dec 2026', '₹28,800', 'Reversal', '27 Dec 2026', 'Posted', '32000', '3200']);
+    expect(journal?.lines).toEqual([
+      { account: 'Salary Expense', debit: 0, credit: 32000 },
+      { account: 'Salary Deductions Payable', debit: 3200, credit: 0 },
+      { account: 'Cash / Bank', debit: 28800, credit: 0 },
+    ]);
   });
   it('total payroll metric sums NET PAY', () => {
     expect(metricValueFor('Total payroll (₹)', seedPay())).toBe('₹60,300');
