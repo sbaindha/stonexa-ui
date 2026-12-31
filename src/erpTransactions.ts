@@ -112,10 +112,10 @@ export function postInventoryMovement(storage: Storage, movement: Omit<Inventory
 export function reverseInventoryMovement(storage: Storage, movement: InventoryMovement): InventoryMovement {
   const rows = readInventoryMovements(storage);
   if (rows.some(row => row.reverses === movement.id)) throw new Error('Inventory movement has already been reversed.');
-  const inverse: InventoryMovement = { ...movement, id: safeId(), sourceId: `${movement.sourceId}:REV:${movement.id}`,
+  const inverse = assignDocumentNumber(storage, { ...movement, id: safeId(), sourceId: `${movement.sourceId}:REV:${movement.id}`,
     movement: movement.movement === 'IN' ? 'OUT' : movement.movement === 'OUT' ? 'IN' : 'ADJUST',
     quantity: movement.movement === 'ADJUST' ? -movement.quantity : movement.quantity,
-    from: movement.to, to: movement.from, reverses: movement.id, reason: `Reversal: ${movement.reason}`, createdAt: new Date().toISOString() };
+    from: movement.to, to: movement.from, reverses: movement.id, reason: `Reversal: ${movement.reason}`, createdAt: new Date().toISOString() }, "SRV", rows);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, inverse]) }, 'inventory.reverse', movement.sourceId);
   return inverse;
 }
@@ -123,13 +123,13 @@ export function reverseInventoryMovement(storage: Storage, movement: InventoryMo
 export function readJournal(storage: Storage): JournalEntry[] {
   const rows = readArray<JournalEntry>(storage, JOURNAL_KEY);
   const numbered = assignDocumentNumbers(storage, rows, row => journalSeries(row.type));
-  if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) storage.setItem(JOURNAL_KEY, JSON.stringify(numbered));
+  if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) { try { storage.setItem(JOURNAL_KEY, JSON.stringify(numbered)); } catch { /* keep in-memory read usable when storage is full */ } }
   return numbered;
 }
 export function readInventoryMovements(storage: Storage): InventoryMovement[] {
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
   const numbered = assignDocumentNumbers(storage, rows, row => inventorySeries(row.movement, row.reverses));
-  if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) storage.setItem(MOVEMENT_KEY, JSON.stringify(numbered));
+  if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) { try { storage.setItem(MOVEMENT_KEY, JSON.stringify(numbered)); } catch { /* keep in-memory read usable when storage is full */ } }
   return numbered;
 }
 export function readTransactionLog(storage: Storage): Array<Record<string, unknown>> { return readArray(storage, TX_LOG_KEY); }
