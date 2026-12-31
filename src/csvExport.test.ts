@@ -9,6 +9,7 @@ describe("safe CSV export", () => {
     expect(csvCell("=1+1")).toBe('"\'=1+1"');
     expect(csvCell("+SUM(A1:A2)")).toBe('"\'+SUM(A1:A2)"');
     expect(csvCell("@cmd")).toBe('"\'@cmd"');
+    expect(csvCell("  =1+1")).toBe('"\'  =1+1"');
     expect(csvCell("-danger")).toBe('"\'-danger"');
   });
   it("keeps numeric values numeric and creates CRLF-delimited rows", () => {
