@@ -138,7 +138,7 @@ export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: str
   const journal = readJournal(storage);
   const movements = readInventoryMovements(storage);
   const sourceId = `GENERAL-PURCHASE:${purchaseId}`;
-  const posted = journal.filter(row => (row.sourceId === sourceId && row.type === "PURCHASE") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.type === "PURCHASE_RETURN"));
+  const posted = journal.filter(row => (row.sourceId === sourceId && row.type === "PURCHASE") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.type === "PURCHASE_RETURN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) && row.type === "PURCHASE_PAYMENT"));
   const stock = movements.filter(row => (row.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && row.movement === "IN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.movement === "OUT"));
   const nextJournal = [...journal];
   const nextMovements = [...movements];
@@ -161,7 +161,7 @@ export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: str
   return { journalReversed, stockReversed: nextMovements.length - movements.length };
 }
 
-export type GeneralPurchaseSupplierReconciliation = { supplier: string; billCredits: number; reversalDebits: number; reversalCredits: number; purchaseReturnDebits: number; netPayable: number; entries: number };
+export type GeneralPurchaseSupplierReconciliation = { supplier: string; billCredits: number; reversalDebits: number; reversalCredits: number; purchaseReturnDebits: number; paymentDebits: number; netPayable: number; entries: number };
 
 /** Net supplier liability from General Purchase journal postings, including append-only reversals. */
 export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry[]): GeneralPurchaseSupplierReconciliation[] {
@@ -173,9 +173,9 @@ export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry
     const supplier = payable.account.slice("Accounts Payable - ".length).trim();
     if (!supplier) continue;
     const key = supplier.toLocaleLowerCase().replace(/\s+/g, " ");
-    const row = suppliers.get(key) ?? { supplier, billCredits: 0, reversalDebits: 0, reversalCredits: 0, purchaseReturnDebits: 0, netPayable: 0, entries: 0 };
+    const row = suppliers.get(key) ?? { supplier, billCredits: 0, reversalDebits: 0, reversalCredits: 0, purchaseReturnDebits: 0, paymentDebits: 0, netPayable: 0, entries: 0 };
     if (entry.type === "PURCHASE") row.billCredits = round2(row.billCredits + payable.credit);
-    else if (entry.type === "PURCHASE_RETURN") row.purchaseReturnDebits = round2(row.purchaseReturnDebits + payable.debit);
+    else if (entry.type === "PURCHASE_RETURN") row.purchaseReturnDebits = round2(row.purchaseReturnDebits + payable.debit);\n    else if (entry.type === "PURCHASE_PAYMENT") row.paymentDebits = round2(row.paymentDebits + payable.debit);
     else if (entry.type === "REVERSAL") {
       row.reversalDebits = round2(row.reversalDebits + payable.debit);
       row.reversalCredits = round2(row.reversalCredits + payable.credit);
