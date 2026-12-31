@@ -257,6 +257,7 @@ export function verifyJournalBalance(journal: JournalEntry[]): JournalVerificati
   const ids = new Set<string>();
   const sourceTypes = new Set<string>();
   const reversalTargets = new Set<string>();
+  const documentNumbers = new Set<string>();
   const knownIds = new Set(journal.map(entry => entry.id));
   for (const entry of journal) {
     for (const line of entry.lines || []) {
@@ -267,6 +268,9 @@ export function verifyJournalBalance(journal: JournalEntry[]): JournalVerificati
     if (!check.ok) unbalanced.push({ id: entry.id, description: entry.description || "", difference: round2(check.difference || 0) });
     if (!entry.id || ids.has(entry.id)) integrityIssues.push({ id: entry.id || "—", description: entry.description || "", issue: "Duplicate or missing journal entry ID" });
     ids.add(entry.id);
+    const documentNo = String(entry.documentNo || "").trim();
+    if (documentNo && documentNumbers.has(documentNo)) integrityIssues.push({ id: entry.id, description: entry.description || "", issue: `Duplicate document number: ${documentNo}` });
+    if (documentNo) documentNumbers.add(documentNo);
     if (entry.type !== "REVERSAL") {
       const sourceKey = `${entry.sourceModule}::${entry.sourceId}::${entry.type}`;
       if (!entry.sourceId || sourceTypes.has(sourceKey)) integrityIssues.push({ id: entry.id, description: entry.description || "", issue: "Duplicate or missing source posting reference" });
