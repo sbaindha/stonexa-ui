@@ -278,6 +278,25 @@ describe("General Purchase integration", () => {
     expect(generalPurchaseOutstanding(readJournal(s), row.id)).toBe(0);
   });
 
+  it("prevents supplier returns from exceeding payable after prior payments or advance adjustments", () => {
+    const s = storage();
+    const row = purchase();
+    postGeneralPurchaseAccounting(s, row);
+    receiveGeneralPurchaseStock(s, row, 10);
+    postGeneralPurchasePayment(s, row, { date: "2026-12-31", amount: 700, mode: "Bank" });
+    expect(() => returnGeneralPurchaseStock(s, row, 5, "2026-12-31")).toThrow(/exceeds remaining supplier payable/);
+    expect(readInventoryMovements(s)).toHaveLength(1);
+    expect(readJournal(s)).toHaveLength(2);
+
+    const s2 = storage();
+    postGeneralPurchaseAccounting(s2, row);
+    receiveGeneralPurchaseStock(s2, row, 10);
+    postGeneralPurchasePayment(s2, row, { date: "2026-12-31", amount: 500, mode: "Bank" });
+    const result = returnGeneralPurchaseStock(s2, row, 5, "2026-12-31");
+    expect(result.returnAmount).toBe(590);
+    expect(generalPurchaseOutstanding(readJournal(s2), row.id)).toBe(90);
+  });
+
   it("rejects inconsistent purchase totals before posting", () => {
     expect(() => createGeneralPurchaseJournal(purchase({ total: 900 }))).toThrow(/Invalid General Purchase totals/);
   });
