@@ -65,6 +65,7 @@ describe("General Purchase settlement lifecycle", () => {
     expect(generalPurchaseSupplierAdvanceBalance(journal, "test supplier")).toBe(300);
     expect(generalPurchaseOutstanding(journal, purchase.id)).toBe(800);
     expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 301, "2026-12-31")).toThrow(/available supplier advance/i);
+    postGeneralPurchaseAdvance(storage, { supplier: "Test Supplier", date: "2026-12-31", amount: 1000, mode: "Bank" });
     expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 801, "2026-12-31")).toThrow(/bill outstanding/i);
   });
 
