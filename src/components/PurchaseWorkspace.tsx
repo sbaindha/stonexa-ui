@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { BarChart3, Boxes, CalendarDays, FilePlus2, Mountain, Package, Plus, ReceiptText, Search, Trash2, Wallet, Pencil, X } from "lucide-react";
 import type { Language, Role } from "../types";
 import { BlockPurchaseWorkspace } from "./BlockPurchase";
-import { generalPurchaseIsStockItem, postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
-import { readInventoryMovements } from "../erpTransactions";
+import { createGeneralPurchaseJournal, generalPurchaseIsStockItem, postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
+import { readInventoryMovements, readJournal } from "../erpTransactions";
 
 type GeneralPurchase = {
   id: string; date: string; supplier: string; billNo: string; category: string; item: string;
@@ -81,7 +81,26 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const total = taxable + gst;
   const update = <K extends keyof GeneralForm,>(key: K, value: GeneralForm[K]) => setForm(old => ({ ...old, [key]: value }));
   const openNew = () => { setEditingId(null); setForm(emptyForm()); setNotice(""); setFormOpen(true); };
+  const getReversalImpact = (purchaseId: string) => {
+    const journal = readJournal(localStorage);
+    const movements = readInventoryMovements(localStorage);
+    const activeJournalCount = journal.filter(entry =>
+      entry.sourceId === `GENERAL-PURCHASE:${purchaseId}` && entry.type === "PURCHASE" &&
+      !journal.some(reversal => reversal.reverses === entry.id)
+    ).length;
+    const activeStockCount = movements.filter(entry =>
+      entry.sourceId === `GENERAL-PURCHASE-INWARD:${purchaseId}` && entry.movement === "IN" &&
+      !movements.some(reversal => reversal.reverses === entry.id)
+    ).length;
+    return { activeJournalCount, activeStockCount };
+  };
   const edit = (row: GeneralPurchase) => {
+    const impact = getReversalImpact(row.id);
+    if ((impact.activeJournalCount || impact.activeStockCount) && !window.confirm(
+      hi
+        ? `इस Purchase को Edit करने पर पुरानी Accounting entry (${impact.activeJournalCount}) और Stock Inward entry (${impact.activeStockCount}) का reversal दर्ज होगा। Reversal केवल Update Purchase सेव करने पर होगा। फिर Stock को जरूरत अनुसार दोबारा Inward करना होगा। क्या आगे बढ़ें?`
+        : `Editing this purchase will append reversal entries for ${impact.activeJournalCount} accounting posting(s) and ${impact.activeStockCount} stock inward(s). Reversal is recorded only when you save Update Purchase. Stock must then be inwarded again if applicable. Continue?`
+    )) return;
     setEditingId(row.id);
     setForm({ date: row.date, supplier: row.supplier, billNo: row.billNo, category: row.category, item: row.item, quantity: row.quantity, unit: row.unit, rate: row.rate, gstMode: row.gstMode, gstRate: row.gstRate, gstAmount: row.gstAmount, notes: row.notes });
     setFormOpen(true); setNotice("");
@@ -109,6 +128,8 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       gstAmount: computedGst, total: computedTaxable + computedGst
     };
     try {
+      // Validate the replacement journal before reversing the currently posted purchase.
+      createGeneralPurchaseJournal(record);
       if (editingId) reverseGeneralPurchasePostings(localStorage, editingId);
       postGeneralPurchaseAccounting(localStorage, record);
     } catch (error) {
@@ -122,13 +143,17 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   };
   const remove = (id: string) => {
     if (!editable) return;
-    if (!window.confirm(hi ? "क्या यह Purchase रिकॉर्ड हटाना है?" : "Delete this purchase record?")) return;
+    const impact = getReversalImpact(id);
+    const message = hi
+      ? `क्या यह Purchase रिकॉर्ड हटाना है?\n\nइससे ${impact.activeJournalCount} Accounting posting(s) और ${impact.activeStockCount} Stock Inward(s) का append-only reversal दर्ज होगा। मूल entries delete नहीं होंगी।`
+      : `Delete this purchase record?\n\nThis will append reversals for ${impact.activeJournalCount} accounting posting(s) and ${impact.activeStockCount} stock inward(s). Original entries will be retained.`;
+    if (!window.confirm(message)) return;
     try { reverseGeneralPurchasePostings(localStorage, id); }
     catch (error) { setNotice(error instanceof Error ? error.message : "Purchase reversal failed."); return; }
     setIntegrationVersion(value => value + 1);
     setGeneralRows(rows => rows.filter(row => row.id !== id));
     if (editingId === id) { setEditingId(null); setFormOpen(false); setForm(emptyForm()); }
-    setNotice(hi ? "Purchase रिकॉर्ड हटा दिया गया।" : "Purchase record deleted.");
+    setNotice(hi ? "Purchase रिकॉर्ड और संबंधित entries का reversal दर्ज हो गया।" : "Purchase record deleted and related entries reversed.");
   };
   return <section className="purchase-hub">
     <header className="purchase-hub-heading">
