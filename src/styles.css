@@ -4443,7 +4443,7 @@ button { font:inherit; }
 .general-purchase-empty{display:flex;flex-direction:column;align-items:center;gap:7px;padding:34px 16px;color:var(--muted,#687386);font-size:12px}
 .general-purchase-empty b{color:var(--text,#273244);font-size:14px}
 .general-purchase-footnote{margin:0;color:var(--muted,#687386);font-size:11px}
-@media(max-width:900px){.purchase-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.general-purchase-form{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.purchase-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.general-purchase-form{grid-template-columns:repeat(2,minmax(0,1fr))}.general-purchase-core-fields,.general-purchase-advanced-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.purchase-tabs button{flex:1;padding:9px 10px;font-size:12px}.purchase-overview-grid{grid-template-columns:1fr 1fr;gap:8px}.purchase-overview-card{padding:12px}.purchase-overview-card strong{font-size:17px}.purchase-overview-intro,.general-purchase-heading,.general-purchase-list-head{align-items:flex-start;flex-direction:column}.general-purchase-form{grid-template-columns:1fr}.general-purchase-core-fields,.general-purchase-advanced-grid{grid-template-columns:1fr}.general-purchase-wide{grid-column:auto}.general-purchase-total{gap:12px}.general-purchase-total strong{margin-left:0}.general-purchase-form-actions{grid-column:auto;width:100%}.general-purchase-form-actions button{flex:1}.purchase-overview-actions{justify-content:stretch}.purchase-overview-actions button{flex:1}}
 
 
