@@ -300,6 +300,58 @@ export function auditPurchaseJournalCrossReferences(rows: ReconciliationRow[], j
   return issues;
 }
 
+
+export type DuplicatePurchaseReference = { id: string; supplier: string; invoiceNo: string; module: "Block Purchase" | "General Purchase" };
+
+/** Finds duplicate supplier invoice references across both purchase registers and checks purchase journal supplier mapping. */
+export function auditDuplicatePurchaseAndSupplierMappings(
+  blockRows: ReconciliationRow[],
+  generalRows: DuplicatePurchaseReference[],
+  journal: JournalEntry[],
+): ReconciliationException[] {
+  const issues: ReconciliationException[] = [];
+  const references: DuplicatePurchaseReference[] = [
+    ...blockRows.filter(row => row.invoiceNo.trim()).map(row => ({ id: row.purchaseId, supplier: row.supplier, invoiceNo: row.invoiceNo, module: "Block Purchase" as const })),
+    ...generalRows.filter(row => row.invoiceNo.trim()),
+  ];
+  const grouped = new Map<string, DuplicatePurchaseReference[]>();
+  for (const row of references) {
+    const k = `${key(row.supplier)}::${key(row.invoiceNo)}`;
+    grouped.set(k, [...(grouped.get(k) || []), row]);
+  }
+  for (const matches of grouped.values()) {
+    if (matches.length < 2) continue;
+    for (const row of matches) {
+      issues.push({ supplier: row.supplier, purchaseId: row.id, issue: `Duplicate supplier invoice across purchase records (${row.module}: ${row.invoiceNo})` });
+    }
+  }
+
+  const blockById = new Map(blockRows.map(row => [row.purchaseId, row]));
+  const generalById = new Map(generalRows.map(row => [row.id, row]));
+  for (const entry of journal) {
+    const module = String(entry.sourceModule || "").toLowerCase();
+    let purchaseId = "";
+    let expectedSupplier = "";
+    if (module === "general-purchase") {
+      const match = String(entry.sourceId || "").match(/^GENERAL-PURCHASE(?:-RETURN|-PAYMENT|-ADVANCE-ALLOCATION)?:([^:]+)/);
+      purchaseId = match?.[1] || "";
+      expectedSupplier = generalById.get(purchaseId)?.supplier || "";
+    } else if (["purchase", "blockpurchase", "block-purchase"].includes(module)) {
+      purchaseId = String(entry.sourceId || "");
+      expectedSupplier = blockById.get(purchaseId)?.supplier || "";
+    } else continue;
+    if (!expectedSupplier) continue;
+    const payableLines = (entry.lines || []).filter(line => /^accounts payable - /i.test(line.account.trim()));
+    for (const line of payableLines) {
+      const postedSupplier = line.account.trim().replace(/^accounts payable - /i, "").trim();
+      if (key(postedSupplier) !== key(expectedSupplier)) {
+        issues.push({ supplier: expectedSupplier, purchaseId, issue: `Supplier account mapping mismatch: journal uses "${postedSupplier}"` });
+      }
+    }
+  }
+  return issues;
+}
+
 export interface ReconciliationException {
   supplier: string;
   purchaseId: string;
