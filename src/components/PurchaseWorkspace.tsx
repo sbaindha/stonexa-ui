@@ -132,7 +132,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     event.preventDefault();
     if (!editable) return;
     const quantity = Number(form.quantity), rate = Number(form.rate), enteredGstRate = Number(form.gstRate), enteredGst = Number(form.gstAmount);
-    if (!form.date || !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || !form.supplier.trim() || !form.item.trim() ||
+    if (!validIsoDate(form.date) || !form.supplier.trim() || !form.item.trim() ||
         !Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(rate) || rate < 0 ||
         (form.gstMode === "rate" && (!Number.isFinite(enteredGstRate) || enteredGstRate < 0 || enteredGstRate > 100)) ||
         (form.gstMode === "manual" && (!Number.isFinite(enteredGst) || enteredGst < 0))) {
