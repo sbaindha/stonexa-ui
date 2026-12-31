@@ -1,12 +1,13 @@
+import { assignDocumentNumber, assignDocumentNumbers, journalSeries, inventorySeries } from "./documentNumbering";
 /** Frontend-only transaction primitives. localStorage remains non-atomic across tabs;
  * these helpers provide validation, rollback-on-error and an append-only local journal. */
 export type JournalLine = { account: string; debit: number; credit: number };
 export type JournalEntry = {
-  id: string; sourceId: string; sourceModule: string; type: string; date: string;
+  id: string; documentNo?: string; sourceId: string; sourceModule: string; type: string; date: string;
   description: string; lines: JournalLine[]; reverses?: string; createdAt: string;
 };
 export type InventoryMovement = {
-  id: string; sourceId: string; itemId: string; movement: 'IN' | 'OUT' | 'ADJUST'; quantity: number;
+  id: string; documentNo?: string; sourceId: string; itemId: string; movement: 'IN' | 'OUT' | 'ADJUST'; quantity: number;
   unit: string; from?: string; to?: string; reason: string; reverses?: string; createdAt: string;
 };
 const JOURNAL_KEY = 'stonexa-accounting-journal-v1';
@@ -71,11 +72,12 @@ export function commitStorageTransaction(storage: Storage, changes: Record<strin
 }
 
 export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: boolean; duplicate: boolean } {
-  const rows = readArray<JournalEntry>(storage, JOURNAL_KEY);
+  const rows = readJournal(storage);
   if (rows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type))) return { ok: false, duplicate: true };
   const check = validateJournalLines(entry.lines);
   if (!check.ok) throw new Error(check.error);
-  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, 'journal.post', entry.sourceId);
+  const numbered = assignDocumentNumber(storage, entry, journalSeries(entry.type, entry.description, entry.sourceId), rows);
+  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, numbered]) }, 'journal.post', entry.sourceId);
   return { ok: true, duplicate: false };
 }
 
@@ -100,26 +102,36 @@ export function reverseInventoryMovementEntry(movement: InventoryMovement, now =
 }
 
 export function postInventoryMovement(storage: Storage, movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
-  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const rows = readInventoryMovements(storage);
   if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error('Duplicate inventory movement for this source and item.');
-  const entry = createInventoryMovementEntry(movement);
+  const entry = assignDocumentNumber(storage, createInventoryMovementEntry(movement), inventorySeries(movement.movement), rows);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move', movement.sourceId);
   return entry;
 }
 
 export function reverseInventoryMovement(storage: Storage, movement: InventoryMovement): InventoryMovement {
-  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const rows = readInventoryMovements(storage);
   if (rows.some(row => row.reverses === movement.id)) throw new Error('Inventory movement has already been reversed.');
-  const inverse: InventoryMovement = { ...movement, id: safeId(), sourceId: `${movement.sourceId}:REV:${movement.id}`,
+  const inverse = assignDocumentNumber(storage, { ...movement, id: safeId(), sourceId: `${movement.sourceId}:REV:${movement.id}`,
     movement: movement.movement === 'IN' ? 'OUT' : movement.movement === 'OUT' ? 'IN' : 'ADJUST',
     quantity: movement.movement === 'ADJUST' ? -movement.quantity : movement.quantity,
-    from: movement.to, to: movement.from, reverses: movement.id, reason: `Reversal: ${movement.reason}`, createdAt: new Date().toISOString() };
+    from: movement.to, to: movement.from, reverses: movement.id, reason: `Reversal: ${movement.reason}`, createdAt: new Date().toISOString() }, "SRV", rows);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, inverse]) }, 'inventory.reverse', movement.sourceId);
   return inverse;
 }
 
-export function readJournal(storage: Storage): JournalEntry[] { return readArray<JournalEntry>(storage, JOURNAL_KEY); }
-export function readInventoryMovements(storage: Storage): InventoryMovement[] { return readArray<InventoryMovement>(storage, MOVEMENT_KEY); }
+export function readJournal(storage: Storage): JournalEntry[] {
+  const rows = readArray<JournalEntry>(storage, JOURNAL_KEY);
+  const numbered = assignDocumentNumbers(storage, rows, row => journalSeries(row.type, row.description, row.sourceId));
+  if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) { try { storage.setItem(JOURNAL_KEY, JSON.stringify(numbered)); } catch { /* keep in-memory read usable when storage is full */ } }
+  return numbered;
+}
+export function readInventoryMovements(storage: Storage): InventoryMovement[] {
+  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const numbered = assignDocumentNumbers(storage, rows, row => inventorySeries(row.movement, row.reverses));
+  if (numbered.some((row, index) => row.documentNo !== rows[index]?.documentNo)) { try { storage.setItem(MOVEMENT_KEY, JSON.stringify(numbered)); } catch { /* keep in-memory read usable when storage is full */ } }
+  return numbered;
+}
 export function readTransactionLog(storage: Storage): Array<Record<string, unknown>> { return readArray(storage, TX_LOG_KEY); }
 
 /** Maps the legacy voucher form to a balanced double-entry journal. */
@@ -147,9 +159,9 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
 
 export function commitInventoryMovementWithRows(storage: Storage, rowsKey: string, nextRows: string[][], movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
   if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error('Inventory movement requires an item and positive quantity.');
-  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const rows = readInventoryMovements(storage);
   if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error('Duplicate inventory movement for this source and item.');
-  const entry: InventoryMovement = { ...movement, id: safeId(), createdAt: new Date().toISOString() };
+  const entry = assignDocumentNumber(storage, { ...movement, id: safeId(), createdAt: new Date().toISOString() }, inventorySeries(movement.movement), rows);
   commitStorageTransaction(storage, { [rowsKey]: JSON.stringify(nextRows), [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move.with-stock', movement.sourceId);
   return entry;
 }

@@ -1,3 +1,4 @@
+import { assignDocumentNumber } from "./documentNumbering";
 import {
   commitStorageTransaction,
   createJournalEntry,
@@ -12,6 +13,7 @@ import {
 
 export type GeneralPurchasePosting = {
   id: string;
+  documentNo?: string;
   date: string;
   supplier: string;
   billNo: string;
@@ -64,7 +66,7 @@ export function postGeneralPurchaseAccounting(storage: Storage, purchase: Genera
   const sourceId = `GENERAL-PURCHASE:${purchase.id}`;
   const activePurchasePosting = journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !journal.some(reversal => reversal.reverses === row.id));
   if (activePurchasePosting) throw new Error("This General Purchase is already posted to accounting.");
-  const entry = createGeneralPurchaseJournal(purchase);
+  const entry = assignDocumentNumber(storage, createGeneralPurchaseJournal(purchase), "JV", journal);
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]), ...additionalChanges }, "general-purchase.accounting.post", purchase.id);
   return entry;
 }
@@ -83,10 +85,10 @@ export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralP
   const remaining = round2(purchase.quantity - receivedSoFar);
   if (receivedQuantity > remaining) throw new Error(`Received quantity exceeds remaining bill quantity (${remaining} ${purchase.unit}).`);
   const sourceId = activeInwards.length === 0 ? prefix : `${prefix}:REC:${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const movement = createInventoryMovementEntry({
+  const movement = assignDocumentNumber(storage, createInventoryMovementEntry({
     sourceId, itemId: purchase.id, movement: "IN", quantity: receivedQuantity, unit: purchase.unit,
     to: "General Purchase Store", reason: `Received against bill ${purchase.billNo || purchase.id}: ${purchase.item}`,
-  });
+  }), "SIN", rows);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, movement]) }, "general-purchase.stock.inward", purchase.id);
   return movement;
 }
@@ -118,22 +120,22 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
   const returnAmount = round2(taxable + gst);
   if (returnAmount <= 0 || returnAmount > round2(purchase.total)) throw new Error("Calculated return amount is invalid.");
   const returnId = `${purchase.id}-RET-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const movement = createInventoryMovementEntry({
+  const movement = assignDocumentNumber(storage, createInventoryMovementEntry({
     sourceId: `GENERAL-PURCHASE-RETURN:${purchase.id}:${returnId}`,
     itemId: purchase.id, movement: "OUT", quantity: returnedQuantity, unit: purchase.unit,
     from: "General Purchase Store", reason: `Supplier return against bill ${purchase.billNo || purchase.id}: ${purchase.item}`,
-  });
+  }), "SOUT", movements);
   const lines = [
     { account: `Accounts Payable - ${purchase.supplier.trim()}`, debit: returnAmount, credit: 0 },
     { account: generalPurchaseIsStockItem(purchase) ? "Inventory" : "Factory Expenses", debit: 0, credit: taxable },
     ...(gst > 0 ? [{ account: "Input GST (ITC pending review)", debit: 0, credit: gst }] : []),
   ];
-  const journal = createJournalEntry({
+  const journal = assignDocumentNumber(storage, createJournalEntry({
     sourceId: `GENERAL-PURCHASE-RETURN:${purchase.id}:${returnId}`,
     sourceModule: "general-purchase", type: "PURCHASE_RETURN", date,
     description: `Purchase return ${purchase.billNo || purchase.id}: ${returnedQuantity} ${purchase.unit} ${purchase.item}`,
     lines,
-  });
+  }), "PRV", purchaseJournal);
   const journalRows = readJournal(storage);
   commitStorageTransaction(storage, {
     [MOVEMENT_KEY]: JSON.stringify([...movements, movement]),
@@ -154,12 +156,12 @@ export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: str
   let journalReversed = false;
   for (const entry of posted) {
     if (nextJournal.some(row => row.reverses === entry.id)) continue;
-    nextJournal.push(reverseJournalEntry(entry));
+    nextJournal.push(assignDocumentNumber(storage, reverseJournalEntry(entry), "RV", nextJournal));
     journalReversed = true;
   }
   for (const movement of stock) {
     if (nextMovements.some(row => row.reverses === movement.id)) continue;
-    nextMovements.push(reverseInventoryMovementEntry(movement));
+    nextMovements.push(assignDocumentNumber(storage, reverseInventoryMovementEntry(movement), "SRV", nextMovements));
   }
   if (journalReversed || nextMovements.length !== movements.length) {
     commitStorageTransaction(storage, {
@@ -187,9 +189,9 @@ export function replaceGeneralPurchasePostings(storage: Storage, purchase: Gener
     (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.movement === "OUT"));
   const nextJournal = [...journal];
   const nextMovements = [...movements];
-  for (const entry of posted) if (!nextJournal.some(row => row.reverses === entry.id)) nextJournal.push(reverseJournalEntry(entry));
-  for (const movement of stock) if (!nextMovements.some(row => row.reverses === movement.id)) nextMovements.push(reverseInventoryMovementEntry(movement));
-  const entry = createGeneralPurchaseJournal(purchase);
+  for (const entry of posted) if (!nextJournal.some(row => row.reverses === entry.id)) nextJournal.push(assignDocumentNumber(storage, reverseJournalEntry(entry), "RV", nextJournal));
+  for (const movement of stock) if (!nextMovements.some(row => row.reverses === movement.id)) nextMovements.push(assignDocumentNumber(storage, reverseInventoryMovementEntry(movement), "SRV", nextMovements));
+  const entry = assignDocumentNumber(storage, createGeneralPurchaseJournal(purchase), "JV", nextJournal);
   if (nextJournal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !nextJournal.some(reversal => reversal.reverses === row.id))) {
     throw new Error("This General Purchase is already posted to accounting.");
   }
