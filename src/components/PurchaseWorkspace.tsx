@@ -3,7 +3,8 @@ import { BarChart3, Boxes, CalendarDays, FilePlus2, Mountain, Package, Plus, Rec
 import type { Language, Role } from "../types";
 import { BlockPurchaseWorkspace } from "./BlockPurchase";
 import { createGeneralPurchaseJournal, generalPurchaseIsStockItem, postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, returnGeneralPurchaseStock, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
-import { readInventoryMovements, readJournal } from "../erpTransactions";\nimport { GeneralPurchaseSettlement } from "./GeneralPurchaseSettlement";
+import { readInventoryMovements, readJournal } from "../erpTransactions";
+import { GeneralPurchaseSettlement } from "./GeneralPurchaseSettlement";
 
 type GeneralPurchase = {
   id: string; date: string; supplier: string; billNo: string; category: string; item: string;
