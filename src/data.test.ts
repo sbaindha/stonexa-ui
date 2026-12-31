@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { journalEntryForVoucher } from "./erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -811,6 +811,32 @@ describe('invoices deep-check (v0.35)', () => {
       { account: 'Sales Revenue', debit: 0, credit: 10000 },
     ]);
   });
+  it('creates balanced credit-note and receipt reversals for a cancelled paid invoice', () => {
+    const invoice = ['INV-7010', 'ABC Stones', '₹ 10,000', 'Paid', '31 Dec 2026', '15 Jan 2027', '18'];
+    const creditNote = salesInvoiceReversalVoucherRowForInvoice([], invoice, '02 Jan 2027');
+    const receiptReversal = customerReceiptReversalVoucherRowForInvoice([], invoice, '02 Jan 2027');
+    expect(creditNote?.[2]).toBe('Sales invoice reversal INV-7010');
+    expect(creditNote?.[3]).toBe('₹11,800');
+    expect(receiptReversal?.[2]).toBe('Customer receipt reversal for INV-7010');
+    const creditJournal = creditNote ? journalEntryForVoucher(creditNote) : null;
+    const receiptJournal = receiptReversal ? journalEntryForVoucher(receiptReversal) : null;
+    expect(creditJournal?.lines).toEqual([
+      { account: 'Accounts Receivable - ABC Stones', debit: 0, credit: 11800 },
+      { account: 'Sales Revenue', debit: 10000, credit: 0 },
+      { account: 'GST Payable', debit: 1800, credit: 0 },
+    ]);
+    expect(receiptJournal?.lines).toEqual([
+      { account: 'Cash / Bank', debit: 0, credit: 11800 },
+      { account: 'Accounts Receivable - ABC Stones', debit: 11800, credit: 0 },
+    ]);
+  });
+  it('reverses a pending GST period and carries filed-period credit notes into an open period', () => {
+    const pending = [['GSTR-1', 'Dec 2026', '₹10,000', '₹1,800', 'Pending', '11 Jan 2027']];
+    const invoice = ['INV-7011', 'ABC Stones', '₹ 10,000', 'Issued', '31 Dec 2026', '15 Jan 2027', '18'];
+    expect(applyInvoiceReversalToGst(pending, invoice, '02 Jan 2027')[0]).toEqual(['GSTR-1', 'Dec 2026', '₹0', '₹0', 'Pending', '11 Jan 2027']);
+    const filed = [['GSTR-1', 'Dec 2026', '₹10,000', '₹1,800', 'Filed', '11 Jan 2027']];
+    expect(applyInvoiceReversalToGst(filed, invoice, '02 Jan 2027')[1]).toEqual(['GSTR-1', 'Jan 2027', '-₹10,000', '-₹1,800', 'Pending', '11 Feb 2027']);
+  });
 });
 
 describe('quotations deep-check (v0.36)', () => {
@@ -953,6 +979,9 @@ describe("accounting-impact record guards", () => {
     const issued = ["INV-1", "ABC Stones", "₹11,200", "Issued", "31 Dec 2026", "15 Jan 2027", "12"];
     expect(moduleAccountingLockReason("invoices", issued)).toBe("posted-invoice-delete");
     expect(moduleAccountingLockReason("invoices", issued, [...issued.slice(0, 3), "Paid", ...issued.slice(4)])).toBeNull();
+    expect(moduleAccountingLockReason("invoices", issued, [...issued.slice(0, 3), "Cancelled", ...issued.slice(4)])).toBeNull();
+    expect(moduleAccountingLockReason("invoices", [...issued.slice(0, 3), "Paid", ...issued.slice(4)], [...issued.slice(0, 3), "Cancelled", ...issued.slice(4)])).toBeNull();
+    expect(moduleAccountingLockReason("invoices", [...issued.slice(0, 3), "Cancelled", ...issued.slice(4)], [...issued.slice(0, 3), "Issued", ...issued.slice(4)])).toBe("posted-invoice-edit");
     expect(moduleAccountingLockReason("invoices", [...issued.slice(0, 3), "Paid", ...issued.slice(4)], [...issued.slice(0, 3), "Issued", ...issued.slice(4)])).toBe("posted-invoice-edit");
     expect(moduleAccountingLockReason("invoices", issued, [...issued.slice(0, 2), "₹12,000", ...issued.slice(3)])).toBe("posted-invoice-edit");
   });
