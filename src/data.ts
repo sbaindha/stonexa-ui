@@ -1,4 +1,4 @@
-import { Activity, Boxes, CalendarCheck, ChartNoAxesCombined, ClipboardCheck, ClipboardList, Factory, FileText, Gauge, KeyRound, Landmark, LayoutDashboard, LayoutGrid, MessageCircle, Package, Percent, Receipt, Scissors, ScrollText, Settings, ShieldCheck, ShoppingCart, Sparkles, Truck, Users, Wallet, Warehouse, Building2, Calculator, CalendarRange, Layers, PackageOpen, Scale, Recycle, SlidersHorizontal, ArrowLeftRight, TrendingUp } from "lucide-react";
+import { Boxes, CalendarCheck, ChartNoAxesCombined, ClipboardCheck, ClipboardList, Factory, FileText, Gauge, KeyRound, LayoutDashboard, LayoutGrid, MessageCircle, Package, Percent, Receipt, Scissors, ScrollText, Settings, ShieldCheck, ShoppingCart, Sparkles, Truck, Users, Wallet, Warehouse, Building2, Calculator, CalendarRange, Layers, PackageOpen, Scale, Recycle, SlidersHorizontal, ArrowLeftRight, TrendingUp } from "lucide-react";
 import type { Page, Role } from "./types";
 import type { T } from "./copy";
 import { appendAuditEntry } from "./auditTrail";
@@ -44,8 +44,7 @@ export const navGroups: NavGroup[] = [
     { id: "invoices", icon: Receipt, label: "invoices", roles: ["owner"] },
     { id: "dispatch", icon: Truck, label: "dispatch", roles: ["owner"] },
     { id: "enquiries", icon: MessageCircle, label: "enquiries", roles: ["owner", "supervisor"] },
-    { id: "accounting", icon: Activity, label: "accounting", roles: ["owner"] },
-    { id: "ledger", icon: Landmark, label: "ledger", roles: ["owner"] },
+    { id: "accounting", icon: Calculator, label: "accounting", roles: ["owner"] },
     { id: "gst", icon: Percent, label: "gst", roles: ["owner"] },
     { id: "attendance", icon: CalendarCheck, label: "attendance", roles: ["owner", "supervisor"] },
     { id: "payroll", icon: Wallet, label: "payroll", roles: ["owner"] },
