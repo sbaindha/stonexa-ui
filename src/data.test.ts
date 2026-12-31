@@ -840,10 +840,17 @@ describe('enquiries deep-check (v0.38)', () => {
 describe('payroll deep-check (v0.40)', () => {
   const seedAcc = () => (moduleDemo.accounting?.rows ?? []).map(r => [...r]);
   const seedPay = () => (moduleDemo.payroll?.rows ?? []).map(r => [...r]);
-  it('creates next PY salary voucher for a Paid payroll row', () => {
-    const row = payrollVoucherRowForPayroll(seedAcc(), ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid'], '27 Dec 2026');
-    expect(row).toEqual(['PY-0065', 'Suresh Sharma', 'Salary payment', '₹28,800', 'Bank transfer', '27 Dec 2026', 'Posted']);
-    expect(payrollVoucherRowForPayroll([...seedAcc(), row as string[]], ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid'], '28 Dec 2026')).toBeNull();
+  it('creates a period-specific PY salary voucher for a Paid payroll row', () => {
+    const pay = ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid', 'Dec 2026'];
+    const row = payrollVoucherRowForPayroll(seedAcc(), pay, '27 Dec 2026');
+    expect(row).toEqual(['PY-0065', 'Suresh Sharma', 'Salary payment - Dec 2026', '₹28,800', 'Bank transfer', '27 Dec 2026', 'Posted']);
+    expect(payrollVoucherRowForPayroll([...seedAcc(), row as string[]], pay, '28 Dec 2026')).toBeNull();
+  });
+  it('allows the same employee and salary amount to be paid in a different period', () => {
+    const dec = payrollVoucherRowForPayroll(seedAcc(), ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid', 'Dec 2026'], '27 Dec 2026');
+    const jan = payrollVoucherRowForPayroll([...seedAcc(), dec as string[]], ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid', 'Jan 2027'], '27 Jan 2027');
+    expect(jan?.[0]).toBe('PY-0066');
+    expect(jan?.[2]).toBe('Salary payment - Jan 2027');
   });
   it('total payroll metric sums NET PAY', () => {
     expect(metricValueFor('Total payroll (₹)', seedPay())).toBe('₹60,300');
