@@ -195,11 +195,12 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
   if (payroll) {
     const gross = Number(voucher[7]);
     const deductions = Number(voucher[8]);
-    if (Number.isFinite(gross) && Number.isFinite(deductions) && gross > 0 && deductions >= 0 && Math.abs(gross - deductions - amount) <= 1) {
+    const netPay = Number.isFinite(gross) && Number.isFinite(deductions) ? money(gross - deductions) : 0;
+    if (Number.isFinite(gross) && Number.isFinite(deductions) && gross > 0 && deductions >= 0 && netPay > 0 && Math.abs(netPay - amount) <= 1) {
       const lines: JournalLine[] = [
         { account: "Salary Expense", debit: reversal ? 0 : gross, credit: reversal ? gross : 0 },
         ...(deductions > 0 ? [{ account: "Salary Deductions Payable", debit: reversal ? deductions : 0, credit: reversal ? 0 : deductions }] : []),
-        { account: "Cash / Bank", debit: reversal ? 0 : amount, credit: reversal ? amount : 0 },
+        { account: "Cash / Bank", debit: reversal ? 0 : netPay, credit: reversal ? netPay : 0 },
       ];
       return createJournalEntry({ sourceId, sourceModule: "accounting", type: reversal ? "REVERSAL" : type, date: voucher[5] || new Date().toISOString().slice(0, 10), description: `${type}: ${party}`, lines });
     }
