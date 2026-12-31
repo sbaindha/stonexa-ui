@@ -349,13 +349,31 @@ export function billRowForPurchase(rows: string[][], po: string[]): string[] | n
   return ["BILL-" + (max + 1), po[1] ?? "", poNo, po[5] ?? "—", "₹" + Math.round(amount).toLocaleString("en-IN"), "₹" + Math.round(amount * 0.18).toLocaleString("en-IN"), "Pending"];
 }
 
-export function voucherRowForInvoice(rows: string[][], inv: string[]): string[] | null {
-  const party = inv[1] ?? "";
+/** Creates the receivable/revenue voucher when a customer invoice is issued. */
+export function salesInvoiceVoucherRowForInvoice(rows: string[][], inv: string[]): string[] | null {
+  const invoiceId = (inv[0] ?? "").trim();
+  const party = (inv[1] ?? "").trim();
   const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (!party || amount <= 0) return null;
-  if (rows.some(r => r[1] === party && r[2] === "Customer receipt" && (parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === amount)) return null;
-  const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^RC-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 80);
-  return ["RC-" + String(max + 1).padStart(4, "0"), party, "Customer receipt", "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted"];
+  if (!invoiceId || !party || amount <= 0) return null;
+  const description = `Sales invoice ${invoiceId}`;
+  if (rows.some(row => row[2] === description)) return null;
+  const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^SI-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 0);
+  return ["SI-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Invoice", inv[4] ?? "—", "Posted"];
+}
+
+/** Creates the cash/bank receipt voucher for a paid invoice, separately from invoice recognition. */
+export function voucherRowForInvoice(rows: string[][], inv: string[]): string[] | null {
+  const invoiceId = (inv[0] ?? "").trim();
+  const party = (inv[1] ?? "").trim();
+  const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  if (!invoiceId || !party || amount <= 0) return null;
+  const description = `Customer receipt for ${invoiceId}`;
+  if (rows.some(row => row[2] === description)) return null;
+  // Older versions stored a generic receipt row without its invoice reference; avoid duplicating that legacy payment.
+  if (rows.some(row => row[1] === party && row[2] === "Customer receipt" &&
+    (parseFloat((row[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === amount && row[5] === (inv[4] ?? "—"))) return null;
+  const max = rows.reduce((m, row) => { const n = parseInt(String(row[0] ?? "").replace(/^RC-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 80);
+  return ["RC-" + String(max + 1).padStart(4, "0"), party, description, "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted"];
 }
 
 export function orderRowForQuotation(rows: string[][], quote: string[], date: string): string[] | null {
