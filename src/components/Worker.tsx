@@ -268,6 +268,10 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         leftovers: leftovers.map(l => ({ ...l })), waste: waste.map(w => ({ ...w })), blockCost,
         densityKgPerCft: graniteDensity,
         processingCosts: { cutting: Number(effectiveActualCosts.cutting), labour: Number(effectiveActualCosts.labour), polishing: Number(effectiveActualCosts.polishing), consumable: Number(effectiveActualCosts.consumable), electricity: Number(effectiveActualCosts.electricity), other: Number(effectiveActualCosts.other), wastage: Number(effectiveActualCosts.wastage) },
+        machineUsage: machineCostResult && cuttingMachineRow && polishingMachineRow ? {
+          cutting: { machineCode: String(cuttingMachineRow.code ?? ""), machineName: String(cuttingMachineRow.name ?? ""), runningHours: machineCostResult.cutting.runningHours, powerUnits: machineCostResult.cutting.powerUnits },
+          polishing: { machineCode: String(polishingMachineRow.code ?? ""), machineName: String(polishingMachineRow.name ?? ""), runningHours: machineCostResult.polishing.runningHours, powerUnits: machineCostResult.polishing.powerUnits },
+        } : undefined,
         submittedAt: new Date().toISOString(),
       };
       if (!(snapshot.densityKgPerCft > 0)) throw new Error(hi ? `${blockGranite} के लिए Granite Master में verified Density (kg/cft) दर्ज करें।` : `Enter a verified Density (kg/cft) for ${blockGranite} in Granite Master before submitting production.`);
