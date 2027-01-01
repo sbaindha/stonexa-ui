@@ -1128,7 +1128,7 @@ describe("accounting-impact record guards", () => {
       expect(moduleAccountingLockReason("slabInventory", slab, [...slab.slice(0, 3), "9 × 5 ft", ...slab.slice(4)])).toBe("posted-inventory-edit");
     } finally {
       if (original) Object.defineProperty(globalThis, "localStorage", original);
-      else delete (globalThis as typeof globalThis & { localStorage?: Storage }).localStorage;
+      else Reflect.deleteProperty(globalThis, "localStorage");
     }
   });
   it("protects paid payroll and dispatched sales from un-reversed edits/deletes", () => {
