@@ -39,5 +39,5 @@ hai; backend API wire hone par frontend structure waisa hi rahega.
 - UI/UX demo (v0.1–v0.17): saari screens localStorage demo data ke saath ready.
 - Step 1 Foundation: backend skeleton + DB design draft + docs.
 - Production accounting reconciliation: partial allocations and production clearing/source voucher limits are implemented in the frontend. See `docs/accounting/PRODUCTION-COST-RECONCILIATION.md`.
-- Production machine costing: separate hourly calculation rules for cutting and polishing are covered by a pure calculation helper and tests. Worker-facing machine selection, component configuration and actual-hour capture remain open. See `docs/production/PRODUCTION-MACHINE-COSTING.md`.
+- Production machine costing: Machine Master captures component-wise hourly rates for cutting and polishing; Worker captures actual running hours per stage and replaces legacy area-based machine estimates with machine-only plus electricity cost. Browser-local persistence only; multi-user/server synchronisation and production approval/accounting allocation remain open. See `docs/production/PRODUCTION-MACHINE-COSTING.md`.
 - Backend persistence, atomic multi-user locking and browser end-to-end verification remain open.
