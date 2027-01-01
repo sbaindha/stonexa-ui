@@ -7,7 +7,7 @@
 4. [Accounting current-state](./accounting/ACCOUNTING-CURRENT-STATE.md) — journal, voucher, ledger and posting rules.
 5. [Roadmap](./ROADMAP.md) — completed, in-progress and deferred work.
 6. [Role navigation](./ROLE-NAVIGATION.md) — frontend navigation matrix.
-7. [Change history PR #26–#68](./releases/CHANGE-HISTORY-PR-26-49.md) — material changes and verification evidence.
+7. [Change history PR #26–#70](./releases/CHANGE-HISTORY-PR-26-49.md) — material changes and verification evidence.
 
 ## Historical documentation
 - [Block Purchase steps](./block-purchase/steps/)
