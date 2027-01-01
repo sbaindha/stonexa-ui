@@ -127,8 +127,12 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const storageKey = `stonexa-module-${page}-v1`;
   const [localRows,setLocalRows] = useState<string[][]>(() => readStoredRowsOrSeed(storageKey, (demo?.rows || []).map(r => [...r])));
   const [storageWarning, setStorageWarning] = useState(() => {
-    try { return localStorage.getItem(`${storageKey}.corrupt-backup`) !== null; }
-    catch { return true; }
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw === null) return false;
+      const parsed: unknown = JSON.parse(raw);
+      return !(Array.isArray(parsed) && parsed.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string")));
+    } catch { return true; }
   });
   useEffect(()=>{ if (storageWarning) return; setStorageWarning(!writeStoredRows(storageKey, localRows)); },[localRows,storageKey,storageWarning]);
   const columns = demo?.columns || ["ID","NAME","DETAILS","STATUS"];
