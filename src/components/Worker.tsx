@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, Pencil, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById, writeStoredRows } from "../data";
+import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, masterConfig, moduleDemo, readStoredRowsOrSeed, mergeProductionSlabInventoryRows, mergeProductionRemnantRows, writeStoredRows } from "../data";
 import Modal from "./Modal";
 import { PageHeading } from "./ui";
 import { isBlank, isPositiveNumber, isNonNegativeNumber, isNumberBelow, flagInvalid, fieldByLabel } from "../validation";
@@ -155,30 +155,16 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     try {
       const key = "stonexa-module-slabInventory-v1";
       const raw = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
-      let rows: string[][] = Array.isArray(raw) && raw.every(r => Array.isArray(r) && r.every(c => typeof c === "string")) ? raw as string[][] : [];
-      for (const s of slabs) {
-        const row = [s.code, blockOptions.find(b => b.code === s.block)?.granite ?? BLOCKS.find(b => b.code === s.block)?.granite ?? "Black Galaxy", s.polishing === "Done" ? "Polished · Rack A1" : "Cutting · WIP", `${s.length} × ${s.width} ft`, `${s.thickness} mm`, s.stock, s.block, s.batch, s.polishing === "Done" ? "Manual" : "—", s.grade, s.polishing === "Done" ? "Row-A · Rack A1" : "Cutting · WIP", "₹" + slabCostInr(parseFloat(slabArea(s)) || 0).toLocaleString("en-IN"), "₹120", slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).volumeCft.toFixed(2), Math.round(slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).weightKg) + " kg"];
-        const idx = rows.findIndex(r => r[0] === s.code);
-        if (idx >= 0) {
-          if (rows[idx][5] !== "Dispatched") {
-            const existing = rows[idx];
-            const merged = [...row];
-            if (existing[5] !== "QC Pending" && s.qc === "Pending") merged[5] = existing[5];
-            if (existing[11] && parseFloat(existing[11].replace(/[^0-9.]/g, "")) > 0) { merged[11] = existing[11]; merged[12] = existing[12] ?? merged[12]; }
-            rows[idx] = merged;
-          }
-        } else rows.push(row);
-      }
-      localStorage.setItem(key, JSON.stringify(rows));
+      const rows: string[][] = Array.isArray(raw) && raw.every(r => Array.isArray(r) && r.every(c => typeof c === "string")) ? raw as string[][] : [];
+      const producedRows = slabs.map(s => [s.code, blockOptions.find(b => b.code === s.block)?.granite ?? BLOCKS.find(b => b.code === s.block)?.granite ?? "Black Galaxy", s.polishing === "Done" ? "Polished · Rack A1" : "Cutting · WIP", `${s.length} × ${s.width} ft`, `${s.thickness} mm`, s.stock, s.block, s.batch, s.polishing === "Done" ? "Manual" : "—", s.grade, s.polishing === "Done" ? "Row-A · Rack A1" : "Cutting · WIP", "₹" + slabCostInr(parseFloat(slabArea(s)) || 0).toLocaleString("en-IN"), "₹120", slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).volumeCft.toFixed(2), Math.round(slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).weightKg) + " kg"]);
+      localStorage.setItem(key, JSON.stringify(mergeProductionSlabInventoryRows(rows, producedRows)));
     } catch { /* storage unavailable */ }
     // Leftover flow: usable remnants return to Block Yard stock
     try {
       const ykey = "stonexa-module-blockYard-v1";
-      let yrows = readStoredRowsOrSeed(ykey, (moduleDemo.blockYard?.rows ?? []).map(r => [...r]));
-      for (const l of leftovers) {
-        if (!yrows.some(r => r[0] === l.id)) yrows.push([l.id, blockOptions.find(b => b.code === l.block)?.granite ?? "Black Galaxy", l.size, "—", "Yard B · Remnant", "Available"]);
-      }
-      writeStoredRows(ykey, yrows);
+      const yrows = readStoredRowsOrSeed(ykey, (moduleDemo.blockYard?.rows ?? []).map(r => [...r]));
+      const producedRemnants = leftovers.map(l => [l.id, blockOptions.find(b => b.code === l.block)?.granite ?? "Black Galaxy", l.size, "—", "Yard B · Remnant", "Available"]);
+      writeStoredRows(ykey, mergeProductionRemnantRows(yrows, producedRemnants));
     } catch { /* storage unavailable */ }
   },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,operator,blockOptions]);
   const locked = !started || paused || completed;
