@@ -72,7 +72,7 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
     const blockKey = "stonexa-module-blockYard-v1"; const slabKey = "stonexa-module-slabInventory-v1";
     const blockRows = readRows(storage, blockKey, []); const slabRows = readRows(storage, slabKey, []);
     const bi = blockRows.findIndex(item => item[0] === itemId); const si = slabRows.findIndex(item => item[0] === itemId);
-    if (si >= 0) { slabRows[si] = [...slabRows[si]]; slabRows[si][5] = "Rejected"; from = slabRows[si][10] || "Unspecified"; changes[slabKey] = JSON.stringify(slabRows); }
+    if (si >= 0) { slabRows[si] = [...slabRows[si]]; slabRows[si][5] = "Written Off"; from = slabRows[si][10] || "Unspecified"; changes[slabKey] = JSON.stringify(slabRows); }
     else if (bi >= 0) { blockRows[bi] = [...blockRows[bi]]; blockRows[bi][5] = "Written Off"; from = blockRows[bi][4] || "Unspecified"; changes[blockKey] = JSON.stringify(blockRows); }
     else throw new Error(`Item ${itemId} was not found in Block Yard or Slab Inventory.`);
     movement = "OUT"; reason = `Approved stock write-off: ${row[3] ?? "Adjustment"}`;
