@@ -9,6 +9,7 @@ export type InventoryMovement = {
   id: string; sourceId: string; itemId: string; movement: 'IN' | 'OUT' | 'ADJUST'; quantity: number;
   unit: string; from?: string; to?: string; reason: string; reverses?: string; createdAt: string;
 };
+export type StockTransferSnapshot = { transferId: string; itemId: string; from: string; to: string; date: string; user: string };
 const JOURNAL_KEY = 'stonexa-accounting-journal-v1';
 const MOVEMENT_KEY = 'stonexa-inventory-movements-v1';
 const TX_LOG_KEY = 'stonexa-transaction-log-v1';
@@ -140,6 +141,67 @@ export function commitInventoryMovementsWithChanges(
     [MOVEMENT_KEY]: JSON.stringify([...rows, ...entries]),
   }, "inventory.move.batch", entries.map(entry => entry.sourceId).join(","));
   return entries;
+}
+
+export function decideStockTransfer(
+  storage: Storage,
+  snapshot: StockTransferSnapshot,
+  approvals: Array<{ id: string; type: string; entity: string; status: string }>,
+  decision: "Approved" | "Rejected",
+): void {
+  const { transferId, itemId, from, to, date, user } = snapshot;
+  if (![transferId, itemId, from, to, date, user].every(value => typeof value === "string" && value.trim()) || from.trim() === to.trim()) {
+    throw new Error("Stock transfer details are incomplete or source and destination are identical.");
+  }
+  const transferKey = "stonexa-module-stockTransfer-v1";
+  const approvalKey = "stonexa-approvals-v1";
+  const transferRows = readArray<string[]>(storage, transferKey);
+  const transferIndex = transferRows.findIndex(row => row[0] === transferId);
+  const transfer = transferRows[transferIndex];
+  if (!transfer || transfer[1] !== itemId || transfer[2] !== from || transfer[3] !== to || transfer[4] !== date || transfer[5] !== user || transfer[6] !== "Pending") {
+    throw new Error("Pending stock transfer row does not match its approval snapshot.");
+  }
+  const approval = approvals.find(row => row.type === "Stock transfer" && row.entity === transferId && row.status === "Pending");
+  if (!approval) throw new Error("Pending stock transfer approval was not found.");
+  const nextApprovals = approvals.map(row => row.id === approval.id ? { ...row, status: decision } : row);
+  const nextTransferRows = transferRows.map((row, index) => index === transferIndex
+    ? [...row.slice(0, 6), decision, decision === "Approved" ? "Approved by Owner" : "Rejected by Owner", ...row.slice(8)]
+    : row);
+  const changes: Record<string, string> = {
+    [transferKey]: JSON.stringify(nextTransferRows),
+    [approvalKey]: JSON.stringify(nextApprovals),
+  };
+  if (decision === "Rejected") {
+    commitStorageTransaction(storage, changes, "stock.transfer.reject", transferId);
+    return;
+  }
+  const isSlab = itemId.startsWith("SLB-");
+  const isBlock = itemId.startsWith("BLK-");
+  if (!isSlab && !isBlock) throw new Error("Only existing slab or block IDs can be transferred.");
+  const inventoryKey = isSlab ? "stonexa-module-slabInventory-v1" : "stonexa-module-blockYard-v1";
+  const inventoryRows = readArray<string[]>(storage, inventoryKey);
+  const itemIndex = inventoryRows.findIndex(row => row[0] === itemId);
+  if (itemIndex < 0) throw new Error("Transfer item was not found in slab or Block Yard inventory.");
+  const item = inventoryRows[itemIndex];
+  const currentLocation = isSlab ? (item[10] ?? "").trim() : (item[4] ?? "").trim();
+  if (currentLocation !== from.trim()) throw new Error(`Transfer source location mismatch. Current location: ${currentLocation || "blank"}.`);
+  const nextInventoryRows = inventoryRows.map((row, index) => {
+    if (index !== itemIndex) return row;
+    const nextRow = [...row];
+    if (isSlab) {
+      const finish = (row[2] ?? "").split("·")[0].trim();
+      nextRow[2] = finish ? `${finish} · ${to.trim()}` : to.trim();
+      nextRow[10] = to.trim();
+    } else {
+      nextRow[4] = to.trim();
+    }
+    return nextRow;
+  });
+  changes[inventoryKey] = JSON.stringify(nextInventoryRows);
+  commitInventoryMovementsWithChanges(storage, changes, [
+    { sourceId: transferId, itemId, movement: "OUT", quantity: 1, unit: "pc", from: from.trim(), to: "In Transit", reason: `Stock transfer ${transferId} to ${to.trim()}` },
+    { sourceId: transferId, itemId, movement: "IN", quantity: 1, unit: "pc", from: "In Transit", to: to.trim(), reason: `Stock transfer ${transferId} from ${from.trim()}` },
+  ]);
 }
 
 export function postInventoryMovement(storage: Storage, movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
