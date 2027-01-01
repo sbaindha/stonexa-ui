@@ -1,5 +1,5 @@
 import { createJournalEntry, postJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
-import type { ProductionCostSnapshot } from "./data";
+import { moduleDemo, slabCostInr, slabMeasurements, type ProductionCostSnapshot } from "./data";
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const validMoney = (value: number) => Number.isFinite(value) && value >= 0;
@@ -54,4 +54,86 @@ export function postProductionCompletionJournal(
   const posted = postJournalEntry(storage, entry);
   if (!posted.ok) throw new Error("Production completion journal already exists. Refresh and review the existing entry.");
   return entry;
+}
+
+type StoredProductionSlab = {
+  code?: unknown; length?: unknown; width?: unknown; thickness?: unknown;
+  polishing?: unknown; stock?: unknown; block?: unknown; batch?: unknown;
+  grade?: unknown; saleable?: unknown;
+};
+
+/** Publish this job's slabs only after the authorised completion approval. */
+export function syncApprovedProductionSlabs(storage: Storage, jobId: string): number {
+  let job: { blockCode?: unknown; slabs?: unknown };
+  try { job = JSON.parse(storage.getItem("stonexa-production-job-v1") ?? "null") as typeof job; }
+  catch { throw new Error("Saved production job data is unreadable. Inventory was not updated."); }
+  if (!job || job.blockCode !== jobId || !Array.isArray(job.slabs) || job.slabs.length === 0) {
+    throw new Error("The saved production job does not match this approval or has no slabs.");
+  }
+  let yardRows: string[][] = (moduleDemo.blockYard?.rows ?? []).map(row => [...row]);
+  const yardRaw = storage.getItem("stonexa-module-blockYard-v1");
+  if (yardRaw !== null) {
+    try {
+      const parsed: unknown = JSON.parse(yardRaw);
+      if (!Array.isArray(parsed) || !parsed.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"))) throw new Error();
+      yardRows = parsed as string[][];
+    } catch { throw new Error("Block-yard data is unreadable. Inventory was not updated."); }
+  }
+  const granite = yardRows.find(row => row[0] === jobId)?.[1] || "Black Galaxy";
+  const key = "stonexa-module-slabInventory-v1";
+  let rows: string[][] = (moduleDemo.slabInventory?.rows ?? []).map(row => [...row]);
+  const raw = storage.getItem(key);
+  if (raw !== null) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed) || !parsed.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"))) throw new Error();
+      rows = parsed as string[][];
+    } catch { throw new Error("Slab inventory data is unreadable. Production approval was not completed."); }
+  }
+  const mapped = (job.slabs as StoredProductionSlab[]).map(slab => {
+    const code = typeof slab.code === "string" ? slab.code : "";
+    const length = Number(slab.length), width = Number(slab.width), thickness = Number(slab.thickness);
+    const override = Number(slab.saleable);
+    const area = Number.isFinite(override) && override > 0 ? override : length * width;
+    if (!code.startsWith("SLB-") || ![length, width, thickness, area].every(value => Number.isFinite(value) && value > 0)) {
+      throw new Error("A production slab has invalid identity or dimensions. Inventory was not updated.");
+    }
+    const measurements = slabMeasurements(length, width, thickness);
+    const polished = slab.polishing === "Done";
+    return [
+      code, granite, polished ? "Polished · Rack A1" : "Cutting · WIP",
+      length + " × " + width + " ft", thickness + " mm",
+      typeof slab.stock === "string" ? slab.stock : "Available",
+      typeof slab.block === "string" ? slab.block : jobId,
+      typeof slab.batch === "string" ? slab.batch : "BAT-2026-0048",
+      polished ? "Manual" : "—", typeof slab.grade === "string" ? slab.grade : "Standard",
+      polished ? "Row-A · Rack A1" : "Cutting · WIP",
+      "₹" + slabCostInr(area).toLocaleString("en-IN"), "₹120",
+      measurements.volumeCft.toFixed(2), Math.round(measurements.weightKg) + " kg",
+    ];
+  });
+  const next = [...rows];
+  for (const row of mapped) {
+    const index = next.findIndex(existing => existing[0] === row[0]);
+    if (index >= 0) { if (next[index][5] !== "Dispatched") next[index] = row; }
+    else next.push(row);
+  }
+  storage.setItem(key, JSON.stringify(next));
+  return mapped.length;
+}
+
+/** Reopen a rejected job for correction without discarding its recorded work. */
+export function reopenRejectedProductionJob(storage: Storage, jobId: string): void {
+  let job: Record<string, unknown>;
+  try { job = JSON.parse(storage.getItem("stonexa-production-job-v1") ?? "null") as Record<string, unknown>; }
+  catch { throw new Error("Saved production job data is unreadable. It was not reopened."); }
+  if (!job || job.blockCode !== jobId) return;
+  storage.setItem("stonexa-production-job-v1", JSON.stringify({ ...job, completed: false, paused: false }));
+  const key = "stonexa-module-blockYard-v1", raw = storage.getItem(key);
+  if (raw === null) return;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"))) return;
+    storage.setItem(key, JSON.stringify((parsed as string[][]).map(row => row[0] === jobId ? [...row.slice(0, 5), "Reserved", ...row.slice(6)] : row)));
+  } catch { throw new Error("Block-yard data is unreadable. Production was reopened but block status needs review."); }
 }
