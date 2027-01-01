@@ -639,9 +639,20 @@ describe("quality deep-check (v0.25)", () => {
 
 describe("polishing deep-check (v0.26)", () => {
   const invRows = () => (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]);
-  it("marks FINISH Polished on exact SLB ref", () => {
+  it("marks FINISH Polished and moves completed slabs to QC Pending", () => {
     const out = applyPolishingDone(invRows(), "SLB-0422");
     expect(out.find(r => r[0] === "SLB-0422")?.[2]).toBe("Polished · Rack A1");
+    expect(out.find(r => r[0] === "SLB-0422")?.[5]).toBe("QC Pending");
+  });
+  it("updates every slab ID in a batch reference and preserves terminal stock states", () => {
+    const rows = [
+      ["SLB-1001", "G", "Unpolished", "10 × 5 ft", "18 mm", "Polishing In Progress"],
+      ["SLB-1002", "G", "Unpolished", "10 × 4 ft", "18 mm", "QC Hold"],
+      ["SLB-1003", "G", "Polished", "9 × 5 ft", "18 mm", "Dispatched"],
+    ];
+    const out = applyPolishingDone(rows, "BATCH-01 (SLB-1001, SLB-1002, SLB-1003)");
+    expect(out.map(row => row[5])).toEqual(["QC Pending", "QC Pending", "Dispatched"]);
+    expect(out.every(row => row[2] === "Polished · Rack A1")).toBe(true);
   });
   it("extracts SLB id from POL-0112 rework ref", () => {
     const out = applyPolishingDone(invRows(), "BATCH-026 · 2 slabs (SLB-0422)");
