@@ -325,6 +325,7 @@ export type SlabDispatchPlan = {
   dispatchedArea: number;
   remainingArea: number;
   dispatchedIds: string[];
+  dispatchedItems: Array<{ slabId: string; areaSqFt: number }>;
   rows: string[][];
 };
 
@@ -364,11 +365,12 @@ export function planSlabDispatch(rows: string[][], qtySqFt: number, criteria?: S
   const requestedArea = Number.isFinite(qtySqFt) && qtySqFt > 0 ? round2(qtySqFt) : 0;
   const availableArea = round2(rows.reduce((sum, row) => sum + (row[5] === "Available" && matchesCriteria(row) ? areaOf(row) : 0), 0));
   if (requestedArea <= 0 || availableArea + 0.005 < requestedArea) {
-    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: round2(Math.max(0, requestedArea - availableArea)), dispatchedIds: [], rows };
+    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: round2(Math.max(0, requestedArea - availableArea)), dispatchedIds: [], dispatchedItems: [], rows };
   }
   let remaining = requestedArea;
   let dispatchedArea = 0;
   const dispatchedIds: string[] = [];
+  const dispatchedItems: Array<{ slabId: string; areaSqFt: number }> = [];
   const nextRows = rows.map(row => {
     if (remaining <= 0.005 || row[5] !== "Available" || !matchesCriteria(row)) return row;
     const area = areaOf(row);
@@ -376,12 +378,13 @@ export function planSlabDispatch(rows: string[][], qtySqFt: number, criteria?: S
     remaining = round2(remaining - area);
     dispatchedArea = round2(dispatchedArea + area);
     dispatchedIds.push(row[0] ?? "");
+    dispatchedItems.push({ slabId: row[0] ?? "", areaSqFt: area });
     return [...row.slice(0, 5), "Dispatched", ...row.slice(6)];
   });
   if (remaining > 0.005) {
-    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: remaining, dispatchedIds: [], rows };
+    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: remaining, dispatchedIds: [], dispatchedItems: [], rows };
   }
-  return { valid: true, requestedArea, availableArea, dispatchedArea, remainingArea: 0, dispatchedIds, rows: nextRows };
+  return { valid: true, requestedArea, availableArea, dispatchedArea, remainingArea: 0, dispatchedIds, dispatchedItems, rows: nextRows };
 }
 
 /** Compatibility helper: insufficient stock leaves every slab unchanged. */
