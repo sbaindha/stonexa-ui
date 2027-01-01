@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { journalEntryForVoucher } from "./erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, accountingReversalVoucherRow, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, payrollReversalVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, moduleAccountingLockReason, accountingReversalVoucherRow, navGroups, stockValuation, mergeProductionSlabInventoryRows, mergeProductionRemnantRows, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, payrollReversalVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -127,6 +127,29 @@ describe("v0.6 costing + permissions", () => {
   it("yield is produced share of produced+leftover+waste", () => {
     expect(computeYield(400, 50, 2500)).toBe(80); // waste area = 50
     expect(computeYield(0, 0, 0)).toBe(0);
+  });
+  it("production slab sync never deletes unrelated or dispatched stock and preserves QC/cost", () => {
+    const existing = [
+      ["SLB-OLD", "G", "Polished", "10 × 5 ft", "18 mm", "Available", "", "", "", "A", "Rack A1", "₹6200", "₹120"],
+      ["SLB-OUT", "G", "Polished", "10 × 5 ft", "18 mm", "Dispatched"],
+      ["SLB-NEW", "G", "Cutting · WIP", "8 × 4 ft", "18 mm", "QC Pending"],
+    ];
+    const produced = [
+      ["SLB-NEW", "G", "Polished · Rack A1", "8 × 4 ft", "18 mm", "QC Pending"],
+      ["SLB-ADDED", "G", "Cutting · WIP", "7 × 4 ft", "18 mm", "QC Pending"],
+    ];
+    const rows = mergeProductionSlabInventoryRows(existing, produced);
+    expect(rows.map(row => row[0])).toEqual(["SLB-OLD", "SLB-OUT", "SLB-NEW", "SLB-ADDED"]);
+    expect(rows[0][11]).toBe("₹6200");
+    expect(rows[1][5]).toBe("Dispatched");
+    expect(rows[2][5]).toBe("QC Pending");
+  });
+
+  it("production remnant sync only appends new remnants and never removes existing yard records", () => {
+    const existing = [["REM-001", "G", "4 × 2 ft", "—", "Yard B", "Available"], ["REM-OLD", "G", "3 × 2 ft", "—", "Yard B", "Available"]];
+    const rows = mergeProductionRemnantRows(existing, [["REM-001", "G", "5 × 2 ft", "—", "Yard B", "Available"], ["REM-002", "G", "2 × 2 ft", "—", "Yard B", "Available"]]);
+    expect(rows.map(row => row[0])).toEqual(["REM-001", "REM-OLD", "REM-002"]);
+    expect(rows[0][2]).toBe("4 × 2 ft");
   });
   it("stock valuation uses recorded slab cost and falls back to area × rate", () => {
     const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available"], ["SLB-2", "G", "F", "10 × 4 ft", "18 mm", "Dispatched"]];
