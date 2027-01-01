@@ -4612,10 +4612,44 @@ button { font:inherit; }
 }
 
 
-/* Named print pages prevent one report's orientation from overriding every other report. */
+/* Keep print orientation report-specific. Unnamed reports use the browser's A4 portrait default. */
 @page stonexa-print-portrait { size: A4 portrait; margin: 12mm; }
-@page stonexa-print-landscape { size: A4 landscape; margin: 10mm; }
 @media print {
-  body { page: stonexa-print-landscape; }
   body.stonexa-printing-return-register { page: stonexa-print-portrait; }
+}
+
+/* Accounting pages print only the active register, ledger or statement. */
+@media print {
+  body.stonexa-printing-accounting * { visibility: hidden !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root * { visibility: visible !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root {
+    position: absolute !important; inset: 0 auto auto 0 !important;
+    width: 100% !important; max-width: none !important; margin: 0 !important;
+    padding: 0 !important; border: 0 !important; border-radius: 0 !important;
+    box-shadow: none !important; background: #fff !important; color: #111 !important;
+    overflow: visible !important;
+  }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .page-heading button,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .module-records-head button,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .module-notice button,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root input,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root select { display: none !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .module-table-wrap {
+    width: 100% !important; max-height: none !important; overflow: visible !important;
+  }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root table {
+    width: 100% !important; min-width: 0 !important; table-layout: auto !important;
+    border-collapse: collapse !important; font-size: 8pt !important;
+  }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root th,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root td {
+    color: #111 !important; white-space: normal !important; overflow-wrap: anywhere !important;
+    padding: 5px !important; border: 1px solid #aaa !important;
+  }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root thead { display: table-header-group !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root h1,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root h2 { color: #111 !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root p { color: #444 !important; }
 }
