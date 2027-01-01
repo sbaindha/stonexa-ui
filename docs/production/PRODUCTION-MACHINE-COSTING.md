@@ -21,3 +21,5 @@ This is a frontend/local-browser workflow. Machine Master and Worker values use 
 
 ## Machine availability safeguard
 When a valid Machine Master list exists in browser storage, Worker uses only Active machines for the selected stage. If all configured machines for a stage are Inactive or under Maintenance, the selector remains empty rather than silently substituting seeded demo machines. Seed records are used only when no valid stored machine list exists. Activate or add a real machine in Machine Master before recording production against that stage.
+
+Production start and completion are blocked unless at least one Active machine exists for both Cutting and Polishing. The Worker screen displays a setup warning and disables the relevant controls when either stage has no selectable machine; this prevents zero-cost production from being recorded through an empty machine selection.
