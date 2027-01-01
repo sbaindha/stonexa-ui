@@ -58,7 +58,7 @@ export function postProductionCompletionJournal(
 
 type StoredProductionSlab = {
   code?: unknown; length?: unknown; width?: unknown; thickness?: unknown;
-  polishing?: unknown; stock?: unknown; block?: unknown; batch?: unknown;
+  polishing?: unknown; qc?: unknown; stock?: unknown; block?: unknown; batch?: unknown;
   grade?: unknown; saleable?: unknown;
 };
 
