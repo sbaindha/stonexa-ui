@@ -45,7 +45,6 @@ export function allocateProductionCost(job: ProductionApprovalSnapshot): Product
     return length * width * thickness / 304.8;
   });
   const remnantVolumes = job.leftovers.map(remnant => {
-    const [length, width] = dimensions(remnant.size);
     const thickness = Number(remnant.thickness);
     if (!Number.isFinite(thickness) || thickness <= 0) throw new Error(`Remnant ${remnant.id} needs a positive thickness in mm.`);
     return length * width * thickness / 304.8;
@@ -124,11 +123,10 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
   if (storedBlockCost > 0 && Math.abs(storedBlockCost - money(job.blockCost)) > 0.01) throw new Error("Source block book cost differs from the production cost snapshot. Reconcile the block cost before approval.");
   const allocation = allocateProductionCost(job);
   const slabs = readRows(storage, SLAB_KEY);
-  const remnantRows = blocks;
   const existingMovements = readInventoryMovements(storage);
   const outputIds = [...job.slabs.map(item => item.code), ...job.leftovers.map(item => item.id)];
   if (new Set(outputIds).size !== outputIds.length) throw new Error("Production output contains duplicate item IDs.");
-  if (job.slabs.some(item => slabs.some(row => row[0] === item.code)) || job.leftovers.some(item => remnantRows.some(row => row[0] === item.id))) throw new Error("A production output ID already exists in inventory.");
+  if (job.slabs.some(item => slabs.some(row => row[0] === item.code)) || job.leftovers.some(item => blocks.some(row => row[0] === item.id))) throw new Error("A production output ID already exists in inventory.");
   const allItems = [job.blockCode, ...outputIds];
   if (existingMovements.some(move => move.sourceId === job.jobId && allItems.includes(move.itemId))) throw new Error("Production movements already exist for this job.");
   const location = block[4] || "Block Yard";
@@ -139,21 +137,24 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
     from: location, to: "Production", reason: `Source block consumed for ${job.batch}`,
   })];
   const nextSlabs = [...slabs];
+  let rejectedSlabCost = 0;
   job.slabs.forEach((slab, index) => {
     const volume = allocation.slabVolumes[index];
     const area = Number(slab.length) * Number(slab.width);
     const cost = allocation.slabCosts[index];
     const rate = area > 0 ? cost / area : 0;
+    const rejected = slab.qc === "Rejected" || slab.grade === "Reject";
+    if (rejected) rejectedSlabCost = round(rejectedSlabCost + cost);
     nextSlabs.push([
-      slab.code, job.granite, `${slab.polishing === "Done" ? "Polished" : "Unpolished"} · QC Pending`,
-      `${slab.length} × ${slab.width} ft`, `${slab.thickness} mm`, "QC Pending",
+      slab.code, job.granite, `${slab.polishing === "Done" ? "Polished" : "Unpolished"} · ${rejected ? "Rejected" : "QC Pending"}`,
+      `${slab.length} × ${slab.width} ft`, `${slab.thickness} mm`, rejected ? "Rejected" : "QC Pending",
       job.blockCode, job.batch, slab.polishing === "Done" ? "Manual" : "—", slab.grade,
       "QC Pending", `₹${cost.toFixed(2)}`, `₹${rate.toFixed(2)}`, volume.toFixed(4),
       (volume * 76.46).toFixed(2) + " kg",
     ]);
     movements.push(createInventoryMovementEntry({
       sourceId: job.jobId, itemId: slab.code, movement: "IN", quantity: 1, unit: "pc",
-      from: "Production", to: "QC Pending", reason: `Production output from ${job.blockCode}`,
+      from: "Production", to: rejected ? "Rejected Stock" : "QC Pending", reason: `Production output from ${job.blockCode}`,
     }));
   });
   job.leftovers.forEach((remnant, index) => {
@@ -161,7 +162,6 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
     const [length, width] = dimensions(remnant.size);
     const cost = allocation.remnantCosts[index];
     const weight = volume * 76.46;
-    nextSlabs; // keep the output inventory writes grouped below
     blocks.push([
       remnant.id, job.granite, remnant.size + ` × ${remnant.thickness} mm`, weight.toFixed(2) + " kg",
       "Yard B · Remnant", "Available", job.blockCode, `₹${cost.toFixed(2)}`,
@@ -170,16 +170,15 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
       sourceId: job.jobId, itemId: remnant.id, movement: "IN", quantity: 1, unit: "pc",
       from: "Production", to: "Yard B · Remnant", reason: `Usable remnant from ${job.blockCode}`,
     }));
-    void length; void width;
   });
   const processing = allocation.processingCost;
   const journal = createJournalEntry({
     sourceId: job.jobId + ":PRODUCTION-COMPLETION", sourceModule: "production", type: "PRODUCTION_COMPLETION",
     date: new Date().toISOString().slice(0, 10), description: `Production completion ${job.jobId} · ${job.blockCode}`,
     lines: [
-      { account: "Inventory - Finished Slabs", debit: round(allocation.slabCosts.reduce((sum, value) => sum + value, 0)), credit: 0 },
+      { account: "Inventory - Finished Slabs", debit: round(allocation.slabCosts.reduce((sum, value, index) => sum + (job.slabs[index].qc === "Rejected" || job.slabs[index].grade === "Reject" ? 0 : value), 0)), credit: 0 },
       { account: "Inventory - Usable Remnants", debit: round(allocation.remnantCosts.reduce((sum, value) => sum + value, 0)), credit: 0 },
-      { account: "Production Loss Expense", debit: allocation.productionLoss, credit: 0 },
+      { account: "Production Loss Expense", debit: round(allocation.productionLoss + rejectedSlabCost), credit: 0 },
       { account: "Inventory - Raw Blocks", debit: 0, credit: allocation.blockCost },
       { account: "Production Cost Clearing", debit: 0, credit: round(processing + money(job.processingCosts.wastage)) },
     ],
