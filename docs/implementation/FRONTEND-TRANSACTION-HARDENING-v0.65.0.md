@@ -130,3 +130,9 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 
 ## Manual journal confirmation (2027-01-01)
 - Finance manual-journal posting now checks the atomic journal helper result before showing a success message. Duplicate or rejected journal posts surface an error and do not claim that the journal was posted.
+
+
+## Block Purchase storage recovery and multi-tab safety (2027-01-01)
+- Invalid purchase drafts or nested purchase subrecords are quarantined with the original raw payload preserved in `.corrupt-backup`; automatic writes are paused so accepted rows cannot overwrite the only recoverable source.
+- Block Purchase tracks its last persisted localStorage baseline and listens for cross-tab changes. Conflicts pause draft, bill, payment, inward, document, return and phase-2 mutations.
+- Users can explicitly reload the latest purchase data; this discards unsaved changes in the current tab and resumes writes only after the latest payload validates.
