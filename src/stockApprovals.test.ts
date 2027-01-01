@@ -56,6 +56,11 @@ describe("stock approval posting", () => {
     processStockApproval(storage, "APR-1", "Approved");
     expect(JSON.parse(storage.getItem("stonexa-module-slabInventory-v1")!)[0][5]).toBe("Written Off");
     expect(JSON.parse(storage.getItem("stonexa-inventory-movements-v1")!)[0]).toMatchObject({ movement: "OUT", itemId: "SLB-0421", quantity: 1 });
+    const journal = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);
+    expect(journal[0].lines).toEqual([
+      { account: "Inventory Write-off Expense", debit: 6000, credit: 0 },
+      { account: "Inventory", debit: 0, credit: 6000 },
+    ]);
 
     const positive = memoryStorage({ "stonexa-approvals-v1": approval("stockAdjustment", ["ADJ-POS", "01 Jan 2027", "SLB-NEW", "Count correction", "+1 pc", "Pending"]) });
     expect(() => processStockApproval(positive, "APR-1", "Approved")).toThrow(/New inventory item requires granite/);
@@ -75,6 +80,11 @@ describe("positive stock adjustment", () => {
     expect(blocks[0]).toEqual(["BLK-NEW-01", "Black Galaxy", "10 × 6 × 5 ft", "8.2 MT", "Yard A · Bay 08", "Pending Inspection", "Stock Adjustment", "₹125000"]);
     expect(moves[0]).toMatchObject({ sourceId: "ADJ-BLOCK", itemId: "BLK-NEW-01", movement: "IN", quantity: 1, from: "Stock Adjustment", to: "Yard A · Bay 08" });
     expect(JSON.parse(storage.getItem("stonexa-module-stockAdjustment-v1")!)[0][5]).toBe("Approved");
+    const journal = JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!);
+    expect(journal[0].lines).toEqual([
+      { account: "Inventory", debit: 125000, credit: 0 },
+      { account: "Stock Adjustment Gain", debit: 0, credit: 125000 },
+    ]);
   });
 
   it("creates a new slab as QC Pending, without making it saleable", () => {
@@ -87,6 +97,7 @@ describe("positive stock adjustment", () => {
     const slabs = JSON.parse(storage.getItem("stonexa-module-slabInventory-v1")!);
     expect(slabs[0].slice(0, 6)).toEqual(["SLB-NEW-01", "Black Galaxy", "Mirror Gloss · Row-C · Rack C1", "10 × 5 ft", "18 mm", "QC Pending"]);
     expect(JSON.parse(storage.getItem("stonexa-inventory-movements-v1")!)[0]).toMatchObject({ movement: "IN", itemId: "SLB-NEW-01", quantity: 1 });
+    expect(JSON.parse(storage.getItem("stonexa-accounting-journal-v1")!)[0].lines[0]).toMatchObject({ account: "Inventory", debit: 6200, credit: 0 });
   });
 
   it("rejects duplicate new item IDs and leaves approval pending", () => {
