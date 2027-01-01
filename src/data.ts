@@ -190,12 +190,16 @@ export function compareCell(a: string, b: string): number {
   return a.localeCompare(b);
 }
 
+export function isStoredRowsPayload(value: unknown): value is string[][] {
+  return Array.isArray(value) && value.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"));
+}
+
 export function readStoredRows(key: string): string[][] {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed) && parsed.every(r => Array.isArray(r) && r.every(c => typeof c === "string"))) return parsed as string[][];
+    if (isStoredRowsPayload(parsed)) return parsed;
     // Preserve malformed data for manual recovery instead of silently overwriting it.
     try {
       const backupKey = `${key}.corrupt-backup`;

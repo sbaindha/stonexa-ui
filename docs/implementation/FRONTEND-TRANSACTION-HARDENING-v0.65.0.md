@@ -96,3 +96,10 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Sales records already dispatched, final QC inspections, completed polishing jobs, posted accounting vouchers, paid payroll rows and issued/paid invoices cannot be hard-deleted from their source module.
 - These records require a controlled reversal, return, credit note or reinspection workflow so their downstream stock, GST, ledger and journal entries remain traceable.
 - Final QC records cannot be reset to Pending or reassigned to a different slab. Reinspection must create a new QC record; permitted result corrections continue to update the same slab status atomically.
+
+
+## Corrupt browser-storage protection (2027-01-01)
+- Module startup validates stored row payloads before writing them back. If the current module key contains malformed JSON or non-string row cells, the existing read helper preserves a `.corrupt-backup` copy and the module pauses automatic writes.
+- Add, edit and delete operations are blocked while storage recovery is pending, preventing a fallback empty/demo state from overwriting the only recoverable copy.
+- Valid empty arrays remain valid saved states; only a missing key initializes from demo seed rows.
+- Added shared payload validation and regression tests for valid arrays, malformed cells, objects and null values.
