@@ -157,6 +157,7 @@ function readDrafts(): PurchaseDraft[] {
       if (rawSubrecords > keptSubrecords) droppedDraftCount += rawSubrecords - keptSubrecords;
       accepted.push({ ...row, payments: row.payments || [], blocks: blocks.map(block => ({ ...block, weightTon: typeof block.weightTon === "string" ? block.weightTon : "" })), weighmentMode: row.weighmentMode === "truck" ? "truck" : "individual", grossWeightTon: typeof row.grossWeightTon === "string" ? row.grossWeightTon : "", tareWeightTon: typeof row.tareWeightTon === "string" ? row.tareWeightTon : "", documents: keptDocuments, supplierBills: keptSupplierBills, trips: keptTrips, purchaseReturns: keptReturns, supplierNotes: keptNotes });
     }
+    if (droppedDraftCount > 0) quarantineCorrupt();
     return accepted;
   } catch { quarantineCorrupt(); return []; }
 }
