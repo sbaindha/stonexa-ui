@@ -19,7 +19,14 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
   if (!approval || approval.status !== "Pending") throw new Error("This approval is no longer pending.");
   if (!approval.payload) throw new Error("This approval has no stock transaction payload.");
   if (status === "Rejected") {
-    commitStorageTransaction(storage, { [APPROVAL_KEY]: JSON.stringify(approvals.map(row => row.id === approvalId ? { ...row, status } : row)) }, "stock.approval.reject", approval.entity);
+    const key = approval.payload.page === "stockTransfer" ? "stonexa-module-stockTransfer-v1" : "stonexa-module-stockAdjustment-v1";
+    const rows = readRows(storage, key, []);
+    const index = rows.findIndex(item => item[0] === approval.entity);
+    if (index < 0) throw new Error("Stock approval register row was not found.");
+    rows[index] = [...rows[index]];
+    if (approval.payload.page === "stockTransfer") { rows[index][6] = "Rejected"; rows[index][7] = `Rejected by ${approvedBy}`; }
+    else rows[index][5] = "Rejected";
+    commitStorageTransaction(storage, { [key]: JSON.stringify(rows), [APPROVAL_KEY]: JSON.stringify(approvals.map(row => row.id === approvalId ? { ...row, status } : row)) }, "stock.approval.reject", approval.entity);
     return;
   }
   const { page, row } = approval.payload;
@@ -55,6 +62,7 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
     const transferRows = readRows(storage, transferKey, []);
     const transferIndex = transferRows.findIndex(item => item[0] === approval.entity);
     if (transferIndex < 0) throw new Error("Transfer register row was not found.");
+    if (transferRows[transferIndex].slice(0, 6).some((value, index) => value !== row[index])) throw new Error("Transfer register was changed after approval was requested. Create a new transfer request.");
     transferRows[transferIndex] = [...transferRows[transferIndex]]; transferRows[transferIndex][6] = "Approved"; transferRows[transferIndex][7] = `Approved by ${approvedBy}`;
     changes[transferKey] = JSON.stringify(transferRows);
     reason = `Approved stock transfer ${from} → ${to}`;
@@ -72,6 +80,7 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
     const adjustmentRows = readRows(storage, adjustmentKey, []);
     const ai = adjustmentRows.findIndex(item => item[0] === approval.entity);
     if (ai < 0) throw new Error("Adjustment register row was not found.");
+    if (adjustmentRows[ai].slice(0, 5).some((value, index) => value !== row[index])) throw new Error("Adjustment register was changed after approval was requested. Create a new adjustment request.");
     adjustmentRows[ai] = [...adjustmentRows[ai]]; adjustmentRows[ai][5] = "Approved";
     changes[adjustmentKey] = JSON.stringify(adjustmentRows);
   }
