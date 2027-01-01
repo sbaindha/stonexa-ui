@@ -22,3 +22,13 @@ Production completion credits **Production Cost Clearing** for processing-cost a
 
 ## Verification
 Automated coverage includes normal reclassification, partial reconciliation, cross-job voucher limits, malformed/legacy metadata rejection, invalid amounts, invalid source references, and source-debit over-allocation.
+
+
+## Production approval journal posting
+Worker stores a cost snapshot on the Production completion approval: raw block cost, machine-only cost, electricity, labour, wastage, processing total and finished output. When an authorized approver accepts that approval, the frontend posts one balanced journal:
+- Debit Inventory - Finished Slabs for the full job cost.
+- Credit Inventory - Raw Blocks for the raw block cost.
+- Credit Production Cost Clearing for machine, electricity, labour and wastage processing cost.
+- The journal is idempotent for the same job and same amounts. A different amount against an existing job journal is blocked for manual review.
+- The approval remains pending if the cost snapshot is missing or the journal cannot be posted.
+- Production source-voucher reconciliation can then select the posted Production Cost Clearing credit. This remains browser-local and is not an atomic multi-user accounting workflow.
