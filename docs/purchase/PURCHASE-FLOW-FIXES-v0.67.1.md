@@ -53,3 +53,10 @@
 - Unchanged records retain their existing voucher and are not reposted; deleted records continue to reverse their prior voucher.
 - Voucher references are cleared during reversal and replaced only after the new voucher posts successfully, with the existing rollback path restoring references if a later operation fails.
 - Regression tests cover edited purchase return and supplier credit-note amounts.
+
+
+## Purchase return stock availability (2027-01-01)
+- Purchase returns now check the current append-only inventory movement balance for the specific permanent block, not only the originally purchased weight.
+- Multiple new returns for the same block are checked cumulatively; a return that would make on-hand TON negative is rejected before the combined purchase, yard and movement commit.
+- Editing a posted return reverses its prior OUT movement and posts a replacement movement; deleting a return reverses the old movement. Both paths preserve an auditable movement history.
+- Unchanged returns reuse their existing movement ID without duplicate posting. Regression tests cover insufficient stock, edited weights, unchanged retries, removals and cumulative multi-return limits.
