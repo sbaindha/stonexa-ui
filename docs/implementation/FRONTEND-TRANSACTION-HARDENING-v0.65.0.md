@@ -81,3 +81,12 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Payroll payment now commits the payroll row, salary voucher, ledger row and balanced journal together. Storage or journal validation failures leave all four records unchanged.
 - Payroll duplicate protection is scoped to employee + amount + calendar month, allowing recurring monthly salary payments while preventing a second same-month payment with the same amount.
 - Large payment approval creation is checked after posting and the user is warned if the approval record cannot be saved.
+
+
+## Sales invoice GST and receipt posting (2027-01-01)
+- Sales invoices now expose per-invoice GST Rate (%) and optional manual GST Amount (₹). Invoice Amount is labelled as taxable value; GST is calculated from the entered rate unless a manual amount is supplied.
+- Legacy six-column invoices retain the prior 12% demo calculation until migrated; new invoices must provide a valid 0–100% rate before Issued/Paid posting.
+- GSTR-1 aggregation adds each invoice's actual GST amount, supporting mixed rates in one period. Filed periods and duplicate period rows are not modified; invoice issue is blocked if the GST period cannot be safely updated.
+- Customer receipt amount includes taxable value plus GST. Receipt vouchers are deduplicated by invoice ID, not by customer and amount, so two different invoices with the same amount remain valid.
+- Invoice issue commits the invoice and GST rows together. Invoice payment commits invoice, GST, receipt voucher, ledger row and balanced journal together.
+- Issued invoice details and Paid invoices are locked against generic edits; an Issued invoice may transition to Paid only without changing its customer, taxable amount, date or GST details.
