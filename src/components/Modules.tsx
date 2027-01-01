@@ -227,6 +227,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         return;
       }
       const transferVals = [...finalVals];
+      transferVals[1] = (transferVals[1] ?? "").toLocaleUpperCase();
       if (editIdx === null) transferVals[6] = "Pending";
       transferVals[7] = "Pending";
       if (transferVals[6] !== "Pending") {
