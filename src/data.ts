@@ -551,24 +551,28 @@ export function readApprovals(): Approval[] {
   } catch { return []; }
 }
 
-export function createApproval(type: string, entity: string, detail: string, productionCost?: ProductionCostSnapshot): void {
+export function createApproval(type: string, entity: string, detail: string, productionCost?: ProductionCostSnapshot): boolean {
   try {
     const list = readApprovals();
     const existingIndex = list.findIndex(a => a.type === type && a.entity === entity && a.status === "Pending");
     if (existingIndex >= 0) {
       if (productionCost) list[existingIndex] = { ...list[existingIndex], detail, productionCost };
       localStorage.setItem("stonexa-approvals-v1", JSON.stringify(list.slice(-100)));
-      return;
+      return true;
     }
     list.push({ id: `APR-${Date.now()}`, type, entity, detail, status: "Pending", at: new Date().toISOString(), ...(productionCost ? { productionCost } : {}) });
     localStorage.setItem("stonexa-approvals-v1", JSON.stringify(list.slice(-100)));
-  } catch { /* storage unavailable */ }
+    return true;
+  } catch { return false; }
 }
 
-export function setApprovalStatus(id: string, status: string): void {
+export function setApprovalStatus(id: string, status: string): boolean {
   try {
-    localStorage.setItem("stonexa-approvals-v1", JSON.stringify(readApprovals().map(a => a.id === id ? { ...a, status } : a)));
-  } catch { /* storage unavailable */ }
+    const list = readApprovals();
+    if (!list.some(approval => approval.id === id)) return false;
+    localStorage.setItem("stonexa-approvals-v1", JSON.stringify(list.map(a => a.id === id ? { ...a, status } : a)));
+    return true;
+  } catch { return false; }
 }
 
 export function paymentApprovalFor(vals: string[]): { type: string; entity: string; detail: string } | null {
