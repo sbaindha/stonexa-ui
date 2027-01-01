@@ -304,6 +304,46 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       showToast(isHindi ? "QC रिकॉर्ड सेव हो गया।" : "QC record saved.");
       return;
     }
+    if (page === "polishing" && /^(Completed|Passed)$/i.test(vals[5] ?? "")) {
+      const previousPolishing = editIdx === null ? undefined : localRows[editIdx];
+      if (/^(Completed|Passed)$/i.test(previousPolishing?.[5] ?? "")) {
+        setNotice(isHindi ? "Completed polishing रिकॉर्ड लॉक है। बदलाव के लिए supervisor से संपर्क करें।" : "Completed polishing records are locked. Contact a supervisor for a controlled correction.");
+        return;
+      }
+      const slabIds = [...new Set((vals[1] ?? "").match(/SLB-[A-Z0-9-]+/gi) ?? [])].map(id => id.toLocaleUpperCase());
+      if (!slabIds.length) {
+        setNotice(isHindi ? "Polishing completion के लिए एक या अधिक valid Slab ID जरूरी हैं।" : "Enter one or more valid slab IDs before completing polishing.");
+        return;
+      }
+      const invKey = "stonexa-module-slabInventory-v1";
+      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
+      const targetRows = invRows.filter(row => slabIds.includes((row[0] ?? "").toLocaleUpperCase()));
+      if (targetRows.length !== slabIds.length) {
+        setNotice(isHindi ? "एक या अधिक Slab ID Inventory में नहीं मिले। Polishing record सेव नहीं हुआ।" : "One or more slab IDs were not found in inventory. The polishing record was not saved.");
+        return;
+      }
+      if (targetRows.some(row => ["Dispatched", "Sold", "Rejected"].includes(row[5] ?? ""))) {
+        setNotice(isHindi ? "Dispatched, Sold या Rejected स्लैब की polishing completion स्वीकार नहीं है।" : "Polishing completion is not allowed for Dispatched, Sold or Rejected slabs.");
+        return;
+      }
+      const nextInvRows = applyPolishingDone(invRows, vals[1] ?? "");
+      const nextPolishingRows = editIdx === null ? [...localRows, finalVals] : localRows.map((row, index) => index === editIdx ? finalVals : row);
+      try {
+        commitStorageTransaction(window.localStorage, {
+          [storageKey]: JSON.stringify(nextPolishingRows),
+          [invKey]: JSON.stringify(nextInvRows),
+        }, "polishing.completion-and-qc-pending.save", vals[0]);
+      } catch {
+        setNotice(isHindi ? "Polishing रिकॉर्ड और Slab Inventory एक साथ सेव नहीं हुए। कोई बदलाव लागू नहीं हुआ।" : "The polishing record and slab inventory could not be saved together. No changes were applied.");
+        return;
+      }
+      setLocalRows(nextPolishingRows);
+      logActivity(vals[0] || page, editIdx === null ? "polishing completed" : "polishing completed and updated");
+      setFormOpen(false);
+      setNotice(isHindi ? "Polishing पूरी हुई। स्लैब QC Pending में भेजे गए।" : "Polishing completed. Slabs moved to QC Pending.");
+      showToast(isHindi ? "Polishing पूरी हुई।" : "Polishing completed.");
+      return;
+    }
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
     // Cross-module side effects are create-only; editing a record must not
     // create duplicate supplier bills, vouchers, quotations or dispatches.
@@ -343,9 +383,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
       const orow = orderRowForQuotation(salesRows, vals, today);
       if (orow) writeStoredRows("stonexa-module-sales-v1", [...salesRows, orow]);
-    } else if (page === "polishing" && (vals[5] === "Completed" || vals[5] === "Passed")) {
-      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
-      writeStoredRows(invKey, applyPolishingDone(invRows, vals[1] ?? ""));
     } else if (page === "stockAdjustment") {
       createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""));
     } else if (page === "stockTransfer") {
