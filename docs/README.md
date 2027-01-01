@@ -11,7 +11,9 @@
 8. [Change history PR #26–#74](./releases/CHANGE-HISTORY-PR-26-49.md) — material changes and verification evidence.
 9. [Testing report v0.75.0](./testing/TESTING-REPORT-v0.75.0.md) — production approval and costing verification.
 
-10. [Machine costing test report](./testing/TESTING-REPORT-MACHINE-COSTING.md) — separate cutting/polishing machine hours, rates and calculation coverage.\n\n## Historical documentation
+10. [Machine costing test report](./testing/TESTING-REPORT-MACHINE-COSTING.md) — separate cutting/polishing machine hours, rates and calculation coverage.
+
+## Historical documentation
 - [Block Purchase steps](./block-purchase/steps/)
 - [UI/UX audits](./audits/ui-ux/)
 - [Workflow audits](./audits/workflow/)
