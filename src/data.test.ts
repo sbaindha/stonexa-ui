@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -111,6 +111,25 @@ describe("v0.5 flow helpers", () => {
     expect(plan.rows.map(r => r[5])).toEqual(["Dispatched", "Dispatched", "Reserved"]);
     expect(dispatchSlabsForQty(rows, 60)).toEqual(plan.rows);
     expect(dispatchSlabsForQty(rows, 0)).toEqual(rows);
+  });
+  it("matches dispatch slabs to granite, thickness and finish in the sales order", () => {
+    const rows = [
+      ["SLB-1", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available"],
+      ["SLB-2", "Tan Brown", "Polished · Rack B1", "10 × 4 ft", "18 mm", "Available"],
+      ["SLB-3", "Black Galaxy", "Flamed · Rack A2", "10 × 4 ft", "20 mm", "Available"],
+      ["SLB-4", "Black Galaxy", "Polished · Rack A3", "8 × 5 ft", "18 mm", "Reserved"],
+    ];
+    const criteria = slabDispatchCriteriaForOrder("Black Galaxy · 18 mm polished", rows);
+    expect(criteria).toEqual({ granite: "Black Galaxy", thicknessMm: 18, finish: "Polished" });
+    const plan = planSlabDispatch(rows, 40, criteria ?? undefined);
+    expect(plan.valid).toBe(true);
+    expect(plan.availableArea).toBe(50);
+    expect(plan.dispatchedArea).toBe(50);
+    expect(plan.dispatchedIds).toEqual(["SLB-1"]);
+    expect(plan.rows[1][5]).toBe("Available");
+    expect(plan.rows[2][5]).toBe("Available");
+    expect(slabDispatchCriteriaForOrder("Black Galaxy Tan Brown", rows)).toBeNull();
+    expect(slabDispatchCriteriaForOrder("Unknown granite slabs", rows)).toBeNull();
   });
   it("refuses a dispatch when available slab area is insufficient and leaves stock unchanged", () => {
     const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available"], ["SLB-2", "G", "F", "10 × 4 ft", "18 mm", "Available"], ["SLB-3", "G", "F", "8 × 4 ft", "18 mm", "Reserved"]];
