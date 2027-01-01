@@ -755,10 +755,13 @@ describe("dispatch deep-check (v0.31)", () => {
     expect(nextDispatchLr(seeds)).toBe("LR-8114");
     expect(nextDispatchLr([])).toBe("LR-8111");
   });
-  it("dispatchRowForSale creates a Pending row and dedupes pending customers", () => {
-    expect(dispatchRowForSale(seeds, "Shree Marbles", "27 Dec 2026")).toEqual(["LR-8114", "Shree Marbles", "—", "—", "Pending", "27 Dec 2026"]);
-    expect(dispatchRowForSale(seeds, "Royal Buildmart", "27 Dec 2026")).toBeNull();
-    expect(dispatchRowForSale(seeds, "Arihant Stones", "28 Dec 2026")).toEqual(["LR-8114", "Arihant Stones", "—", "—", "Pending", "28 Dec 2026"]);
+  it("dispatchRowForSale links dispatch to a sales order and allows another order for the same customer", () => {
+    expect(dispatchRowForSale(seeds, "SO-120", "Shree Marbles", "27 Dec 2026")).toEqual(["LR-8114", "Shree Marbles", "—", "—", "Pending", "27 Dec 2026", "SO-120"]);
+    const first = dispatchRowForSale(seeds, "SO-120", "Royal Buildmart", "27 Dec 2026");
+    expect(first).toBeNull(); // Existing pending dispatch for this customer has no order link (legacy record).
+    const linked = [["LR-9001", "Shree Marbles", "—", "—", "Pending", "27 Dec 2026", "SO-119"]];
+    expect(dispatchRowForSale(linked, "SO-120", "Shree Marbles", "28 Dec 2026")).toEqual(["LR-9002", "Shree Marbles", "—", "—", "Pending", "28 Dec 2026", "SO-120"]);
+    expect(dispatchRowForSale(linked, "SO-119", "Shree Marbles", "28 Dec 2026")).toBeNull();
   });
 });
 
