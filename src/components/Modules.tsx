@@ -13,8 +13,8 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { journalEntryForVoucher, postJournalEntry, commitInventoryMovementWithRows } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, dispatchSlabsForQty, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { journalEntryForVoucher, postJournalEntry, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges } from "../erpTransactions";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -212,6 +212,65 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       }
     }
     const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;
+    if (page === "sales") {
+      const previousSale = editIdx === null ? undefined : localRows[editIdx];
+      if (previousSale?.[4] === "Dispatched") {
+        setNotice(isHindi ? "Dispatched बिक्री रिकॉर्ड लॉक है। स्टॉक वापसी/रिवर्सल प्रक्रिया से ही बदलाव करें।" : "Dispatched sales records are locked. Use a stock return/reversal process to change them.");
+        return;
+      }
+      if (vals[4] === "Dispatched") {
+        const qty = parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, ""));
+        if (!Number.isFinite(qty) || qty <= 0) {
+          setNotice(isHindi ? "डिस्पैच के लिए सकारात्मक वर्ग फुट मात्रा दर्ज करें।" : "Enter a positive square-foot quantity for dispatch.");
+          return;
+        }
+        const invKey = "stonexa-module-slabInventory-v1";
+        const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
+        const plan = planSlabDispatch(invRows, qty);
+        if (!plan.valid) {
+          setNotice(isHindi
+            ? `Saleable slab stock पर्याप्त नहीं है। माँगी गई मात्रा ${qty.toFixed(2)} sq.ft, उपलब्ध ${plan.availableArea.toFixed(2)} sq.ft।`
+            : `Insufficient saleable slab stock. Requested ${qty.toFixed(2)} sq.ft; available ${plan.availableArea.toFixed(2)} sq.ft.`);
+          return;
+        }
+        if (plan.dispatchedArea > qty + 0.005 && !window.confirm(isHindi
+          ? `पूरे स्लैब भेजने पर ${plan.dispatchedArea.toFixed(2)} sq.ft डिस्पैच होंगे, जो माँगी गई मात्रा ${qty.toFixed(2)} sq.ft से अधिक हैं। जारी रखें?`
+          : `Whole slabs will dispatch ${plan.dispatchedArea.toFixed(2)} sq.ft, exceeding the requested ${qty.toFixed(2)} sq.ft. Continue?`)) return;
+        const dispKey = "stonexa-module-dispatch-v1";
+        const dispRows = readStoredRowsOrSeed(dispKey, (moduleDemo.dispatch?.rows ?? []).map(r => [...r]));
+        const dispatchRow = dispatchRowForSale(dispRows, vals[1] ?? "", vals[5] ?? "");
+        if (!dispatchRow) {
+          setNotice(isHindi ? "इस ग्राहक का एक Pending Dispatch पहले से है या ग्राहक नाम खाली है। पहले उसे पूरा करें।" : "This customer already has a pending dispatch or the customer name is missing. Complete it first.");
+          return;
+        }
+        const nextSalesRows = editIdx === null ? [...localRows, finalVals] : localRows.map((row, index) => index === editIdx ? finalVals : row);
+        try {
+          commitInventoryMovementsWithChanges(window.localStorage, {
+            [storageKey]: JSON.stringify(nextSalesRows),
+            [invKey]: JSON.stringify(plan.rows),
+            [dispKey]: JSON.stringify([...dispRows, dispatchRow]),
+          }, [{
+            sourceId: vals[0],
+            itemId: "SLAB-STOCK-AGGREGATE",
+            movement: "OUT",
+            quantity: plan.dispatchedArea,
+            unit: "sqft",
+            reason: `Sales dispatch to ${vals[1] ?? "customer"}; requested ${qty.toFixed(2)} sq.ft`,
+          }]);
+        } catch (error) {
+          setNotice((isHindi ? "Sales, Dispatch और Inventory एक साथ सेव नहीं हुए। " : "Sales, Dispatch and Inventory could not be saved together. ") + (error instanceof Error ? error.message : (isHindi ? "रिकॉर्ड की जाँच करें।" : "Review the records.")));
+          return;
+        }
+        setLocalRows(nextSalesRows);
+        logActivity(vals[0] || page, editIdx === null ? "created and dispatched" : "updated and dispatched");
+        setFormOpen(false);
+        setNotice(isHindi
+          ? `डिस्पैच सेव हुआ: ${plan.dispatchedArea.toFixed(2)} sq.ft वास्तविक स्लैब क्षेत्र स्टॉक से घटाया गया।`
+          : `Dispatch saved: ${plan.dispatchedArea.toFixed(2)} sq.ft actual slab area deducted from stock.`);
+        showToast(isHindi ? "डिस्पैच सेव हो गया।" : "Dispatch saved.");
+        return;
+      }
+    }
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
     // Cross-module side effects are create-only; editing a record must not
     // create duplicate supplier bills, vouchers, quotations or dispatches.
