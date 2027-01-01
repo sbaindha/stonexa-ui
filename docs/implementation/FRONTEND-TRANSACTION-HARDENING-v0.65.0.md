@@ -119,3 +119,10 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - A storage event or baseline mismatch from another browser tab pauses local writes and blocks add/edit/delete operations rather than overwriting the other tab's changes.
 - The user can explicitly reload the latest saved module data; the UI warns that this discards unsaved changes in the current tab.
 - Transactional flows that already committed the same data are recognized as local commits and do not create false conflicts.
+
+
+## Inventory movement traceability safeguards (2027-01-01)
+
+- Every new inventory movement requires a non-empty source ID, item ID, unit and reason, in addition to valid movement type and quantity rules.
+- A reversal can only be created for a movement that is already present in the stored inventory ledger. Reversal details are derived from the persisted original entry, not caller-supplied mutable fields.
+- Regression tests cover missing traceability fields and attempts to reverse unposted/fabricated movements.
