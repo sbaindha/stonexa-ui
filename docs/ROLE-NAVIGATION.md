@@ -1,35 +1,31 @@
-# Role-wise Navigation Matrix
+# Stonexa ERP — Role Navigation Matrix
 
-Sidebar visibility per role (Owner / Supervisor / Operator).
-Locked by unit test `role-wise navigation matrix (v0.18)` in `src/data.test.ts`
-and enforced in `src/data.ts` `navGroups[].roles`.
+**Source:** `navGroups` in `src/data.ts`, reviewed at `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`.
 
-| Module | Owner | Supervisor | Operator |
-|---|---|---|---|
-| Dashboard | ✓ | ✓ | — |
-| Worker Home | ✓ | ✓ | ✓ |
-| Production | ✓ | ✓ | ✓ |
-| Masters | ✓ | — | — |
-| Purchase | ✓ | — | — |
-| Block Yard | ✓ | ✓ | — |
-| Polishing | ✓ | ✓ | ✓ |
-| Slab Inventory | ✓ | ✓ | — |
-| Quality Control | ✓ | ✓ | — |
-| Sales & Dispatch | ✓ | — | — |
-| Accounting | ✓ | — | — |
-| Reports | ✓ | ✓ | — |
-| Maintenance | ✓ | ✓ | — |
-| Users & Settings | ✓ | — | — |
+| Navigation group/page | Owner | Supervisor | Worker |
+|---|:---:|:---:|:---:|
+| Workspace: Dashboard | ✓ | ✓ | — |
+| Workspace: Worker | ✓ | ✓ | ✓ |
+| Workspace: Production | ✓ | ✓ | ✓ |
+| Workspace: Production Dashboard | ✓ | ✓ | — |
+| Factory: Masters | ✓ | — | — |
+| Factory: Purchase | ✓ | ✓ | — |
+| Factory: Supplier Bills | ✓ | — | — |
+| Factory: Block Yard | ✓ | ✓ | — |
+| Factory: Polishing | ✓ | ✓ | ✓ |
+| Factory: Edge Cutting | ✓ | ✓ | ✓ |
+| Factory: Slab Inventory | ✓ | ✓ | — |
+| Factory: Stock Movements | ✓ | ✓ | — |
+| Factory: Unpolished/Finished Stock | ✓ | ✓ | — |
+| Factory: Warehouses, Stock Transfer, Stock Adjustment | ✓ | ✓ | — |
+| Factory: Remnants, Tile Inventory, Cut-to-Size, Raw Material | ✓ | ✓ | — |
+| Factory: Planning, Production Orders, Cutting Plan, Cutting Entry | ✓ | ✓ | — |
+| Factory: Production Batches, Quality, Maintenance | ✓ | ✓ | — |
+| Business: Sales, Quotations, Invoices, Dispatch, GST, Payroll, Costing, Block Costing, Cost Reconciliation | ✓ | — | — |
+| Business: Enquiries, Attendance, Worker Performance, Reports | ✓ | ✓ | — |
+| Accounting: Accounting, Journal, Ledger, Party Ledgers, Chart of Accounts, Financial Statements, Reconciliation | ✓ | — | — |
+| Accounting: Stock Movements (shared page) | ✓ | ✓ | — |
+| Administration: Company, Branches, Users, Roles, Audit Log, Settings | ✓ | — | — |
 
-## Screen mapping notes
-
-- **Sales & Dispatch** row → `sales`, `dispatch`, `quotations`, `invoices`
-  screens (all Owner-only nav).
-- **Users & Settings** row → `users`, `settings`, `roles`, `auditLog`,
-  `company` screens (all Owner-only nav).
-- **Production** row screen `production` is open to Operator; planning/order
-  screens (`productionOrders`, `cuttingPlan`, `cuttingEntry`, `planning`)
-  remain Owner/Supervisor.
-- Modules added after this matrix keep their current roles (operational
-  screens Owner+Supervisor; financial screens Owner-only nav, supervisor
-  view-only inside `canDo` where the screen is shared).
+## Security boundary
+This is a frontend navigation visibility matrix, not a complete authorization policy. Hiding a page in the UI does not secure its data or APIs. Production authorization must be enforced server-side for every read/write operation, with company/branch scoping and audit logging.
