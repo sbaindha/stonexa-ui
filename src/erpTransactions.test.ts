@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -42,6 +42,63 @@ describe('ERP transaction primitives', () => {
     commitInventoryMovementWithRows(s, 'stonexa-stock-v1', [['SLAB-1', 'Dispatched']], { sourceId: 'SO-2', itemId: 'SLAB-1', movement: 'OUT', quantity: 8, unit: 'sqft', reason: 'Dispatch' });
     expect(s.getItem('stonexa-stock-v1')).toContain('Dispatched'); expect(readInventoryMovements(s)).toHaveLength(1);
   });
+  it("commits purchase draft, Block Yard rows and all inward movements atomically", () => {
+    const s = storage();
+    const movements = commitInventoryMovementsWithChanges(s, {
+      "stonexa-block-purchase-drafts-v1": JSON.stringify([{ id: "PUR-1", status: "Inwarded" }]),
+      "stonexa-module-blockYard-v1": JSON.stringify([["BLK-1", "Granite"], ["BLK-2", "Granite"]]),
+    }, [
+      { sourceId: "PUR-1", itemId: "BLK-1", movement: "IN", quantity: 4.5, unit: "TON", to: "Yard A", reason: "Purchase inward" },
+      { sourceId: "PUR-1", itemId: "BLK-2", movement: "IN", quantity: 5.5, unit: "TON", to: "Yard A", reason: "Purchase inward" },
+    ]);
+    expect(movements).toHaveLength(2);
+    expect(JSON.parse(s.getItem("stonexa-block-purchase-drafts-v1") || "[]")[0].status).toBe("Inwarded");
+    expect(JSON.parse(s.getItem("stonexa-module-blockYard-v1") || "[]")).toHaveLength(2);
+    expect(readInventoryMovements(s).map(row => row.itemId)).toEqual(["BLK-1", "BLK-2"]);
+  });
+
+  it("rejects an existing or intra-batch duplicate without changing purchase or yard rows", () => {
+    const s = storage();
+    postInventoryMovement(s, { sourceId: "PUR-1", itemId: "BLK-1", movement: "IN", quantity: 4, unit: "TON", reason: "Existing inward" });
+    s.setItem("stonexa-block-purchase-drafts-v1", '[{"id":"PUR-1","status":"Draft"}]');
+    s.setItem("stonexa-module-blockYard-v1", '[["OLD","Granite"]]');
+    const changes = {
+      "stonexa-block-purchase-drafts-v1": '[{"id":"PUR-1","status":"Inwarded"}]',
+      "stonexa-module-blockYard-v1": '[["BLK-1","Granite"]]',
+    };
+    expect(() => commitInventoryMovementsWithChanges(s, changes, [
+      { sourceId: "PUR-1", itemId: "BLK-1", movement: "IN", quantity: 4, unit: "TON", reason: "Duplicate" },
+    ])).toThrow(/Duplicate inventory movement/);
+    expect(() => commitInventoryMovementsWithChanges(s, changes, [
+      { sourceId: "PUR-2", itemId: "BLK-2", movement: "IN", quantity: 2, unit: "TON", reason: "First" },
+      { sourceId: "PUR-2", itemId: "BLK-2", movement: "IN", quantity: 2, unit: "TON", reason: "Duplicate" },
+    ])).toThrow(/Duplicate inventory movement/);
+    expect(s.getItem("stonexa-block-purchase-drafts-v1")).toContain('"Draft"');
+    expect(s.getItem("stonexa-module-blockYard-v1")).toContain('"OLD"');
+    expect(readInventoryMovements(s)).toHaveLength(1);
+  });
+
+  it("rolls back all inward rows when a batch storage write fails", () => {
+    const s = storage();
+    s.setItem("stonexa-block-purchase-drafts-v1", '[{"id":"PUR-1","status":"Draft"}]');
+    s.setItem("stonexa-module-blockYard-v1", '[["OLD","Granite"]]');
+    const originalDraft = s.getItem("stonexa-block-purchase-drafts-v1");
+    const originalYard = s.getItem("stonexa-module-blockYard-v1");
+    let writes = 0;
+    const broken = {
+      get length() { return s.length; }, clear: () => s.clear(), key: (i: number) => s.key(i),
+      getItem: (k: string) => s.getItem(k), removeItem: (k: string) => s.removeItem(k),
+      setItem: (k: string, v: string) => { writes += 1; if (writes === 2) throw new Error("quota"); s.setItem(k, v); },
+    } as Storage;
+    expect(() => commitInventoryMovementsWithChanges(broken, {
+      "stonexa-block-purchase-drafts-v1": '[{"id":"PUR-1","status":"Inwarded"}]',
+      "stonexa-module-blockYard-v1": '[["BLK-1","Granite"]]',
+    }, [{ sourceId: "PUR-1", itemId: "BLK-1", movement: "IN", quantity: 4, unit: "TON", reason: "Purchase inward" }])).toThrow();
+    expect(s.getItem("stonexa-block-purchase-drafts-v1")).toBe(originalDraft);
+    expect(s.getItem("stonexa-module-blockYard-v1")).toBe(originalYard);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
   it('rolls back earlier keys when a later write fails', () => {
     const s = storage(); s.setItem('a', '1'); let writes = 0;
     const broken = { ...s, get length() { return s.length; }, key: (i: number) => s.key(i), getItem: (k: string) => s.getItem(k), removeItem: (k: string) => s.removeItem(k), setItem: (k: string, v: string) => { writes += 1; if (writes === 2) throw new Error('quota'); s.setItem(k, v); } } as Storage;
