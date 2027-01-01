@@ -37,4 +37,5 @@ hai; backend API wire hone par frontend structure waisa hi rahega.
 ## Progress
 
 - UI/UX demo (v0.1–v0.17): saari screens localStorage demo data ke saath ready.
-- Step 1 Foundation: backend skeleton + DB design draft + docs.\n- Production costing: separate cutting/polishing machine-cost capture and accounting reconciliation UI are implemented in the frontend. Reconciliation supports partial allocations and enforces production clearing and source voucher/account limits. See `docs/accounting/PRODUCTION-COST-RECONCILIATION.md`. Backend persistence, atomic multi-user locking and browser end-to-end verification remain open.
+- Step 1 Foundation: backend skeleton + DB design draft + docs.
+- Production costing: separate cutting/polishing machine-cost capture and accounting reconciliation UI are implemented in the frontend. Reconciliation supports partial allocations and enforces production clearing and source voucher/account limits. See `docs/accounting/PRODUCTION-COST-RECONCILIATION.md`. Backend persistence, atomic multi-user locking and browser end-to-end verification remain open.
