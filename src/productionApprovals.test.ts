@@ -56,6 +56,21 @@ describe("production approval and volume cost allocation", () => {
     expect(allocateProductionCost({ ...job, densityKgPerCft: 80 }).wasteVolume).toBeCloseTo(76.46 / 80, 6);
   });
 
+  it("persists separate cutting and polishing machine-hour and power-unit evidence in the approval payload", () => {
+    const s = baseStorage();
+    const withUsage: ProductionApprovalSnapshot = {
+      ...job,
+      machineUsage: {
+        cutting: { machineCode: "MACH-CUT-01", machineName: "Block Cutter", runningHours: 2.5, powerUnits: 45 },
+        polishing: { machineCode: "MACH-POL-01", machineName: "Polishing Line", runningHours: 3, powerUnits: 36 },
+      },
+    };
+    const id = createProductionApproval(s, withUsage);
+    const approval = JSON.parse(s.getItem("stonexa-approvals-v1")!)[0];
+    expect(approval.id).toBe(id);
+    expect(approval.payload.job.machineUsage).toEqual(withUsage.machineUsage);
+  });
+
   it("submits a pending approval without posting stock, then atomically consumes block and posts every output and journal", () => {
     const s = baseStorage();
     const id = createProductionApproval(s, job);
