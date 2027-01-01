@@ -324,16 +324,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""));
     } else if (page === "stockTransfer") {
       createApproval("Stock transfer", vals[0] || "", vals[1] + " · " + (vals[2] ?? "") + " → " + (vals[3] ?? ""));
-    } else if (page === "sales" && vals[4] === "Dispatched") {
-      const qty = parseFloat((vals[3] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
-      const nextInvRows = dispatchSlabsForQty(invRows, qty);
-      if (qty > 0) commitInventoryMovementWithRows(window.localStorage, invKey, nextInvRows, { sourceId: vals[0] || `SALE-${vals[1]}`, itemId: "SLAB-STOCK-AGGREGATE", movement: "OUT", quantity: qty, unit: "sqft", reason: `Sales dispatch to ${vals[1] ?? "customer"}` });
-      else writeStoredRows(invKey, nextInvRows);
-      const dispKey = "stonexa-module-dispatch-v1";
-      const dispRows = readStoredRowsOrSeed(dispKey, (moduleDemo.dispatch?.rows ?? []).map(r => [...r]));
-      const dr = dispatchRowForSale(dispRows, vals[1] ?? "", vals[5] ?? "");
-      if (dr) writeStoredRows(dispKey, [...dispRows, dr]);
     }
     }
     if (page === "payroll" && vals[5] === "Paid") { const accRows = readStoredRowsOrSeed("stonexa-module-accounting-v1", (moduleDemo.accounting?.rows ?? []).map(r => [...r])); const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const vr = payrollVoucherRowForPayroll(accRows, vals, today); if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r])); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); const journal = journalEntryForVoucher(vr); if (journal) postJournalEntry(window.localStorage, journal); } }
