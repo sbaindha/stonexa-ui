@@ -40,3 +40,8 @@ At approval, the full approved production cost snapshot is allocated across the 
 ## Saleable stock status after approval
 
 Approved production inventory does not automatically mean every slab is saleable. A slab remains Pending Polishing until polishing is complete, then QC Pending until its QC result is Approved/Passed. Rejected slabs are marked Rejected and rework slabs are held as QC Hold. Only slabs with completed polishing and a passing/approved QC result enter Available stock.
+
+
+## Approval storage reliability
+
+Worker now verifies that a Production completion approval was actually persisted before locking the job or marking the source block Completed. Dashboard approval/rejection also verifies that the status update was saved; a storage failure is surfaced as an actionable message instead of silently presenting a successful action. A posted journal remains idempotent, so a pending approval can be retried safely if the status write fails.
