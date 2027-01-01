@@ -112,3 +112,10 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Legacy transfer approvals without a snapshot fail closed. Pending/approved/rejected transfer records cannot be hard-deleted.
 - Stock adjustments are restricted to one existing slab/block ID and exactly +1 pc or -1 pc per request. Approval of -1 pc changes an Available item to Adjusted Out; +1 pc restores only an item previously marked Adjusted Out. Both paths post a signed ADJUST movement and update the adjustment row, inventory row and approval atomically.
 - Legacy stock-adjustment approvals without an item-level snapshot fail closed; unsupported quantities or items not present in inventory cannot be approved.
+
+
+## Inventory movement traceability safeguards (2027-01-01)
+
+- Every new inventory movement requires a non-empty source ID, item ID, unit and reason, in addition to valid movement type and quantity rules.
+- A reversal can only be created for a movement that is already present in the stored inventory ledger. The reversal is built from the persisted original entry, not caller-supplied mutable fields.
+- Regression tests cover missing traceability fields and attempts to reverse unposted/fabricated movements.
