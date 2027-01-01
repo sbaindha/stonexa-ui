@@ -829,6 +829,10 @@ describe('invoices deep-check (v0.35)', () => {
     expect(receipt).not.toBeNull();
     expect(voucherRowForInvoice([...seedAcc(), receipt as string[]], invoice)).toBeNull();
   });
+  it("preserves paise in invoice receipt vouchers", () => {
+    const invoice = ["INV-PAISE", "Test Customer", "100.25", "Paid", "05 Jan 2027", "20 Jan 2027", "5", ""];
+    expect(voucherRowForInvoice(seedAcc(), invoice)?.[3]).toBe("₹105.26");
+  });
   it('uses the invoice GST rate or a manually entered GST amount', () => {
     const rateInvoice = ['INV-5100', 'Test', '₹ 1,00,000', 'Paid', '05 Jan 2027', '20 Jan 2027', '18', ''];
     expect(voucherRowForInvoice(seedAcc(), rateInvoice)?.[3]).toBe('₹1,18,000');
@@ -870,6 +874,12 @@ describe('gst deep-check (v0.37)', () => {
     expect(applyInvoiceToGst(filedPeriod, rateInvoice)).toEqual(filedPeriod);
     const duplicatePeriods = [...seedGst(), ['GSTR-1', 'Jan 2027', '₹0', '₹0', 'Pending', '11 Feb 2027'], ['GSTR-1', 'Jan 2027', '₹0', '₹0', 'Pending', '11 Feb 2027']];
     expect(applyInvoiceToGst(duplicatePeriods, rateInvoice)).toEqual(duplicatePeriods);
+  });
+  it("preserves paise when aggregating taxable value and GST into a period", () => {
+    const invoice = ["INV-PAISE-GST", "Test Customer", "100.25", "Issued", "05 Jan 2027", "20 Jan 2027", "5", ""];
+    const out = applyInvoiceToGst(seedGst(), invoice);
+    expect(out[3][2]).toBe("₹100.25");
+    expect(out[3][3]).toBe("₹5.01");
   });
   it('creates new period row and GST payable metric sums Pending GST', () => {
     const out = applyInvoiceToGst(seedGst(), ['INV-5099', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027']);
