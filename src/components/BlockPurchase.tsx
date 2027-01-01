@@ -203,7 +203,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     return masterGranites.find(g => g.toLocaleLowerCase() === trimmed.toLocaleLowerCase()) || trimmed.split(" ").map(word => word ? word[0].toLocaleUpperCase() + word.slice(1) : word).join(" ");
   };
   const [drafts, setDrafts] = useState<PurchaseDraft[]>(readDrafts);
-  const [droppedCount] = useState(() => droppedDraftCount);
+  const [droppedCount, setDroppedCount] = useState(() => droppedDraftCount);
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -224,7 +224,9 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   const [form, setForm] = useState<PurchaseForm>(emptyForm);
   const [blockEntry, setBlockEntry] = useState<BlockMeasurement>(emptyBlock);
   const [blockNotice, setBlockNotice] = useState("");
-  const [storageWarning, setStorageWarning] = useState(false);
+  const [storageWarning, setStorageWarning] = useState(() => droppedCount > 0);
+  const [storageBaseline, setStorageBaseline] = useState<string | null>(() => { try { return localStorage.getItem(KEY); } catch { return null; } });
+  const [storageConflict, setStorageConflict] = useState(false);
   const [phase2Id, setPhase2Id] = useState<string | null>(null);
   const [inwardExcluded, setInwardExcluded] = useState<string[]>([]);
   const [billEditingId, setBillEditingId] = useState<string | null>(null);
@@ -250,9 +252,29 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   const closePaymentGuarded = useCallback(() => { const dirty = paymentSnapshotRef.current !== "" && JSON.stringify(paymentForm) !== paymentSnapshotRef.current; if (dirty && !window.confirm(hi ? "बिना सेव किए बंद करें? भरे हुए बदलाव हट जाएँगे।" : "Close without saving? Your entered changes will be discarded.")) return; setPaymentEditingId(null); }, [paymentForm, hi]);
 
   useEffect(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(drafts)); setStorageWarning(false); }
-    catch { setStorageWarning(true); }
+    if (storageWarning || storageConflict) return;
+    try {
+      const current = localStorage.getItem(KEY);
+      const serialized = JSON.stringify(drafts);
+      if (current === serialized) { if (storageBaseline !== current) setStorageBaseline(current); return; }
+      if (current !== storageBaseline) { setStorageConflict(true); return; }
+      localStorage.setItem(KEY, serialized);
+      setStorageBaseline(serialized);
+    } catch { setStorageWarning(true); }
+  }, [drafts, storageWarning, storageConflict, storageBaseline]);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === KEY && event.newValue !== JSON.stringify(drafts)) setStorageConflict(true);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, [drafts]);
+  const storageMutationBlocked = () => {
+    if (!storageWarning && !storageConflict) return false;
+    const message = hi ? "Purchase storage recovery या दूसरे tab का conflict बाकी है। पहले latest data reload करें; कोई बदलाव सेव नहीं किया गया।" : "Purchase storage recovery or a change from another tab is pending. Reload the latest data before editing; no changes were saved.";
+    setNotice(message); setBillNotice(message); setPaymentNotice(message); setDocNotice(message);
+    return true;
+  };
   useEffect(() => { if (open) firstField.current?.focus(); }, [open]);
   useEffect(() => {
     if (!open) return;
