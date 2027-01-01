@@ -94,7 +94,12 @@ export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: b
 }
 
 export function createInventoryMovementEntry(movement: Omit<InventoryMovement, "id" | "createdAt">, now = new Date().toISOString()): InventoryMovement {
-  if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity === 0 || (movement.movement !== "ADJUST" && movement.quantity < 0)) throw new Error("IN/OUT movements require a positive quantity; ADJUST requires a non-zero signed quantity.");
+  if (![movement.sourceId, movement.itemId, movement.reason, movement.unit].every(value => typeof value === "string" && value.trim())) {
+    throw new Error("Inventory movement requires a source ID, item ID, unit and reason.");
+  }
+  if (!["IN", "OUT", "ADJUST"].includes(movement.movement) || !Number.isFinite(movement.quantity) || movement.quantity === 0 || (movement.movement !== "ADJUST" && movement.quantity < 0)) {
+    throw new Error("IN/OUT movements require a positive quantity; ADJUST requires a non-zero signed quantity.");
+  }
   return { ...movement, id: safeId(), createdAt: now };
 }
 
@@ -217,15 +222,14 @@ export function postInventoryMovement(storage: Storage, movement: Omit<Inventory
   return entry;
 }
 
-export function reverseInventoryMovement(storage: Storage, movement: InventoryMovement): InventoryMovement {
-  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
-  if (rows.some(row => row.reverses === movement.id)) throw new Error('Inventory movement has already been reversed.');
-  const inverse: InventoryMovement = { ...movement, id: safeId(), sourceId: `${movement.sourceId}:REV:${movement.id}`,
-    movement: movement.movement === 'IN' ? 'OUT' : movement.movement === 'OUT' ? 'IN' : 'ADJUST',
-    quantity: movement.movement === 'ADJUST' ? -movement.quantity : movement.quantity,
-    from: movement.to, to: movement.from, reverses: movement.id, reason: `Reversal: ${movement.reason}`, createdAt: new Date().toISOString() };
-  commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, inverse]) }, 'inventory.reverse', movement.sourceId);
-  return inverse;
+export function createInventoryMovementEntry(movement: Omit<InventoryMovement, "id" | "createdAt">, now = new Date().toISOString()): InventoryMovement {
+  if (![movement.sourceId, movement.itemId, movement.reason, movement.unit].every(value => typeof value === "string" && value.trim())) {
+    throw new Error("Inventory movement requires a source ID, item ID, unit and reason.");
+  }
+  if (!["IN", "OUT", "ADJUST"].includes(movement.movement) || !Number.isFinite(movement.quantity) || movement.quantity === 0 || (movement.movement !== "ADJUST" && movement.quantity < 0)) {
+    throw new Error("IN/OUT movements require a positive quantity; ADJUST requires a non-zero signed quantity.");
+  }
+  return { ...movement, id: safeId(), createdAt: now };
 }
 
 export function readJournal(storage: Storage): JournalEntry[] { return readArray<JournalEntry>(storage, JOURNAL_KEY); }
