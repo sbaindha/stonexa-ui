@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createApproval, setApprovalStatus } from "./data";
 import { readJournal } from "./erpTransactions";
 import { postProductionCompletionJournal } from "./productionCompletion";
 import type { ProductionCostSnapshot } from "./data";
@@ -153,5 +154,27 @@ describe("approved slab quality and process status", () => {
     expect(status("SLB-2027-0303")).toBe("Available");
     expect(status("SLB-2027-0304")).toBe("Rejected");
     expect(status("SLB-2027-0305")).toBe("QC Hold");
+  });
+});
+
+
+describe("approval persistence failure handling", () => {
+  it("reports successful approval creation and status updates", () => {
+    const s = storage();
+    vi.stubGlobal("localStorage", s);
+    try {
+      expect(createApproval("Production completion", "BLK-PERSIST-1", "1 slab", snapshot)).toBe(true);
+      const approvals = JSON.parse(s.getItem("stonexa-approvals-v1") ?? "[]") as { id: string }[];
+      expect(approvals).toHaveLength(1);
+      expect(setApprovalStatus(approvals[0].id, "Approved")).toBe(true);
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("returns false when browser storage cannot persist an approval", () => {
+    const broken = { ...storage(), setItem: () => { throw new Error("quota exceeded"); } } as Storage;
+    vi.stubGlobal("localStorage", broken);
+    try {
+      expect(createApproval("Production completion", "BLK-PERSIST-2", "1 slab", snapshot)).toBe(false);
+    } finally { vi.unstubAllGlobals(); }
   });
 });
