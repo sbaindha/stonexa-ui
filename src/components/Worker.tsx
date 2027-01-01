@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, Pencil, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost, createApproval, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, masterConfig, moduleDemo, readStoredRowsOrSeed, mergeProductionSlabInventoryRows, mergeProductionRemnantRows, writeStoredRows } from "../data";
+import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, formatThickness, masterConfig, moduleDemo, readStoredRowsOrSeed, writeStoredRows } from "../data";
+import type { ProductionApprovalSnapshot } from "../data";
+import { createProductionApproval } from "../productionApprovals";
 import Modal from "./Modal";
 import { PageHeading } from "./ui";
 import { isBlank, isPositiveNumber, isNonNegativeNumber, isNumberBelow, flagInvalid, fieldByLabel } from "../validation";
@@ -91,7 +93,7 @@ const BLOCKS = [
   { code: "BLK-2026-0015", granite: "Absolute Black" },
   { code: "BLK-2026-0018", granite: "Tan Brown" },
 ];
-type Leftover = { id: string; size: string; note: string; block: string };
+type Leftover = { id: string; size: string; note: string; block: string; thickness: string };
 type WasteEntry = { qty: string; reason: string };
 
 export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language:Language}) {
@@ -109,7 +111,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
           if (typeof r.size === "string" && typeof r.quality === "string") { const nums = r.size.match(/\d+(?:\.\d+)?/g) ?? []; return [{ code: r.code, length: nums[0] ?? "", width: nums[1] ?? "", thickness: "18", grade: r.quality, polishing: "Pending", qc: r.quality === "Reject" ? "Rejected" : "Pending", stock: "Available", block: "BLK-2026-0012", batch: "BAT-2026-0048", saleable: "", nominal: "18", actual: "" }]; }
           return [];
         }) : [],
-        leftovers: Array.isArray(raw.leftovers) ? raw.leftovers.flatMap((r, i) => isObj(r) && typeof r.size === "string" && typeof r.note === "string" ? [{ id: typeof r.id === "string" ? r.id : `REM-${String(i + 1).padStart(3, "0")}`, size: r.size, note: r.note, block: typeof r.block === "string" ? r.block : "BLK-2026-0012" }] : []) : [],
+        leftovers: Array.isArray(raw.leftovers) ? raw.leftovers.flatMap((r, i) => isObj(r) && typeof r.size === "string" && typeof r.note === "string" ? [{ id: typeof r.id === "string" ? r.id : `REM-${String(i + 1).padStart(3, "0")}`, size: r.size, note: r.note, block: typeof r.block === "string" ? r.block : "BLK-2026-0012", thickness: typeof r.thickness === "string" ? r.thickness : "" }] : []) : [],
         waste: Array.isArray(raw.waste) ? raw.waste.filter((r): r is WasteEntry => isObj(r) && typeof r.qty === "string" && typeof r.reason === "string") : [],
         started: raw.started === true,
         paused: raw.paused === true,
@@ -139,6 +141,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const [slabGrade,setSlabGrade] = useState("Good");
   const [editingCode,setEditingCode] = useState<string | null>(null);
   const [leftSize,setLeftSize] = useState("");
+  const [leftThickness,setLeftThickness] = useState("18");
   const [leftNote,setLeftNote] = useState("");
   const [wasteQty,setWasteQty] = useState("");
   const [wasteReason,setWasteReason] = useState("Trimming");
@@ -151,22 +154,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const [purchaseRows] = useState(() => readStoredRowsOrSeed("stonexa-module-purchase-v1", (moduleDemo.purchase?.rows ?? []).map(r => [...r])));
   useEffect(()=>{
     try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode, operator })); } catch { /* storage unavailable */ }
-    // Cross-module flow: mirror produced slabs into Slab Inventory storage (columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS)
-    try {
-      const key = "stonexa-module-slabInventory-v1";
-      const raw = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
-      const rows: string[][] = Array.isArray(raw) && raw.every(r => Array.isArray(r) && r.every(c => typeof c === "string")) ? raw as string[][] : [];
-      const producedRows = slabs.map(s => [s.code, blockOptions.find(b => b.code === s.block)?.granite ?? BLOCKS.find(b => b.code === s.block)?.granite ?? "Black Galaxy", s.polishing === "Done" ? "Polished · Rack A1" : "Cutting · WIP", `${s.length} × ${s.width} ft`, `${s.thickness} mm`, s.stock, s.block, s.batch, s.polishing === "Done" ? "Manual" : "—", s.grade, s.polishing === "Done" ? "Row-A · Rack A1" : "Cutting · WIP", "₹" + slabCostInr(parseFloat(slabArea(s)) || 0).toLocaleString("en-IN"), "₹120", slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).volumeCft.toFixed(2), Math.round(slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).weightKg) + " kg"]);
-      localStorage.setItem(key, JSON.stringify(mergeProductionSlabInventoryRows(rows, producedRows)));
-    } catch { /* storage unavailable */ }
-    // Leftover flow: usable remnants return to Block Yard stock
-    try {
-      const ykey = "stonexa-module-blockYard-v1";
-      const yrows = readStoredRowsOrSeed(ykey, (moduleDemo.blockYard?.rows ?? []).map(r => [...r]));
-      const producedRemnants = leftovers.map(l => [l.id, blockOptions.find(b => b.code === l.block)?.granite ?? "Black Galaxy", l.size, "—", "Yard B · Remnant", "Available"]);
-      writeStoredRows(ykey, mergeProductionRemnantRows(yrows, producedRemnants));
-    } catch { /* storage unavailable */ }
-  },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,operator,blockOptions]);
+  },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,operator]);
   const locked = !started || paused || completed;
   const blockPurchaseDrafts = (() => { try { return JSON.parse(localStorage.getItem("stonexa-block-purchase-drafts-v1") ?? "[]") as unknown; } catch { return []; } })();
   const blockCost = blockCostFromBlockPurchaseDrafts(blockPurchaseDrafts, blockCode) || blockCostFromPurchase(purchaseRows, blockCode) || FALLBACK_BLOCK_COSTS[blockCode] || 0;
@@ -236,13 +224,15 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const addLeftover = (e: { preventDefault: () => void }) => {
     e.preventDefault();
     const size = leftSize.trim();
-    if (isBlank(size)) {
-      setMessage(hi ? "बचे हुए हिस्से का माप दर्ज करें।" : "Enter the leftover dimensions.");
+    const thickness = Number(leftThickness);
+    const dimensions = size.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    if (dimensions.length < 2 || dimensions[0] <= 0 || dimensions[1] <= 0 || !isPositiveNumber(thickness)) {
+      setMessage(hi ? "बचे हुए हिस्से की लंबाई, चौड़ाई और मोटाई (mm) सही दर्ज करें।" : "Enter valid remnant length, width and thickness (mm).");
       return;
     }
     const id = nextRemId();
-    setLeftovers(old => [...old, { id, size, note: leftNote.trim(), block: blockCode }]);
-    logActivity(id, "leftover returned to stock");
+    setLeftovers(old => [...old, { id, size, note: leftNote.trim(), block: blockCode, thickness: String(thickness) }]);
+    logActivity(id, "leftover recorded for production approval");
     setLeftSize("");
     setLeftNote("");
     setMessage(hi ? "बचा हिस्सा स्टॉक में दर्ज हुआ।" : "Leftover recorded in stock.");
@@ -253,6 +243,21 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     if (!isPositiveNumber(qty)) { setMessage(hi ? "वेस्ट की मात्रा शून्य से अधिक होनी चाहिए।" : "Waste quantity must be greater than zero."); return; }
     setWaste(old => [...old, { qty: String(qty), reason: wasteReason }]);
     setWasteQty("");
+  };
+  const submitProduction = () => {
+    try {
+      const snapshot: ProductionApprovalSnapshot = {
+        jobId: "JOB-2026-0048", batch: "BAT-2026-0048", blockCode, granite: blockGranite, machine, operator,
+        slabs: slabs.map(s => ({ code: s.code, length: s.length, width: s.width, thickness: s.thickness, grade: s.grade, polishing: s.polishing, qc: s.qc, saleable: s.saleable })),
+        leftovers: leftovers.map(l => ({ ...l })), waste: waste.map(w => ({ ...w })), blockCost,
+        processingCosts: { cutting: jobCost.cutting, labour: jobCost.labour, polishing: jobCost.polishing, consumable: jobCost.consumable, wastage: jobCost.wastage },
+        submittedAt: new Date().toISOString(),
+      };
+      createProductionApproval(window.localStorage, snapshot);
+      setCompleted(true);
+      logActivity(snapshot.jobId, "production completion submitted for supervisor approval");
+      setMessage(hi ? "Production completion Supervisor approval के लिए भेजा गया।" : "Production completion sent for supervisor approval.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : (hi ? "Approval request सेव नहीं हुआ।" : "Approval request could not be saved.")); }
   };
   const steps: { label: string; state: string }[] = [
     { label: hi ? "ब्लॉक" : "Block", state: "done" },
@@ -278,7 +283,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         {started && slabs.length === 0 && <small className="wf-hint">{t.completeHint}</small>}
       </div>
       <div className="wf-section"><h3>{hi ? "बचा हिस्सा (Leftover)" : "Leftover"} ({leftovers.length})</h3>
-        <form className="wf-form" onSubmit={addLeftover}><label>{hi ? "माप (फीट)" : "Size (ft)"}<input value={leftSize} disabled={locked} placeholder="4 × 2" onChange={e=>setLeftSize(e.target.value)} required/></label><label>{hi ? "नोट" : "Note"}<input value={leftNote} disabled={locked} placeholder={hi ? "उपयोगी टुकड़ा" : "Usable piece"} onChange={e=>setLeftNote(e.target.value)}/></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "जोड़ें" : "Add"}</button></form>
+        <form className="wf-form" onSubmit={addLeftover}><label>{hi ? "माप (फीट)" : "Size (ft)"}<input value={leftSize} disabled={locked} placeholder="4 × 2" onChange={e=>setLeftSize(e.target.value)} required/></label><label>{hi ? "मोटाई (mm)" : "Thickness (mm)"}<input type="number" min="0.1" step="any" value={leftThickness} disabled={locked} onChange={e=>setLeftThickness(e.target.value)} required/></label><label>{hi ? "नोट" : "Note"}<input value={leftNote} disabled={locked} placeholder={hi ? "उपयोगी टुकड़ा" : "Usable piece"} onChange={e=>setLeftNote(e.target.value)}/></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "जोड़ें" : "Add"}</button></form>
         {leftovers.length > 0 && <div className="wf-list">{leftovers.map((l,i)=><div className="wf-row" key={l.id}><b>{l.id}</b><span>{l.size}</span><span>{l.note || "—"}</span>{delBtn(l.size, ()=>setLeftovers(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
       </div>
       <div className="wf-section"><h3>{hi ? "वेस्ट (Waste)" : "Waste"} ({waste.length})</h3>
@@ -287,7 +292,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
       </div>
       <div className="wf-summary"><div><small>{t.producedSlabs}</small><b>{slabs.length}</b></div><div><small>{hi ? "कुल क्षेत्र (sq.ft)" : "Total area (sq.ft)"}</small><b>{totalArea.toFixed(2)}</b></div><div><small>{hi ? "बचा हिस्सा" : "Leftover entries"}</small><b>{leftovers.length}</b></div><div><small>{hi ? "वेस्ट (kg)" : "Waste (kg)"}</small><b>{totalWasteKg}</b></div><div><small>{hi ? "ब्लॉक लागत" : "Block cost"}</small><b>₹{blockCost.toLocaleString("en-IN")}</b></div><div><small>{hi ? "प्रति स्लैब लागत (औसत)" : "Cost per slab (avg)"}</small><b>₹{(slabs.length ? Math.round(jobCost.total / slabs.length) : 0).toLocaleString("en-IN")}</b></div><div><small>{hi ? "लागत प्रति वर्ग फुट" : "Cost per sq.ft"}</small><b>₹{Math.round(jobCost.perSqFt).toLocaleString("en-IN")}</b></div></div>
       {message && <div className="success-message" role="status"><Check size={16}/>{message}</div>}
-      <div className="task-actions"><button className="primary-btn large" onClick={startProduction} disabled={started || completed}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button>{started && !completed && (paused ? <button className="secondary-btn large" onClick={()=>{setPaused(false); logActivity(blockCode, "cutting resumed"); setMessage(hi ? "कटिंग फिर शुरू हुई।" : "Cutting resumed.");}}>{hi ? "फिर शुरू करें" : "Resume"}</button> : <button className="secondary-btn large" onClick={()=>{setPaused(true); logActivity(blockCode, "cutting paused"); setMessage(hi ? "कटिंग रोकी गई।" : "Cutting paused.");}}>{hi ? "रोकें" : "Pause"}</button>)}<button className="secondary-btn large" onClick={()=>{setCompleted(true); setBlockStatus(blockCode, "Completed"); createApproval("Production completion", blockCode, `${slabs.length} slabs · ${totalArea.toFixed(2)} sq.ft`); logActivity(blockCode, "cutting completed"); setMessage(t.taskCompleted);}} disabled={!started || paused || completed || slabs.length===0}>{t.markComplete}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
+      <div className="task-actions"><button className="primary-btn large" onClick={startProduction} disabled={started || completed}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button>{started && !completed && (paused ? <button className="secondary-btn large" onClick={()=>{setPaused(false); logActivity(blockCode, "cutting resumed"); setMessage(hi ? "कटिंग फिर शुरू हुई।" : "Cutting resumed.");}}>{hi ? "फिर शुरू करें" : "Resume"}</button> : <button className="secondary-btn large" onClick={()=>{setPaused(true); logActivity(blockCode, "cutting paused"); setMessage(hi ? "कटिंग रोकी गई।" : "Cutting paused.");}}>{hi ? "रोकें" : "Pause"}</button>)}<button className="secondary-btn large" onClick={submitProduction} disabled={!started || paused || completed || slabs.length===0}>{hi ? "अनुमोदन के लिए भेजें" : "Submit for approval"}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
       <p className="demo-disclaimer">{t.demoDisclaimer}</p>
     </section>
   </div>;
