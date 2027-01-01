@@ -921,6 +921,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const kind = docKind;
     const reader = new FileReader();
     reader.onload = () => {
+      if (storageMutationBlocked()) return;
       const doc: PurchaseDocument = { id: `DOC-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 100000)}`, kind, name: file.name, dataUrl: String(reader.result || ""), sizeKb: Math.round(file.size / 1024), at: new Date().toISOString() };
       setDrafts(old => old.map(row => row.id === docDraftId ? { ...row, documents: [...(row.documents || []), doc] } : row));
       logActivity(docDraftId, `document attached (${kind}): ${file.name}`);
