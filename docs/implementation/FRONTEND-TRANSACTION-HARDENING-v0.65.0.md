@@ -47,6 +47,11 @@
 The Finance & Inventory workspace now catches browser-storage failures when adding bank statement lines or saving a suggested match. UI state is updated only after `localStorage.setItem` succeeds. If storage is unavailable or full, the user receives an explicit error and the screen does not falsely report that the line or reconciliation was saved. This remains browser-local persistence; it does not provide cross-device synchronization or atomic multi-tab locking.
 
 
+## Sales order product matching (2027-01-01)
+- Dispatch candidates are restricted to the granite named in Order Details and, when supplied, the specified thickness and finish.
+- Ambiguous or unrecognized granite descriptions fail closed instead of selecting unrelated available slabs.
+- Matching-stock availability is calculated only from the order's product criteria; unrelated granite, thickness, finish and reserved slabs are not dispatched.
+
 ## Sales dispatch validation and atomic posting (2027-01-01)
 - A dispatch is rejected when saleable Available slab area is below the requested quantity; no available slabs are marked Dispatched in that case.
 - Whole-slab dispatch records the actual combined slab area in the inventory OUT movement. If that area exceeds the request, the user must confirm before posting.
