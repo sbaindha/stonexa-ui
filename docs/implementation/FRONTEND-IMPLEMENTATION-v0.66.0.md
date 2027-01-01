@@ -18,3 +18,11 @@
 - `npm ci --ignore-scripts --no-audit --no-fund` timed out in this environment.
 - `npm run typecheck` could not complete because dependency installation was incomplete (missing React and other type packages).
 - Production build and automated tests therefore remain unverified; run `npm ci`, `npm run typecheck`, `npm test`, `npm run lint`, and `npm run build` in an environment with a complete install.
+
+
+## Finance account-master and signed amount safeguards (2027-01-01)
+
+- Account codes and names are trimmed and compared case-insensitively with internal whitespace normalized, preventing visually duplicate master records.
+- New opening balances must be finite and non-negative; blank, invalid and negative values are rejected.
+- Currency formatting preserves debit/credit signs, including negative balances and signed bank statement lines, rather than displaying absolute values that can hide the direction of a balance.
+- Multi-tab account conflict resolution now catches browser-storage and malformed-remote-data failures and reports them without pretending the resolution succeeded.
