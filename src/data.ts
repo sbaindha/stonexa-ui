@@ -789,7 +789,7 @@ export type ProductionApprovalSnapshot = {
   waste: Array<{ qty: string; reason: string }>;
   blockCost: number;
   densityKgPerCft: number;
-  processingCosts: { cutting: number; labour: number; polishing: number; consumable: number; wastage: number };
+  processingCosts: { cutting: number; labour: number; polishing: number; consumable: number; electricity: number; other: number; wastage: number };
   submittedAt: string;
 };
 export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; payload?: { page: "stockTransfer" | "stockAdjustment"; row: string[] } | { page: "production"; job: ProductionApprovalSnapshot } };
