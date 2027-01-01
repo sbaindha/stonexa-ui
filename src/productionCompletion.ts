@@ -63,7 +63,7 @@ type StoredProductionSlab = {
 };
 
 /** Publish this job's slabs only after the authorised completion approval. */
-export function syncApprovedProductionSlabs(storage: Storage, jobId: string): number {
+export function syncApprovedProductionSlabs(storage: Storage, jobId: string, snapshot: ProductionCostSnapshot): number {
   let job: { blockCode?: unknown; slabs?: unknown };
   try { job = JSON.parse(storage.getItem("stonexa-production-job-v1") ?? "null") as typeof job; }
   catch { throw new Error("Saved production job data is unreadable. Inventory was not updated."); }
@@ -90,14 +90,30 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string): nu
       rows = parsed as string[][];
     } catch { throw new Error("Slab inventory data is unreadable. Production approval was not completed."); }
   }
-  const mapped = (job.slabs as StoredProductionSlab[]).map(slab => {
+  if (!snapshot || !Number.isFinite(snapshot.totalCost) || snapshot.totalCost <= 0 || !Number.isFinite(snapshot.totalArea) || snapshot.totalArea <= 0) {
+    throw new Error("Approved production cost snapshot is invalid. Inventory was not updated.");
+  }
+  const sourceSlabs = (job.slabs as StoredProductionSlab[]).map(slab => {
+    if (!slab || typeof slab !== "object") throw new Error("A production slab record is invalid. Inventory was not updated.");
     const code = typeof slab.code === "string" ? slab.code : "";
     const length = Number(slab.length), width = Number(slab.width), thickness = Number(slab.thickness);
     const override = Number(slab.saleable);
-    const area = Number.isFinite(override) && override > 0 ? override : length * width;
+    const area = round2(Number.isFinite(override) && override > 0 ? override : length * width);
     if (!code.startsWith("SLB-") || ![length, width, thickness, area].every(value => Number.isFinite(value) && value > 0)) {
       throw new Error("A production slab has invalid identity or dimensions. Inventory was not updated.");
     }
+    return { slab, code, length, width, thickness, area };
+  });
+  const calculatedArea = round2(sourceSlabs.reduce((sum, item) => sum + item.area, 0));
+  if (Math.abs(calculatedArea - round2(snapshot.totalArea)) > 0.01) {
+    throw new Error("Approved production area does not match the saved slab dimensions. Review the job before posting inventory.");
+  }
+  const unitRate = snapshot.totalCost / calculatedArea;
+  let allocated = 0;
+  const mapped = sourceSlabs.map((item, index) => {
+    const { slab, code, length, width, thickness, area } = item;
+    const slabCost = index === sourceSlabs.length - 1 ? round2(snapshot.totalCost - allocated) : round2(area * unitRate);
+    allocated = round2(allocated + slabCost);
     const measurements = slabMeasurements(length, width, thickness);
     const polished = slab.polishing === "Done";
     return [
@@ -108,10 +124,13 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string): nu
       typeof slab.batch === "string" ? slab.batch : "BAT-2026-0048",
       polished ? "Manual" : "—", typeof slab.grade === "string" ? slab.grade : "Standard",
       polished ? "Row-A · Rack A1" : "Cutting · WIP",
-      "₹" + slabCostInr(area).toLocaleString("en-IN"), "₹120",
+      "₹" + slabCost.toFixed(2), "₹" + unitRate.toFixed(4),
       measurements.volumeCft.toFixed(2), Math.round(measurements.weightKg) + " kg",
     ];
   });
+  if (Math.abs(allocated - round2(snapshot.totalCost)) > 0.01) {
+    throw new Error("Finished slab allocation does not reconcile to the approved production total.");
+  }
   const next = [...rows];
   for (const row of mapped) {
     const index = next.findIndex(existing => existing[0] === row[0]);
