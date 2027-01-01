@@ -4653,3 +4653,18 @@ button { font:inherit; }
   body.stonexa-printing-accounting .stonexa-accounting-print-root h2 { color: #111 !important; }
   body.stonexa-printing-accounting .stonexa-accounting-print-root p { color: #444 !important; }
 }
+
+
+/* Hide all interactive accounting controls and entry forms from printed reports. */
+@media print {
+  body.stonexa-printing-accounting .stonexa-accounting-print-root button,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root input,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root select,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root textarea,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .module-form-grid,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .module-notice,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .page-controls,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .master-row-actions {
+    display: none !important;
+  }
+}
