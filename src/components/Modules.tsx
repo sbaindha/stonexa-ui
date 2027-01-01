@@ -482,7 +482,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
           : `Whole slabs will dispatch ${plan.dispatchedArea.toFixed(2)} sq.ft, exceeding the requested ${qty.toFixed(2)} sq.ft. Continue?`)) return;
         const dispKey = "stonexa-module-dispatch-v1";
         const dispRows = readStoredRowsOrSeed(dispKey, (moduleDemo.dispatch?.rows ?? []).map(r => [...r]));
-        const dispatchRow = dispatchRowForSale(dispRows, vals[1] ?? "", vals[5] ?? "");
+        const dispatchRow = dispatchRowForSale(dispRows, vals[0] ?? "", vals[1] ?? "", vals[5] ?? "");
         if (!dispatchRow) {
           setNotice(isHindi ? "इस ग्राहक का एक Pending Dispatch पहले से है या ग्राहक नाम खाली है। पहले उसे पूरा करें।" : "This customer already has a pending dispatch or the customer name is missing. Complete it first.");
           return;
