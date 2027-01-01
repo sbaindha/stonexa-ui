@@ -44,7 +44,7 @@ export function reconcileProductionCostVouchers(
 
   const allocatedAcrossJobs = new Map<string, number>();
   for (const entry of journal.filter(row => row.type === "PRODUCTION_COST_RECONCILIATION")) {
-    const marker = entry.description.match(/\\[ALLOCATIONS:(.*?)\\]$/);
+    const marker = entry.description.match(/\[ALLOCATIONS:(.*?)\]$/);
     if (!marker) continue;
     try {
       const rows = JSON.parse(marker[1]) as ProductionCostVoucherAllocation[];
