@@ -20,5 +20,6 @@
 - Machine running-hour inputs are now present in the Worker production workflow and persist with the local production job.
 - When both stage hours are entered, machine-only cutting/polishing cost and electricity/power units are calculated from configured Machine Master rates and included in the approval cost snapshot.
 - Link machine, electricity, consumable and labour costs to source expense/payment vouchers and reconcile Production Cost Clearing.
+- Automated approval-payload test verifies machine IDs, running hours and stage-wise power units are retained.
 - Run browser-level Worker → Supervisor approval → ledger walkthrough; this has not yet been manually performed.
 - Configure zero-default rates from verified factory records; demo values must not be treated as actual.

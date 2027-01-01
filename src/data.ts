@@ -790,6 +790,7 @@ export type ProductionApprovalSnapshot = {
   blockCost: number;
   densityKgPerCft: number;
   processingCosts: { cutting: number; labour: number; polishing: number; consumable: number; electricity: number; other: number; wastage: number };
+  machineUsage?: { cutting: { machineCode: string; machineName: string; runningHours: number; powerUnits: number }; polishing: { machineCode: string; machineName: string; runningHours: number; powerUnits: number } };
   submittedAt: string;
 };
 export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; payload?: { page: "stockTransfer" | "stockAdjustment"; row: string[] } | { page: "production"; job: ProductionApprovalSnapshot } };
