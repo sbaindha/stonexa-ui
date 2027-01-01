@@ -908,7 +908,7 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
         [yardKey]: JSON.stringify(newYardRows),
         [KEY]: JSON.stringify(nextDrafts),
       }, "purchase.inward", purchaseId);
-    } catch (error) {
+    } catch {
       notify(hi ? "Block Yard, Purchase और Inventory Movement एक साथ सेव नहीं हुए। Inward नहीं किया गया।" : "Block Yard, Purchase and Inventory Movements could not be saved together. Inward was not completed.");
       return;
     }
