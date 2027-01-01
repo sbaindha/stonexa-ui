@@ -13,7 +13,7 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { createJournalEntry, journalEntryForVoucher, postJournalEntriesWithChanges, readJournal, commitInventoryMovementAndJournalWithRows, readInventoryMovements, commitInventoryMovementWithRows } from "../erpTransactions";
+import { createJournalEntry, journalEntryForVoucher, postJournalEntriesWithChanges, readJournal, commitInventoryMovementsAndJournalWithRows, readInventoryMovements, commitInventoryMovementWithRows } from "../erpTransactions";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, salesInvoiceVoucherRowForInvoice, voucherRowForInvoice, salesInvoiceReversalVoucherRowForInvoice, customerReceiptReversalVoucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, applyInvoiceReversalToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, payrollReversalVoucherRowForPayroll, accountingReversalVoucherRow, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, moduleAccountingLockReason, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
@@ -236,7 +236,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       }
     }
     const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;
-    let dispatchPlan: { nextRows: string[][]; area: number; cost: number } | null = null;
+    let dispatchPlan: { nextRows: string[][]; area: number; cost: number; movements: Array<{ sourceId: string; itemId: string; movement: "OUT"; quantity: number; unit: string; from: string; to: string; reason: string }> } | null = null;
     if (editIdx !== null) {
       const lock = moduleAccountingLockReason(page, localRows[editIdx], finalVals);
       if (lock) {
@@ -261,7 +261,14 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
           setNotice(message);
           return;
         }
-        dispatchPlan = { nextRows: plan.nextRows, area: plan.area, cost: plan.cost };
+        dispatchPlan = {
+          nextRows: plan.nextRows, area: plan.area, cost: plan.cost,
+          movements: plan.slabIds.map(slabId => {
+            const slab = inventoryRows.find(row => row[0] === slabId);
+            return { sourceId: vals[0], itemId: slabId, movement: "OUT" as const, quantity: 1, unit: "slab",
+              from: slab?.[10] || "Finished Stock", to: vals[1] || "Customer", reason: `Sales dispatch ${vals[0]}` };
+          }),
+        };
       }
     }
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
@@ -344,11 +351,11 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         ],
       });
       try {
-        commitInventoryMovementAndJournalWithRows(
+        commitInventoryMovementsAndJournalWithRows(
           window.localStorage,
           "stonexa-module-slabInventory-v1",
           dispatchPlan.nextRows,
-          { sourceId: saleId, itemId: "SLAB-STOCK-AGGREGATE", movement: "OUT", quantity: dispatchPlan.area, unit: "sqft", reason: `Sales dispatch to ${vals[1] ?? "customer"}` },
+          dispatchPlan.movements,
           journal,
           {
             [storageKey]: JSON.stringify(nextSalesRows),
