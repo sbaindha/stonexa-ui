@@ -338,8 +338,16 @@ export function normalizeSlabRow(row: string[]): string[] {
     const m = slabMeasurements(nums[0], nums[1], thick);
     out[13] = m.volumeCft.toFixed(2);
     out[14] = Math.round(m.weightKg) + " kg";
-    const rate = parseFloat((out[12] ?? "").replace(/[^0-9.]/g, "")) || 120;
-    out[11] = "₹" + slabCostInr(m.area, rate).toLocaleString("en-IN");
+    const rate = parseFloat((out[12] ?? "").replace(/[^0-9.]/g, ""));
+    const existingCost = parseFloat((out[11] ?? "").replace(/[^0-9.]/g, ""));
+    if (rate > 0) {
+      out[11] = "₹" + slabCostInr(m.area, rate).toLocaleString("en-IN");
+    } else if (existingCost > 0) {
+      out[12] = "₹" + (existingCost / m.area).toFixed(2);
+    } else {
+      out[12] = "₹120";
+      out[11] = "₹" + slabCostInr(m.area, 120).toLocaleString("en-IN");
+    }
   }
   return out;
 }
@@ -725,10 +733,14 @@ export function computeYield(producedArea: number, leftoverArea: number, wasteKg
 }
 
 export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
-  return Math.round(rows.filter(r => r[5] === "Available").reduce((sum, r) => {
+  const value = rows.filter(r => r[5] === "Available").reduce((sum, r) => {
+    const storedCost = parseFloat((r[11] ?? "").replace(/[^0-9.]/g, ""));
+    if (Number.isFinite(storedCost) && storedCost > 0) return sum + storedCost;
     const nums = (r[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
-    return sum + (nums.length >= 2 ? nums[0] * nums[1] : 0);
-  }, 0) * ratePerSqFt);
+    const area = nums.length >= 2 ? nums[0] * nums[1] : 0;
+    return sum + area * ratePerSqFt;
+  }, 0);
+  return Math.round(value);
 }
 
 // ---- v0.6 approvals + granular permissions ----

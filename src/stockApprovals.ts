@@ -1,4 +1,4 @@
-import { createInventoryMovementEntry, commitStorageTransaction, readInventoryMovements } from "./erpTransactions";
+import { createInventoryMovementEntry, commitStorageTransaction, readInventoryMovements, createJournalEntry, postJournalEntriesWithChanges } from "./erpTransactions";
 import type { Approval } from "./data";
 
 const APPROVAL_KEY = "stonexa-approvals-v1";
@@ -39,6 +39,7 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
   let to = "";
   let movement: "IN" | "OUT" | "ADJUST" = "ADJUST";
   let reason: string;
+  let adjustmentCost = 0;
   if (page === "stockTransfer") {
     from = (row[2] ?? "").trim(); to = (row[3] ?? "").trim();
     if (!from || !to || from === to) throw new Error("Transfer requires different From and To locations.");
@@ -72,15 +73,17 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
     const blockRows = readRows(storage, blockKey, []); const slabRows = readRows(storage, slabKey, []);
     const bi = blockRows.findIndex(item => item[0] === itemId); const si = slabRows.findIndex(item => item[0] === itemId);
     if (delta === -1) {
-      if (si >= 0) { slabRows[si] = [...slabRows[si]]; slabRows[si][5] = "Written Off"; from = slabRows[si][10] || "Unspecified"; changes[slabKey] = JSON.stringify(slabRows); }
-      else if (bi >= 0) { blockRows[bi] = [...blockRows[bi]]; blockRows[bi][5] = "Written Off"; from = blockRows[bi][4] || "Unspecified"; changes[blockKey] = JSON.stringify(blockRows); }
+      if (si >= 0) { slabRows[si] = [...slabRows[si]]; adjustmentCost = Number((slabRows[si][11] ?? "").replace(/[^0-9.]/g, "")); slabRows[si][5] = "Written Off"; from = slabRows[si][10] || "Unspecified"; changes[slabKey] = JSON.stringify(slabRows); }
+      else if (bi >= 0) { blockRows[bi] = [...blockRows[bi]]; adjustmentCost = Number((blockRows[bi][7] ?? "").replace(/[^0-9.]/g, "")); blockRows[bi][5] = "Written Off"; from = blockRows[bi][4] || "Unspecified"; changes[blockKey] = JSON.stringify(blockRows); }
       else throw new Error("Item " + itemId + " was not found in Block Yard or Slab Inventory.");
+      if (!Number.isFinite(adjustmentCost) || adjustmentCost <= 0) throw new Error("A stock write-off requires a positive recorded item cost before approval.");
       movement = "OUT"; reason = "Approved stock write-off: " + (row[3] ?? "Adjustment");
     } else if (delta === 1) {
       if (bi >= 0 || si >= 0) throw new Error("Positive adjustment item ID already exists in inventory.");
       const type = (row[6] ?? "").trim(); const granite = (row[7] ?? "").trim(); const dimensions = (row[8] ?? "").trim();
       const location = (row[10] ?? "").trim(); const cost = Number((row[11] ?? "").replace(/[^0-9.]/g, ""));
       if (!granite || !dimensions || !location || !Number.isFinite(cost) || cost <= 0) throw new Error("New inventory item requires granite, dimensions, location and a positive cost.");
+      adjustmentCost = cost;
       if (type === "Block") {
         const weight = (row[12] ?? "").trim();
         if (!(Number(weight.replace(/[^0-9.]/g, "")) > 0)) throw new Error("A new block requires a positive weight.");
@@ -110,5 +113,18 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
   stockRows.push([movementId(), new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }), itemId, from || "—", to || (page === "stockAdjustment" ? "Write-off" : "—"), "1 pc", approval.entity]);
   changes[stockMovementKey] = JSON.stringify(stockRows);
   changes[APPROVAL_KEY] = JSON.stringify(approvals.map(item => item.id === approvalId ? { ...item, status } : item));
-  commitStorageTransaction(storage, changes, page === "stockTransfer" ? "stock.transfer.approve" : "stock.adjustment.approve", approval.entity);
+  if (page === "stockAdjustment") {
+    const positive = movement === "IN";
+    const journal = createJournalEntry({
+      sourceId: approval.entity + ":STOCK-ADJUSTMENT", sourceModule: "inventory", type: "STOCK_ADJUSTMENT",
+      date: new Date().toISOString().slice(0, 10),
+      description: reason,
+      lines: positive
+        ? [{ account: "Inventory", debit: adjustmentCost, credit: 0 }, { account: "Stock Adjustment Gain", debit: 0, credit: adjustmentCost }]
+        : [{ account: "Inventory Write-off Expense", debit: adjustmentCost, credit: 0 }, { account: "Inventory", debit: 0, credit: adjustmentCost }],
+    });
+    postJournalEntriesWithChanges(storage, [journal], changes, "stock.adjustment.approve.with-accounting", approval.entity);
+  } else {
+    commitStorageTransaction(storage, changes, "stock.transfer.approve", approval.entity);
+  }
 }

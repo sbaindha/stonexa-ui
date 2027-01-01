@@ -128,10 +128,13 @@ describe("v0.6 costing + permissions", () => {
     expect(computeYield(400, 50, 2500)).toBe(80); // waste area = 50
     expect(computeYield(0, 0, 0)).toBe(0);
   });
-  it("stock valuation counts available slab area only", () => {
+  it("stock valuation uses recorded slab cost and falls back to area × rate", () => {
     const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available"], ["SLB-2", "G", "F", "10 × 4 ft", "18 mm", "Dispatched"]];
     expect(stockValuation(rows)).toBe(6000);
     expect(stockValuation(rows, 100)).toBe(5000);
+    const costed = [["SLB-3", "G", "F", "10 × 5 ft", "18 mm", "Available", "", "", "", "", "", "₹6,200", "₹124"]];
+    expect(stockValuation(costed)).toBe(6200);
+    expect(stockValuation([...costed, ["SLB-4", "G", "F", "5 × 4 ft", "18 mm", "QC Pending", "", "", "", "", "", "₹2,000"]])).toBe(6200);
   });
   it("permissions: delete owner-only, approve owner/supervisor, operator limited", () => {
     expect(canDo("owner", "accounting", "delete")).toBe(false);
@@ -593,6 +596,9 @@ describe("slab inventory deep-check (v0.24)", () => {
     expect(out[11]).toBe("₹7,200");
     const short = normalizeSlabRow(["SLB-1","G","F","10 × 5 ft","18 mm","Available"]);
     expect(short.length).toBe(15);
+    const manuallyCosted = normalizeSlabRow(["SLB-2","G","Mirror Gloss","10 × 5 ft","18 mm","QC Pending","","","","A","Rack B1","₹6,200"]);
+    expect(manuallyCosted[11]).toBe("₹6,200");
+    expect(Number(manuallyCosted[12].replace(/[^0-9.]/g, ""))).toBeGreaterThan(0);
   });
 });
 
