@@ -1,31 +1,47 @@
-# Stonexa ERP — Change History PR #26–#49
+# Stonexa ERP — Change History PR #26–#58
 
-Concise index of material merged work. This is not a substitute for reviewing the PR diff or current source.
+Concise index of material merged work. PR #44 is currently open and is not included in the merged release baseline.
 
 | PR | Area | Delivered change |
 |---:|---|---|
-| #26 | Accounting | Accounting workspace foundations: voucher register, account-wise ledger and selected purchase, sales, payroll and inventory integrations |
-| #27 | Navigation/UI | Split Accounting into dedicated pages instead of one tab-only page |
-| #28 | Purchase UX | Simplified General Purchase form |
-| #29 | Supplier advances | Improved advance reversal safety |
-| #30 | Block Purchase | Linked journal reversal handling |
-| #31 | Purchase reconciliation | Improved purchase/transporter voucher reconciliation |
-| #32 | Sales | Integrated Sales Invoice and Receipt posting |
-| #33 | Dispatch | Added dispatch stock-out and COGS accounting with validation |
-| #34 | Payroll | Made payroll voucher identity period-specific |
-| #35 | Sales GST | Separated taxable sales revenue and output GST payable |
-| #36 | Data integrity | Protected posted invoices, paid payroll and dispatched sales from unsafe edits/deletes |
-| #37–#44 | Other fixes | Refer to individual PRs and repository history; no unverified consolidated claim is made here |
-| #45 | Sales GST | Fixed GST aggregation when a pending invoice is first issued, avoiding missed/duplicate aggregation |
-| #46 | Payroll precision | Preserved paise in payroll voucher/reversal amounts and tightened journal mapping tolerance |
-| #47 | Expense reversal | Preserved paise in expense reversal vouchers |
-| #48 | Numbering | Validated document numbers against expected series and record year |
-| #49 | Journal reversal | Prevented multiple reversals of the same original journal entry, including batch posting paths |
+| #26 | Accounting | Central voucher register and account-wise ledger foundations with selected purchase, sales, payroll and inventory integrations. |
+| #27 | Navigation/UI | Split Accounting into dedicated pages instead of a single tab-only workspace. |
+| #28 | Purchase UX | Simplified General Purchase form. |
+| #29 | Supplier advances | Improved advance reversal safety. |
+| #30 | Block Purchase | Linked journal reversal handling. |
+| #31 | Purchase reconciliation | Improved purchase/transporter voucher reconciliation. |
+| #32 | Sales | Integrated Sales Invoice and Receipt posting. |
+| #33 | Dispatch | Added dispatch stock-out and COGS accounting with stock/cost validation. |
+| #34 | Payroll | Made payroll voucher identity period-specific. |
+| #35 | Sales GST | Separated taxable sales revenue and output GST payable. |
+| #36 | Data integrity | Protected posted invoices, paid payroll and dispatched sales from unsafe edits/deletes. |
+| #37 | Sales cancellation | Added invoice cancellation with credit-note, GST, receipt and ledger reversals. |
+| #38 | Payroll accounting | Posted gross salary expense, deductions payable and net cash correctly in an atomic localStorage transaction. |
+| #39 | Manual vouchers | Made voucher, party ledger and journal posting atomic; added controlled reversal workflow. |
+| #40 | Print/PDF | Fixed print page orientation and improved Supplier Bill PDF layout and popup-blocked feedback. |
+| #41 | Payroll reversal | Added safe reversal of paid payroll with gross, deductions and net-pay accounting. |
+| #42 | Sales receipts | Captured actual payment date, mode and reference for paid invoices and receipt reversals. |
+| #43 | Document numbering | Corrected historical document years and repaired duplicate numbers within series/year. |
+| #44 | Sales invoice UX | **Open PR, not merged:** clarifies that entered invoice amount is taxable amount before GST. |
+| #45 | Sales GST | Fixed GST aggregation when a pending invoice is first issued, avoiding missed or repeated aggregation. |
+| #46 | Payroll precision | Preserved paise in payroll voucher/reversal amounts and tightened journal mapping tolerance. |
+| #47 | Expense reversal | Preserved paise in expense reversal vouchers. |
+| #48 | Numbering | Validated document numbers against expected series and record year. |
+| #49 | Journal reversal | Prevented multiple reversals of the same original journal entry, including batch posting paths. |
+| #50 | Documentation | Added architecture, roadmap, page inventory, role navigation, current-state, accounting-state and testing documentation. |
+| #51 | Accounting print | Added dedicated Accounting page print/PDF layout and removed conflicting global page orientation behavior. |
+| #52 | Accounting print | Hid interactive controls and form elements from Accounting print output. |
+| #53 | Voucher Register | Improved A4 landscape Voucher Register PDF layout and column readability. |
+| #54 | General Purchase | Added Print/PDF support to the General Purchase Register. |
+| #55 | Party Ledger | Improved Supplier/Transporter Ledger PDF layout, column sizing and multi-page table behavior. |
+| #56 | Generic registers | Added Print/PDF output for generic module registers, including all filtered/sorted records rather than only the visible page. |
+| #57 | Audit Log | Added Audit Log Print/PDF output with a dedicated print layout. |
+| #58 | Master Data | Added Master Data Print/PDF output for all records in the active category, respecting search and status filters. |
 
-## Verification notes
-- PR #49 merged as `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`.
-- PR #49 branch CI, Source ZIP and PR deployment workflows completed successfully before merge.
-- Main post-merge CI run `53074677096`: success.
-- Main GitHub Pages deployment run `53074677088`: success.
-- PR CI success and main post-merge deployment are recorded separately.
-- This document does not assert manual browser verification.
+## Verification and limitations
+- PRs #26–#43 and #45–#58 are merged; PR #44 remains open.
+- PR #58 merge commit: `aa3610cdec5619bf2c71be9b6a5df3636e61502a`.
+- PR #58 branch CI, Source ZIP and PR deployment completed successfully before merge.
+- Main post-merge CI and GitHub Pages deployment for PR #58 were still running when this document was prepared; verify their final results in GitHub Actions.
+- Print actions and styles are implemented for the listed areas. Browser Print Preview / Save as PDF visual verification across browsers and long multi-page data remains a manual check.
+- Browser-local data and workflows are not equivalent to a server-backed multi-user ERP.

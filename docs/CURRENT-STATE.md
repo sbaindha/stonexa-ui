@@ -1,6 +1,6 @@
 # Stonexa ERP — Current Project State
 
-**Source reviewed:** GitHub `main`, commit `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`  
+**Source reviewed:** GitHub `main`, commit `aa3610cdec5619bf2c71be9b6a5df3636e61502a`  
 **Package version:** `0.70.0`  
 **Scope:** Frontend repository review; not a production-readiness certification.
 
@@ -8,15 +8,17 @@
 - Frontend: React 18, TypeScript and Vite.
 - Tests: Vitest. Scripts for typecheck, lint and production build are defined in `package.json`.
 - Application source: `src/`; project documentation: `docs/`.
-- The reviewed transaction/accounting workflows persist records in browser localStorage. They do not provide server-side transaction guarantees or cross-device synchronization.
+- Reviewed transaction/accounting workflows persist records in browser localStorage. They do not provide server-side transaction guarantees or cross-device synchronization.
 
 ## Implemented frontend capabilities evidenced by source and merged changes
 ### Factory and business
 - Factory, production, inventory, purchase and business workspaces are present.
 - General Purchase has accounting/inventory integration, payment/advance lifecycle and reversal handling.
 - Block Purchase has calculation and supplier/transporter bill workflows documented in historical step records.
-- Sales invoice posting separates taxable revenue and output GST; receipts use the gross invoice amount.
+- Sales invoice posting separates taxable revenue and output GST; receipts use the gross invoice amount and capture payment metadata.
 - Supported sales dispatch posts stock-out and COGS and validates stock/cost prerequisites.
+- Sales invoice cancellation creates credit-note and related accounting/GST/receipt reversals.
+- Payroll posting separates gross salary expense, deductions payable and net cash; payroll reversal reverses all three components.
 - Payroll voucher identity includes pay period; payroll voucher and reversal amounts preserve paise precision.
 - Unsafe edits/deletes of posted invoices, paid payroll records and dispatched sales records are guarded where no supported reversal workflow exists.
 
@@ -25,8 +27,14 @@
 - Central journal and inventory movement records are browser-local and append-oriented.
 - Journal validation checks minimum line count, non-negative amounts, no simultaneous debit/credit on a line and equal debit/credit totals.
 - Reversal entries retain references and swap debit/credit sides. A second reversal of the same original journal entry is rejected.
-- Document numbers are validated against expected series and record year.
+- Document numbers are validated against expected series and record year; historical years and legacy duplicate numbers have repair handling.
 - Selected purchase, sales, payroll, expense/voucher and dispatch workflows are integrated; universal coverage of every module action is not established.
+
+### Print/PDF and export
+- Print/PDF support exists for Accounting pages, Voucher Register, General Purchase Register, Supplier/Transporter Ledger, generic module registers, Audit Log and Master Data.
+- Generic module and Master Data print views include the full filtered/sorted dataset, not only the current pagination slice.
+- CSV export exists in selected registers and workspaces.
+- Browser print-preview visual accuracy, long multi-page rendering and cross-browser output still require manual verification.
 
 ## Not completed / limitations
 1. Browser-local data does not synchronize automatically across devices, browsers, users or factories.
@@ -38,14 +46,13 @@
 7. Bank matching suggestions are advisory and do not prove settlement.
 8. Full per-slab reconciliation across reservation, production consumption, remnants, transfers and dispatch remains a verification requirement.
 9. Browser backup is not centralized, scheduled or tamper-proof server backup.
-10. Print/PDF output accuracy and visual rendering require a dedicated browser-level audit.
+10. Print/PDF automated build success does not prove visual correctness in real browser print preview.
 11. CI does not prove real-browser, mobile responsive or physical-device behavior.
 
 ## Verification status
-- PR #49 duplicate-reversal protection passed PR CI, Source ZIP and PR deployment workflows before merge.
-- PR #49 merged as `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`.
-- Main post-merge CI run `53074677096`: success.
-- Main GitHub Pages deployment run `53074677088`: success.
+- PR #58 merged as `aa3610cdec5619bf2c71be9b6a5df3636e61502a`.
+- PR #58 branch CI, Source ZIP and PR deployment completed successfully before merge.
+- Main post-merge CI and GitHub Pages deployment were still running at the time of this update; confirm final outcomes in GitHub Actions.
 - Historical reports retain their original test scope and limitations; see [testing](./testing/).
 
 ## Update policy

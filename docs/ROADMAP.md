@@ -1,6 +1,6 @@
 # Stonexa ERP — Current Development Roadmap
 
-**Status baseline:** `main` commit `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`, package `0.70.0`.
+**Status baseline:** `main` commit `aa3610cdec5619bf2c71be9b6a5df3636e61502a`, package `0.70.0`.
 
 This current status supersedes the original Step 1-only progress summary. Older versioned records remain historical snapshots.
 
@@ -14,9 +14,9 @@ This current status supersedes the original Step 1-only progress summary. Older 
 | Accounting workspace | Separate pages and central journal/ledger views implemented | Verify every source workflow, opening balances, reports and period controls |
 | Sales invoice/receipt posting | Supported flows implemented | Audit all status transitions, cancellation, refunds and credit/debit notes |
 | Sales dispatch stock/COGS | Supported dispatch flow implemented | Verify edit/cancel/reversal and per-slab allocation paths |
-| Payroll | Period-specific vouchers and paise precision implemented | Full payroll-period, payment, reversal and statutory deduction audit |
-| Document numbering | Series/year validation implemented | Cross-device uniqueness requires backend |
-| Print/PDF and exports | Some functions exist | Dedicated output accuracy and browser PDF audit pending |
+| Payroll | Gross/deduction/net posting, period-specific vouchers and paise precision implemented | Full payroll-period, payment, reversal and statutory deduction audit |
+| Document numbering | Series/year validation and legacy duplicate repair implemented | Cross-device uniqueness requires backend |
+| Print/PDF and exports | Print actions/layouts implemented for key registers and Master Data | Browser visual QA, multi-page/large dataset and cross-browser checks pending |
 | Security | Frontend checks and role restrictions exist | Server-side authorization and security review pending |
 | Automated tests | Vitest and GitHub CI workflows exist | Expand integration coverage and record main CI evidence |
 | Backend/database | Deferred | API, PostgreSQL, migrations, server transactions and authentication |
@@ -24,7 +24,7 @@ This current status supersedes the original Step 1-only progress summary. Older 
 
 ## Priority order
 1. Complete accounting source-to-journal mapping; test create/edit/settle/cancel/reverse paths.
-2. Audit Print/PDF and CSV/export against filters, totals, columns and page layout.
+2. Perform browser-level Print/PDF visual QA against filters, totals, columns, page breaks and long multi-page registers.
 3. Reconcile inventory movement history with slab/block balances, production consumption, transfers, remnants and dispatch.
 4. Update current user guides for active modules and roles.
 5. Expand browser-level and responsive/device test coverage.
