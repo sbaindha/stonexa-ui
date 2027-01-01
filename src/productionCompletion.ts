@@ -1,4 +1,4 @@
-import { createJournalEntry, postJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
+import { commitInventoryMovementsWithChanges, commitStorageTransaction, createJournalEntry, postJournalEntry, readInventoryMovements, readJournal, type JournalEntry } from "./erpTransactions";
 import { moduleDemo, slabMeasurements, type ProductionCostSnapshot } from "./data";
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -135,13 +135,52 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string, sna
   if (Math.abs(allocated - approvedTotalCost) > 0.01) {
     throw new Error("Finished slab allocation does not reconcile to the approved production total.");
   }
+  const uniqueCodes = new Set<string>();
+  for (const row of mapped) {
+    if (uniqueCodes.has(row[0])) throw new Error(`Duplicate production slab ID: ${row[0]}.`);
+    uniqueCodes.add(row[0]);
+  }
   const next = [...rows];
   for (const row of mapped) {
     const index = next.findIndex(existing => existing[0] === row[0]);
-    if (index >= 0) { if (next[index][5] !== "Dispatched") next[index] = row; }
-    else next.push(row);
+    if (index >= 0) {
+      const existing = next[index];
+      if (existing[6] !== jobId) throw new Error(`Slab ${row[0]} already belongs to another or unknown production job.`);
+      if (existing[5] !== "Dispatched") {
+        const updated = [...existing];
+        updated[11] = row[11];
+        updated[12] = row[12];
+        updated[13] = row[13];
+        updated[14] = row[14];
+        next[index] = updated;
+      }
+    } else next.push(row);
   }
-  storage.setItem(key, JSON.stringify(next));
+  const movementRows = readInventoryMovements(storage);
+  const pendingMovements: Array<{ sourceId: string; itemId: string; movement: "IN"; quantity: number; unit: string; from: string; to: string; reason: string }> = [];
+  for (const row of mapped) {
+    const sourceId = `${jobId}:PRODUCTION-OUTPUT:${row[0]}`;
+    const existing = movementRows.find(movement => movement.sourceId === sourceId && movement.itemId === row[0] && movement.movement === "IN");
+    if (existing) {
+      if (existing.quantity !== 1 || existing.unit !== "pc" || existing.from !== "Production" || existing.to !== row[10]) {
+        throw new Error(`Production output movement for ${row[0]} does not match the approved production record.`);
+      }
+      if (movementRows.some(movement => movement.reverses === existing.id)) {
+        throw new Error(`Production output movement for ${row[0]} was reversed; review inventory before re-approving.`);
+      }
+    } else {
+      if (movementRows.some(movement => movement.sourceId === sourceId && movement.itemId === row[0])) {
+        throw new Error(`Production output movement for ${row[0]} has an inconsistent existing ledger entry.`);
+      }
+      pendingMovements.push({
+        sourceId, itemId: row[0], movement: "IN", quantity: 1, unit: "pc",
+        from: "Production", to: row[10], reason: `Approved production output ${jobId}`,
+      });
+    }
+  }
+  const changes = { [key]: JSON.stringify(next) };
+  if (pendingMovements.length > 0) commitInventoryMovementsWithChanges(storage, changes, pendingMovements);
+  else commitStorageTransaction(storage, changes, "production.inventory.sync", jobId);
   return mapped.length;
 }
 
