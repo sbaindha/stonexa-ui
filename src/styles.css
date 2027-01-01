@@ -4837,3 +4837,19 @@ button { font:inherit; }
   body.stonexa-printing-module-register .module-print-only thead { display: table-header-group !important; }
   body.stonexa-printing-module-register .module-print-only tr { break-inside: avoid !important; page-break-inside: avoid !important; }
 }
+
+
+@media print {
+  @page { size: A4 portrait; margin: 12mm; }
+  body.stonexa-printing-audit-log * { visibility: hidden !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root,
+  body.stonexa-printing-audit-log .audit-log-print-root * { visibility: visible !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root { position: absolute !important; inset: 0 auto auto 0 !important; width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; color: #111 !important; background: #fff !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root button { display: none !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root .module-table-wrap { overflow: visible !important; max-height: none !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root table { width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; font-size: 8pt !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root th, body.stonexa-printing-audit-log .audit-log-print-root td { color: #111 !important; border: 1px solid #999 !important; padding: 5px !important; overflow-wrap: anywhere !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root thead { display: table-header-group !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+  body.stonexa-printing-audit-log .audit-log-print-root .panel { box-shadow: none !important; border: 0 !important; }
+}
