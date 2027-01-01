@@ -27,12 +27,15 @@ function parseSequence(value: string, series: string, year: string): number {
 export function assignDocumentNumber<T extends NumberedRecord>(
   storage: Storage, record: T, series: string, existing: T[] = []
 ): T {
-  if (record.documentNo && !existing.some(row => row.id !== record.id && row.documentNo === record.documentNo)) return record;
-  if (record.documentNo) record = { ...record, documentNo: undefined };
   const year = yearOf(record);
+  const expectedPattern = new RegExp(`^${series}-${year}-(\\d+)$`);
+  const validExisting = Boolean(record.documentNo && expectedPattern.test(record.documentNo));
+  const uniqueExisting = Boolean(record.documentNo && !existing.some(row => row.id !== record.id && row.documentNo === record.documentNo));
+  if (validExisting && uniqueExisting) return record;
+  if (record.documentNo) record = { ...record, documentNo: undefined };
   const key = `${series}:${year}`;
   const state = readSequences(storage);
-  const highestExisting = existing.reduce((max, row) => Math.max(max, parseSequence(row.documentNo || "", series, year)), 0);
+  const highestExisting = existing.reduce((max, row) => Math.max(max, yearOf(row) === year ? parseSequence(row.documentNo || "", series, year) : 0), 0);
   const next = Math.max(Number(state[key]) || 0, highestExisting) + 1;
   const documentNo = `${series}-${year}-${String(next).padStart(4, "0")}`;
   storage.setItem(SEQUENCE_KEY, JSON.stringify({ ...state, [key]: next }));
@@ -49,9 +52,13 @@ export function assignDocumentNumbers<T extends NumberedRecord>(
   const needsNumbering: Array<{ record: T; index: number }> = [];
   for (const item of ordered) {
     const series = seriesFor(item.record);
-    const key = `${series}:${yearOf(item.record)}:${item.record.documentNo || ""}`;
-    if (!item.record.documentNo) {
-      needsNumbering.push(item);
+    const year = yearOf(item.record);
+    const key = `${series}:${year}:${item.record.documentNo || ""}`;
+    const validNumber = Boolean(item.record.documentNo && new RegExp(`^${series}-${year}-(\\d+)$`).test(item.record.documentNo));
+    if (!validNumber) {
+      const unnumbered = { ...item.record, documentNo: undefined } as T;
+      next[item.index] = unnumbered;
+      needsNumbering.push({ record: unnumbered, index: item.index });
     } else if (seen.has(key)) {
       const unnumbered = { ...item.record, documentNo: undefined } as T;
       next[item.index] = unnumbered;
