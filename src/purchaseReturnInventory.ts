@@ -66,7 +66,7 @@ export function planPurchaseReturnInventoryMovements<T extends ReturnIdentity>(
     }
     const baseSourceId = `${purchaseId}:PURCHASE-RETURN:${ret.id}`;
     const sourceId = movements.some(row => row.sourceId === baseSourceId && row.itemId === itemId && row.movement === "OUT")
-      ? `${baseSourceId}:REVISION:${Date.now()}:${index}`
+      ? `${baseSourceId}:REVISION:${Date.now()}:${movements.length}:${index}`
       : baseSourceId;
     const movement = createInventoryMovementEntry({
       sourceId, itemId, movement: "OUT", quantity, unit: "TON",
