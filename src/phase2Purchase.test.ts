@@ -262,6 +262,26 @@ describe("planPhase2Vouchers", () => {
     expect(actions.slice(2).map(a => a.amount)).toEqual([14760, 120]);
   });
 
+  it("reverses and reposts an edited purchase return voucher", () => {
+    const oldReturn = { id: "RET-EDIT", date: "2026-01-05", blockId: "B1", weightTon: "2", amount: "2000", reason: "Broken block", accountingVoucherId: "JV-RET-OLD" };
+    const nextReturn = { ...oldReturn, weightTon: "3", amount: "3000" };
+    const actions = planPhase2Vouchers({ ...empty(), purchaseReturns: [oldReturn] }, { ...empty(), purchaseReturns: [nextReturn] });
+    expect(actions.map(action => [action.kind, action.action, action.existingVoucherId, action.amount])).toEqual([
+      ["return", "reverse", "JV-RET-OLD", 2000],
+      ["return", "post", undefined, 3000],
+    ]);
+  });
+
+  it("reverses and reposts an edited supplier note voucher", () => {
+    const oldNote = { id: "NOTE-EDIT", kind: "CREDIT" as const, number: "CN-EDIT", date: "2026-01-06", amount: "1000", reason: "Credit", accountingVoucherId: "JV-NOTE-OLD" };
+    const nextNote = { ...oldNote, amount: "1500" };
+    const actions = planPhase2Vouchers({ ...empty(), supplierNotes: [oldNote] }, { ...empty(), supplierNotes: [nextNote] });
+    expect(actions.map(action => [action.kind, action.action, action.existingVoucherId, action.amount])).toEqual([
+      ["credit-note", "reverse", "JV-NOTE-OLD", 1000],
+      ["credit-note", "post", undefined, 1500],
+    ]);
+  });
+
   it("posts return, credit-note and debit-note specs with the correct AP direction", () => {
     const ret = { id: "RET-9", date: "2026-01-11", blockId: "B1", weightTon: "1", amount: "1500", reason: "Damage" };
     const credit = { id: "NOTE-9", kind: "CREDIT" as const, number: "CN-9", date: "2026-01-12", amount: "700", reason: "Rate diff" };
