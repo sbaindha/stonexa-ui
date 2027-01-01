@@ -188,6 +188,8 @@ describe("v0.6 costing + permissions", () => {
     expect(isDownstreamLockedRecord("invoices", ["INV-1", "Customer", "100", "Issued"])).toBe(true);
     expect(isDownstreamLockedRecord("invoices", ["INV-2", "Customer", "100", "Pending"])).toBe(false);
     expect(isDownstreamLockedRecord("stockTransfer", ["TRF-1", "SLB-1", "Rack A", "Rack B", "01 Jan 2027", "Owner", "Pending", "Pending"])).toBe(true);
+    expect(isDownstreamLockedRecord("stockAdjustment", ["ADJ-1", "01 Jan 2027", "SLB-1", "Damage", "-1 pc", "Pending"])).toBe(true);
+    expect(isDownstreamLockedRecord("stockAdjustment", ["ADJ-2", "01 Jan 2027", "SLB-2", "Count", "+1 pc", "Draft"])).toBe(false);
   });
   it("permissions: delete owner-only, approve owner/supervisor, operator limited", () => {
     expect(canDo("owner", "accounting", "delete")).toBe(false);
