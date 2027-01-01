@@ -258,6 +258,28 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       showToast(isHindi ? "Transfer approval भेजा।" : "Transfer submitted for approval.");
       return;
     }
+    if (page === "stockAdjustment") {
+      const previousAdjustment = editIdx === null ? undefined : localRows[editIdx];
+      if (previousAdjustment && ["Approved", "Posted"].includes(previousAdjustment[5] ?? "")) {
+        setNotice(isHindi ? "Approved adjustment रिकॉर्ड लॉक है। Correction के लिए reversal प्रक्रिया अपनाएँ।" : "Approved adjustment records are locked. Use a reversal process for corrections.");
+        return;
+      }
+      const adjustmentVals = [...finalVals];
+      adjustmentVals[5] = "Draft";
+      const nextAdjustmentRows = editIdx === null ? [...localRows, adjustmentVals] : localRows.map((row, index) => index === editIdx ? adjustmentVals : row);
+      try {
+        commitStorageTransaction(window.localStorage, { [storageKey]: JSON.stringify(nextAdjustmentRows) }, "stock.adjustment.draft.save", adjustmentVals[0]);
+      } catch (error) {
+        setNotice((isHindi ? "Adjustment draft सेव नहीं हुआ। " : "Adjustment draft could not be saved. ") + (error instanceof Error ? error.message : ""));
+        return;
+      }
+      setLocalRows(nextAdjustmentRows);
+      logActivity(adjustmentVals[0] || page, "stock adjustment saved as draft");
+      setFormOpen(false);
+      setNotice(isHindi ? "Adjustment Draft के रूप में सेव हुआ। Inventory quantity नहीं बदली; item-level stock mapping के बाद ही posting होगी।" : "Adjustment saved as Draft. Inventory quantity was not changed; posting requires an item-level stock mapping.");
+      showToast(isHindi ? "Adjustment draft सेव हुआ।" : "Adjustment draft saved.");
+      return;
+    }
     if (page === "invoices") {
       const previousInvoice = editIdx === null ? undefined : localRows[editIdx];
       const previousStatus = previousInvoice?.[3] ?? "";
@@ -578,10 +600,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
       const orow = orderRowForQuotation(salesRows, vals, today);
       if (orow) writeStoredRows("stonexa-module-sales-v1", [...salesRows, orow]);
-    } else if (page === "stockAdjustment") {
-      createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""));
 
-    }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice); showToast(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
   };
