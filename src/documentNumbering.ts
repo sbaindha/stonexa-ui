@@ -35,7 +35,7 @@ export function assignDocumentNumber<T extends NumberedRecord>(
   if (record.documentNo) record = { ...record, documentNo: undefined };
   const key = `${series}:${year}`;
   const state = readSequences(storage);
-  const highestExisting = existing.reduce((max, row) => Math.max(max, parseSequence(row.documentNo || "", series, year)), 0);
+  const highestExisting = existing.reduce((max, row) => Math.max(max, yearOf(row) === year ? parseSequence(row.documentNo || "", series, year) : 0), 0);
   const next = Math.max(Number(state[key]) || 0, highestExisting) + 1;
   const documentNo = `${series}-${year}-${String(next).padStart(4, "0")}`;
   storage.setItem(SEQUENCE_KEY, JSON.stringify({ ...state, [key]: next }));
