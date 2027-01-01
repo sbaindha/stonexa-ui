@@ -775,7 +775,16 @@ export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
 }
 
 // ---- v0.6 approvals + granular permissions ----
-export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; payload?: { page: "stockTransfer" | "stockAdjustment"; row: string[] } };
+export type ProductionApprovalSnapshot = {
+  jobId: string; batch: string; blockCode: string; granite: string; machine: string; operator: string;
+  slabs: Array<{ code: string; length: string; width: string; thickness: string; grade: string; polishing: string; qc: string; saleable?: string }>;
+  leftovers: Array<{ id: string; size: string; note: string; block: string; thickness: string }>;
+  waste: Array<{ qty: string; reason: string }>;
+  blockCost: number;
+  processingCosts: { cutting: number; labour: number; polishing: number; consumable: number; wastage: number };
+  submittedAt: string;
+};
+export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; payload?: { page: "stockTransfer" | "stockAdjustment"; row: string[] } | { page: "production"; job: ProductionApprovalSnapshot } };
 
 export function readApprovals(): Approval[] {
   try {
