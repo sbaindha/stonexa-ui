@@ -12,8 +12,10 @@
 ### Inventory
 - Added append-only inventory movement records (`stonexa-inventory-movements-v1`) with source IDs, item IDs, quantities, units, reasons and reversal references.
 - Added one-time movement reversal helper.
-- QC outcomes and sales dispatch now record movement history alongside the affected slab-stock rows through a best-effort multi-key commit helper.
-- Dispatch movement currently records aggregate slab stock quantity, not a fully allocated per-slab movement list.
+- QC outcomes record movement history alongside affected slab-stock rows through the multi-key commit helper.
+- Sales dispatch validates that available slab area covers the requested quantity before changing stock. Insufficient stock leaves sales, dispatch and inventory records unchanged.
+- Dispatch selects whole available slabs; if their combined area exceeds the requested quantity, the user must confirm the actual dispatched area. The OUT movement records that actual area.
+- Sales row, dispatch row, slab inventory rows and aggregate stock movement are committed together. Dispatched sales records are locked against generic edits to prevent untracked stock reversals.
 
 ### Cross-key persistence
 - Added a local transaction log (`stonexa-transaction-log-v1`) and a multi-key localStorage commit helper with rollback attempts on write errors.
@@ -42,3 +44,11 @@
 ## Bank statement local-storage failure handling (2027-01-01)
 
 The Finance & Inventory workspace now catches browser-storage failures when adding bank statement lines or saving a suggested match. UI state is updated only after `localStorage.setItem` succeeds. If storage is unavailable or full, the user receives an explicit error and the screen does not falsely report that the line or reconciliation was saved. This remains browser-local persistence; it does not provide cross-device synchronization or atomic multi-tab locking.
+
+
+## Sales dispatch validation and atomic posting (2027-01-01)
+- A dispatch is rejected when saleable Available slab area is below the requested quantity; no available slabs are marked Dispatched in that case.
+- Whole-slab dispatch records the actual combined slab area in the inventory OUT movement. If that area exceeds the request, the user must confirm before posting.
+- Sales, Dispatch, Slab Inventory and Inventory Movement are persisted in one rollback-capable transaction. A pending dispatch already registered for the same customer also blocks a duplicate dispatch.
+- Generic edits to an already-dispatched sale are blocked because changing it without a stock reversal would break inventory reconciliation.
+- Regression tests cover sufficient stock, insufficient stock, whole-slab area and no-op behavior for invalid quantities.

@@ -311,16 +311,51 @@ export function applyPolishingDone(rows: string[][], slabRef: string): string[][
   return rows.map(r => r[0] === id ? [r[0], r[1], "Polished · Rack A1", r[3] ?? "—", r[4] ?? "—", r[5] ?? "Available", ...r.slice(6)] : r);
 }
 
-export function dispatchSlabsForQty(rows: string[][], qtySqFt: number): string[][] {
-  let remaining = qtySqFt;
-  return rows.map(r => {
-    if (remaining <= 0 || r[5] !== "Available") return r;
-    const nums = (r[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
-    const area = nums.length >= 2 ? nums[0] * nums[1] : 0;
-    if (area <= 0) return r;
-    remaining -= area;
-    return [...r.slice(0, 5), "Dispatched", ...r.slice(6)];
+export type SlabDispatchPlan = {
+  valid: boolean;
+  requestedArea: number;
+  availableArea: number;
+  dispatchedArea: number;
+  remainingArea: number;
+  dispatchedIds: string[];
+  rows: string[][];
+};
+
+/** Selects whole available slabs only when their combined area covers the requested dispatch. */
+export function planSlabDispatch(rows: string[][], qtySqFt: number): SlabDispatchPlan {
+  const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const areaOf = (row: string[]) => {
+    const nums = (row[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
+    if (nums.length < 2 || !Number.isFinite(nums[0]) || !Number.isFinite(nums[1]) || nums[0] <= 0 || nums[1] <= 0) return 0;
+    return round2(nums[0] * nums[1]);
+  };
+  const requestedArea = Number.isFinite(qtySqFt) && qtySqFt > 0 ? round2(qtySqFt) : 0;
+  const availableArea = round2(rows.reduce((sum, row) => sum + (row[5] === "Available" ? areaOf(row) : 0), 0));
+  if (requestedArea <= 0 || availableArea + 0.005 < requestedArea) {
+    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: round2(Math.max(0, requestedArea - availableArea)), dispatchedIds: [], rows };
+  }
+  let remaining = requestedArea;
+  let dispatchedArea = 0;
+  const dispatchedIds: string[] = [];
+  const nextRows = rows.map(row => {
+    if (remaining <= 0.005 || row[5] !== "Available") return row;
+    const area = areaOf(row);
+    if (area <= 0) return row;
+    remaining = round2(remaining - area);
+    dispatchedArea = round2(dispatchedArea + area);
+    dispatchedIds.push(row[0] ?? "");
+    return [...row.slice(0, 5), "Dispatched", ...row.slice(6)];
   });
+  if (remaining > 0.005) {
+    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: remaining, dispatchedIds: [], rows };
+  }
+  return { valid: true, requestedArea, availableArea, dispatchedArea, remainingArea: 0, dispatchedIds, rows: nextRows };
+}
+
+/** Compatibility helper: insufficient stock leaves every slab unchanged. */
+export function dispatchSlabsForQty(rows: string[][], qtySqFt: number): string[][] {
+  const plan = planSlabDispatch(rows, qtySqFt);
+  return plan.valid ? plan.rows : rows;
 }
 
 export function nextDispatchLr(rows: string[][]): string {
