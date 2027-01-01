@@ -29,7 +29,7 @@ export function reconcileProductionCostVouchers(
   jobId: string,
   allocations: ProductionCostVoucherAllocation[],
 ): ProductionCostReconciliationResult {
-  if (!jobId.trim()) throw new Error("A production job reference is required.");
+  if (typeof jobId !== "string" || !jobId.trim()) throw new Error("A production job reference is required.");
   if (!Array.isArray(allocations) || allocations.length === 0) {
     throw new Error("Select at least one posted source expense voucher allocation.");
   }
@@ -88,8 +88,8 @@ export function reconcileProductionCostVouchers(
       throw new Error("Each allocation needs a source voucher, expense account and positive amount.");
     }
     const source = journal.find(entry => entry.id === allocation.voucherJournalId);
-    if (!source || source.sourceModule !== "accounting" || source.type === "REVERSAL"
-      || source.type === "PRODUCTION_COMPLETION" || source.type === "PRODUCTION_COST_RECONCILIATION") {
+    if (!source || source.sourceModule !== "accounting" || !/expense|salary|payroll|utility|maintenance/i.test(source.type)
+      || source.type === "REVERSAL") {
       throw new Error("A selected source must be a posted accounting voucher, not a reversal or production journal.");
     }
     const available = money(source.lines.filter(line => line.account === allocation.account)
