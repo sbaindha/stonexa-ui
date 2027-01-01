@@ -86,3 +86,29 @@ describe("bank statement matching", () => {
     expect(findBankStatementMatch([nonBank], 300)).toBeNull();
   });
 });
+
+
+describe("signed inventory adjustments", () => {
+  it("accepts positive and negative ADJUST quantities but rejects zero and negative IN/OUT", () => {
+    expect(createInventoryMovementEntry({ sourceId: "ADJ-UP", itemId: "SLAB-1", movement: "ADJUST", quantity: 5, unit: "sqft", reason: "Count increase" }).quantity).toBe(5);
+    expect(createInventoryMovementEntry({ sourceId: "ADJ-DOWN", itemId: "SLAB-1", movement: "ADJUST", quantity: -3, unit: "sqft", reason: "Count decrease" }).quantity).toBe(-3);
+    expect(() => createInventoryMovementEntry({ sourceId: "ADJ-ZERO", itemId: "SLAB-1", movement: "ADJUST", quantity: 0, unit: "sqft", reason: "No change" })).toThrow(/non-zero signed quantity/);
+    expect(() => createInventoryMovementEntry({ sourceId: "OUT-NEG", itemId: "SLAB-1", movement: "OUT", quantity: -3, unit: "sqft", reason: "Invalid out" })).toThrow(/positive quantity/);
+  });
+
+  it("reverses positive and negative adjustments with the exact opposite sign", () => {
+    const increase = createInventoryMovementEntry({ sourceId: "ADJ-UP-2", itemId: "BLK-1", movement: "ADJUST", quantity: 4, unit: "pcs", reason: "Count correction" });
+    const decrease = createInventoryMovementEntry({ sourceId: "ADJ-DOWN-2", itemId: "BLK-1", movement: "ADJUST", quantity: -2, unit: "pcs", reason: "Count correction" });
+    expect(reverseInventoryMovementEntry(increase).quantity).toBe(-4);
+    expect(reverseInventoryMovementEntry(decrease).quantity).toBe(2);
+  });
+
+  it("records a negative adjustment and its reversal in the movement ledger", () => {
+    const s = storage();
+    const down = postInventoryMovement(s, { sourceId: "ADJ-POST-1", itemId: "SLAB-1", movement: "ADJUST", quantity: -7, unit: "sqft", reason: "Physical count shortfall" });
+    expect(readInventoryMovements(s)[0].quantity).toBe(-7);
+    const inverse = reverseInventoryMovement(s, down);
+    expect(inverse.quantity).toBe(7);
+    expect(readInventoryMovements(s)).toHaveLength(2);
+  });
+});

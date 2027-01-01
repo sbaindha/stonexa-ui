@@ -56,3 +56,6 @@ hai; backend API wire hone par frontend structure waisa hi rahega.
 
 
 - Bank reconciliation matching now respects statement sign, matches only bank-account journal lines, prevents one journal entry from being reused for multiple statement lines, and leaves ambiguous same-amount candidates unmatched for manual review.
+
+
+- Inventory lifecycle now supports signed ADJUST movements: positive quantities increase stock and negative quantities decrease it. Negative adjustments are blocked when they would take on-hand quantity below zero; adjustment reversals restore the exact opposite signed quantity.
