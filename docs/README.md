@@ -24,7 +24,7 @@ This index groups the project's historical and current Markdown records. Version
 - [Frontend integrity/audit/transaction notes](./implementation/)
 
 ### Accounting and purchase
-- [Accounting and reconciliation notes](./accounting/)
+- [Accounting and reconciliation notes](./accounting/), including [production cost voucher reconciliation](./accounting/PRODUCTION-COST-RECONCILIATION.md)
 - [Purchase flow fixes](./purchase/)
 
 ### Architecture and security
