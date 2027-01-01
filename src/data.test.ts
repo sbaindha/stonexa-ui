@@ -131,6 +131,8 @@ describe("v0.6 costing + permissions", () => {
     const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available"], ["SLB-2", "G", "F", "10 × 4 ft", "18 mm", "Dispatched"]];
     expect(stockValuation(rows)).toBe(6000);
     expect(stockValuation(rows, 100)).toBe(5000);
+    expect(stockValuation([["SLB-COST", "G", "F", "10 × 5 ft", "18 mm", "Available", "BLK-1", "B1", "Manual", "A", "Rack A1", "₹1,234.56", "₹24.6912"]])).toBe(1234.56);
+    expect(stockValuation([["SLB-COST", "G", "F", "10 × 5 ft", "18 mm", "Available", "BLK-1", "B1", "Manual", "A", "Rack A1", "not-set", "₹80"]])).toBe(4000);
   });
   it("permissions: delete owner-only, approve owner/supervisor, operator limited", () => {
     expect(canDo("owner", "accounting", "delete")).toBe(false);

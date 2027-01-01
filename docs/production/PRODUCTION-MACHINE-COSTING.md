@@ -30,3 +30,8 @@ Production start and completion are blocked unless at least one Active machine e
 Production Task now keeps newly recorded slabs in the saved production job only. It does not publish them to Slab Inventory while the job is in progress or awaiting approval. When an authorised approver accepts a Production completion, the frontend first posts (or confirms the idempotent existing) balanced completion journal and then upserts that job's slabs into Slab Inventory. A failed inventory write leaves the approval pending so the approver can retry; already-dispatched slab rows are not overwritten, and rows belonging to other production jobs are not deleted.
 
 Rejecting a Production completion reopens that saved job for correction while preserving recorded slabs and returning the source block to Reserved status. The worker can correct the job and submit a new completion approval. This remains browser-local behaviour; concurrent devices and server synchronisation are not implemented.
+
+
+## Finished-slab valuation reconciliation
+
+At approval, the full approved production cost snapshot is allocated across the job's saleable slab area. Each slab's stored inventory cost is calculated proportionally, with any rounding remainder assigned to the final slab so the sum of slab costs equals the production completion journal debit exactly. Approval is blocked if the saved slab area does not reconcile to the approved area. Reports use each Available slab's stored cost when present, falling back to the configured/default area rate only for legacy rows without a valid stored cost.
