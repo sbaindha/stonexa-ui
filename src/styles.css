@@ -4710,3 +4710,56 @@ button { font:inherit; }
   body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(6),
   body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(7) { white-space: nowrap !important; }
 }
+
+/* General Purchase Register print: print only the visible filtered register. */
+@page stonexa-general-purchase-landscape { size: A4 landscape; margin: 10mm; }
+@media print {
+  body.stonexa-printing-general-purchase-register { page: stonexa-general-purchase-landscape; }
+  body.stonexa-printing-general-purchase-register * { visibility: hidden !important; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root * { visibility: visible !important; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root {
+    position: absolute !important; inset: 0 auto auto 0 !important;
+    width: 100% !important; max-width: none !important; margin: 0 !important;
+    padding: 0 !important; border: 0 !important; box-shadow: none !important;
+    background: #fff !important; color: #111 !important; overflow: visible !important;
+  }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root button,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root input,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root select,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root form,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root .purchase-action-guide,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root .general-purchase-row-actions,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root .general-purchase-heading-actions,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root .general-purchase-search { display: none !important; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-print-root .general-purchase-table-wrap {
+    width: 100% !important; max-height: none !important; overflow: visible !important;
+    border: 0 !important; box-shadow: none !important;
+  }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table {
+    width: 100% !important; min-width: 0 !important; table-layout: fixed !important;
+    border-collapse: collapse !important; font-size: 9pt !important;
+  }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table th,
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table td {
+    color: #111 !important; border: 1px solid #aaa !important;
+    padding: 6px 5px !important; vertical-align: top !important;
+    white-space: normal !important; overflow-wrap: anywhere !important;
+  }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table th:nth-child(1),
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table td:nth-child(1) { width: 10%; white-space: nowrap !important; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table th:nth-child(2),
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table td:nth-child(2) { width: 16%; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table th:nth-child(3),
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table td:nth-child(3) { width: 17%; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table th:nth-child(4),
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table td:nth-child(4) { width: 24%; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table th:nth-child(5),
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table td:nth-child(5) { width: 10%; white-space: nowrap !important; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table th:nth-child(6),
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table td:nth-child(6) { width: 13%; white-space: nowrap !important; text-align: right !important; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table th:nth-child(7),
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table td:nth-child(7) { display: none !important; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table thead { display: table-header-group !important; }
+  body.stonexa-printing-general-purchase-register .stonexa-general-purchase-register-table tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+}
