@@ -13,8 +13,8 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { journalEntryForVoucher, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, isDownstreamLockedRecord, isStoredRowsPayload, compareCell, createApproval, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { journalEntryForVoucher, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges, type StockTransferSnapshot } from "../erpTransactions";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, isDownstreamLockedRecord, isStoredRowsPayload, compareCell, createApproval, createApprovalWithChanges, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -220,6 +220,43 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       }
     }
     const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;
+    if (page === "stockTransfer") {
+      const previousTransfer = editIdx === null ? undefined : localRows[editIdx];
+      if (previousTransfer && previousTransfer[6] !== "Pending") {
+        setNotice(isHindi ? "Approved/Rejected transfer रिकॉर्ड लॉक है।" : "Approved or rejected transfer records are locked.");
+        return;
+      }
+      const transferVals = [...finalVals];
+      if (editIdx === null) { transferVals[6] = "Pending"; transferVals[7] = "Pending"; }
+      if (transferVals[6] !== "Pending") {
+        setNotice(isHindi ? "नया Stock Transfer पहले Pending approval के रूप में सेव करें।" : "A new stock transfer must be submitted as Pending for approval.");
+        return;
+      }
+      const snapshot: StockTransferSnapshot = {
+        transferId: transferVals[0] ?? "",
+        itemId: transferVals[1] ?? "",
+        from: transferVals[2] ?? "",
+        to: transferVals[3] ?? "",
+        date: transferVals[4] ?? "",
+        user: transferVals[5] ?? "",
+      };
+      if (!snapshot.transferId || !snapshot.itemId || !snapshot.from || !snapshot.to || !snapshot.date || !snapshot.user || snapshot.from.trim() === snapshot.to.trim() || !/^(SLB-|BLK-)/i.test(snapshot.itemId)) {
+        setNotice(isHindi ? "Valid SLB/BLK ID, source/destination, date और user दर्ज करें।" : "Enter a valid SLB/BLK ID, source, different destination, date and user.");
+        return;
+      }
+      const nextTransferRows = editIdx === null ? [...localRows, transferVals] : localRows.map((row, index) => index === editIdx ? transferVals : row);
+      const detail = `Transfer ${snapshot.itemId} from ${snapshot.from} to ${snapshot.to}`;
+      if (!createApprovalWithChanges("Stock transfer", snapshot.transferId, detail, { [storageKey]: JSON.stringify(nextTransferRows) }, undefined, snapshot)) {
+        setNotice(isHindi ? "Transfer और approval एक साथ सेव नहीं हुए। कोई बदलाव लागू नहीं हुआ।" : "Transfer and approval could not be saved together. No changes were applied.");
+        return;
+      }
+      setLocalRows(nextTransferRows);
+      logActivity(snapshot.transferId, editIdx === null ? "stock transfer requested" : "stock transfer request updated");
+      setFormOpen(false);
+      setNotice(isHindi ? "Stock Transfer approval के लिए भेजा गया।" : "Stock transfer submitted for approval.");
+      showToast(isHindi ? "Transfer approval भेजा।" : "Transfer submitted for approval.");
+      return;
+    }
     if (page === "invoices") {
       const previousInvoice = editIdx === null ? undefined : localRows[editIdx];
       const previousStatus = previousInvoice?.[3] ?? "";
@@ -542,9 +579,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       if (orow) writeStoredRows("stonexa-module-sales-v1", [...salesRows, orow]);
     } else if (page === "stockAdjustment") {
       createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""));
-    } else if (page === "stockTransfer") {
-      createApproval("Stock transfer", vals[0] || "", vals[1] + " · " + (vals[2] ?? "") + " → " + (vals[3] ?? ""));
-    }
+
     }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice); showToast(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
