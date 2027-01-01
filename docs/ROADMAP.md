@@ -1,6 +1,6 @@
 # Stonexa ERP — Current Development Roadmap
 
-**Status baseline:** `main` commit `933f8af5b13860338fed4c0c53e85cf52bba666b`, package `0.70.0`.
+**Status baseline:** `main` commit `f7a9087e005ffaf973c66cfe4cde14f5d515a3de`, package `0.70.0`.
 
 This current status supersedes the original Step 1-only progress summary. Older versioned records remain historical snapshots.
 
@@ -17,7 +17,7 @@ This current status supersedes the original Step 1-only progress summary. Older 
 | Stock transfer | Approval-linked location update and movement history implemented | Verify full location hierarchy, all item types and cross-device concurrency |
 | Stock adjustment | +1 new Block/Slab and -1 write-off approvals post inventory movements and balanced journals | Broader multi-item quantity adjustments and valuation/reconciliation |
 | Stock movement ledger | Read-only canonical ledger; Block Purchase inward and new Sales Dispatch post per-item movements atomically | Reconcile legacy aggregate movements and audit production, remnants, QC, returns and transfers end-to-end |
-| Production output | Destructive sync and premature slab availability fixed; QC Pending gate and available source-block validation implemented | Supervisor approval must atomically consume source Block, post per-slab/remnant outputs and allocate production cost; confirm cost treatment before implementation |
+| Production output | Supervisor approval atomically consumes source Block, posts each slab/remnant movement, creates QC Pending slab stock and usable remnant stock; volume-based cost allocation and production loss journal implemented | Validate real-factory density, costing rates, cost-clearing account mapping and QC/dispatch reconciliation; cross-device concurrency requires backend |
 | Payroll | Gross/deduction/net posting, period-specific vouchers and paise precision implemented | Full payroll-period, payment, reversal and statutory deduction audit |
 | Document numbering | Series/year validation and legacy duplicate repair implemented | Cross-device uniqueness requires backend |
 | Print/PDF and exports | Print actions/layouts implemented for key registers and Master Data | Browser visual QA, multi-page/large dataset and cross-browser checks pending |
@@ -27,7 +27,7 @@ This current status supersedes the original Step 1-only progress summary. Older 
 | Multi-company/branch production controls | UI/data model elements exist | Server-enforced tenant isolation and end-to-end validation |
 
 ## Priority order
-1. Complete production completion approval and cost allocation, then reconcile inventory movement history with slab/block balances, production consumption, remnants, transfers, QC, returns and dispatch; investigate historical aggregate dispatch movements that lack slab IDs.
+1. Reconcile production cost clearing with actual payroll, machine, consumable and overhead cost capture; validate granite density and production output volumes, then reconcile slab/block balances, remnants, transfers, QC, returns and dispatch.
 2. Complete accounting source-to-journal mapping; test create/edit/settle/cancel/reverse paths.
 3. Perform browser-level Print/PDF visual QA against filters, totals, columns, page breaks and long multi-page registers.
 4. Update current user guides for active modules and roles.
