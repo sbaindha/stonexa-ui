@@ -165,6 +165,15 @@ describe("Phase 2 complete purchase operations", () => {
     expect(warnings).toContain("Duplicate or missing purchase return ID");
   });
 
+  it("blocks combined purchase returns and credit notes above total bill payable", () => {
+    const row = draft();
+    row.supplierBills = [{ invoiceNo: "LIMIT-1", billDate: "2026-01-03", taxableAmount: "10000", gstRate: "0" }];
+    row.purchaseReturns = [{ id: "RET-LIMIT", date: "2026-01-05", blockId: "B1", weightTon: "6", amount: "6000", reason: "Returned block" }];
+    row.supplierNotes = [{ id: "CN-LIMIT", kind: "CREDIT", number: "CN-LIMIT", date: "2026-01-06", amount: "5000", reason: "Rate difference" }];
+    const warnings = validatePhase2(row);
+    expect(warnings).toContain("Purchase returns and credit notes exceed total bill payable");
+  });
+
   it("feeds multiple bills and statutory adjustments into purchase reconciliation", () => {
     const [row] = buildPurchaseReconciliation([draft()]);
     expect(row.invoiceNo).toBe("INV-1, INV-2");
