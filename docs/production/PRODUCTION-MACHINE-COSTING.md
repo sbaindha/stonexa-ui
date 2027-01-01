@@ -23,3 +23,10 @@ This is a frontend/local-browser workflow. Machine Master and Worker values use 
 When a valid Machine Master list exists in browser storage, Worker uses only Active machines for the selected stage. If all configured machines for a stage are Inactive or under Maintenance, the selector remains empty rather than silently substituting seeded demo machines. Seed records are used only when no valid stored machine list exists. Activate or add a real machine in Machine Master before recording production against that stage.
 
 Production start and completion are blocked unless at least one Active machine exists for both Cutting and Polishing. The Worker screen displays a setup warning and disables the relevant controls when either stage has no selectable machine; this prevents zero-cost production from being recorded through an empty machine selection.
+
+
+## Approval-gated finished inventory
+
+Production Task now keeps newly recorded slabs in the saved production job only. It does not publish them to Slab Inventory while the job is in progress or awaiting approval. When an authorised approver accepts a Production completion, the frontend first posts (or confirms the idempotent existing) balanced completion journal and then upserts that job's slabs into Slab Inventory. A failed inventory write leaves the approval pending so the approver can retry; already-dispatched slab rows are not overwritten, and rows belonging to other production jobs are not deleted.
+
+Rejecting a Production completion reopens that saved job for correction while preserving recorded slabs and returning the source block to Reserved status. The worker can correct the job and submit a new completion approval. This remains browser-local behaviour; concurrent devices and server synchronisation are not implemented.
