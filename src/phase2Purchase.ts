@@ -225,6 +225,12 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
       if (capacity > 0 && running > capacity + 0.005) warnings.push(`Credit notes exceed bill payable: ${label}`);
     }
   }
+  const returnAdjustments = round2(returns.reduce((sum, ret) => sum + (Number.isFinite(Number(ret.amount)) && Number(ret.amount) > 0 ? Number(ret.amount) : 0), 0));
+  const creditNoteAdjustments = round2((draft.supplierNotes || []).filter(note => note.kind === "CREDIT").reduce((sum, note) => sum + money(note.amount), 0));
+  const totalBillCapacity = round2(grossBills.reduce((sum, bill) => sum + bill.grossPayable, 0));
+  if (returnAdjustments + creditNoteAdjustments > totalBillCapacity + 0.005) {
+    warnings.push("Purchase returns and credit notes exceed total bill payable");
+  }
   return warnings;
 }
 

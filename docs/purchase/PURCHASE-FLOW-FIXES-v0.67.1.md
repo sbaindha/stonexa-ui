@@ -39,3 +39,10 @@
 - Stored return rows are now loaded only when ID, date, block ID, positive finite TON weight, positive finite amount and reason are valid.
 - Optional voucher/movement metadata must be strings when present; malformed rows are quarantined with the existing corrupt-record backup path rather than included in payable summaries.
 - Regression tests cover missing/invalid dates, block identity, zero/negative/non-finite weights, zero amounts, missing reasons and malformed voucher references.
+
+
+## Aggregate supplier adjustment ceiling (2027-01-01)
+- Validation now checks purchase returns and supplier credit notes together against the total gross supplier-bill payable, in addition to each existing per-block and per-note limit.
+- This prevents separately valid returns and credit notes from cumulatively reducing supplier payable below zero and posting excessive AP credits.
+- Debit notes remain payable increases and are not counted against the credit-adjustment ceiling.
+- Regression coverage includes a purchase return plus a credit note whose combined amount exceeds the bill total although each adjustment individually fits its own limit.
