@@ -26,11 +26,6 @@ export function reconcileProductionCostVouchers(
   if (!allocations.length) throw new Error("Select at least one posted source expense voucher allocation.");
 
   const journal = readJournal(storage);
-  const reconciliationSource = `PRODUCTION-COST-RECON:${jobId}`;
-  if (journal.some(entry => entry.sourceId === reconciliationSource && entry.type === "PRODUCTION_COST_RECONCILIATION")) {
-    throw new Error("Production cost vouchers have already been reconciled for this job.");
-  }
-
   const production = journal.find(entry =>
     entry.sourceId === `${jobId}:PRODUCTION-COMPLETION` && entry.type === "PRODUCTION_COMPLETION"
   );
@@ -39,10 +34,29 @@ export function reconcileProductionCostVouchers(
   const clearingCredit = production.lines
     .filter(line => line.account === "Production Cost Clearing")
     .reduce((sum, line) => sum + line.credit - line.debit, 0);
-  if (!(clearingCredit > 0)) throw new Error("Production completion has no outstanding Production Cost Clearing credit.");
+  const priorForJob = journal.filter(entry =>
+    entry.type === "PRODUCTION_COST_RECONCILIATION" && entry.sourceId.startsWith(`PRODUCTION-COST-RECON:${jobId}:`)
+  );
+  const alreadyReconciled = priorForJob.reduce((sum, entry) =>
+    sum + entry.lines.filter(line => line.account === "Production Cost Clearing").reduce((n, line) => n + line.debit - line.credit, 0), 0);
+  const remainingClearing = Math.round((clearingCredit - alreadyReconciled + Number.EPSILON) * 100) / 100;
+  if (!(remainingClearing > 0)) throw new Error("Production Cost Clearing has no remaining credit for this job.");
 
-  const sourceTotals = new Map<string, number>();
+  const allocatedAcrossJobs = new Map<string, number>();
+  for (const entry of journal.filter(row => row.type === "PRODUCTION_COST_RECONCILIATION")) {
+    const marker = entry.description.match(/\\[ALLOCATIONS:(.*?)\\]$/);
+    if (!marker) continue;
+    try {
+      const rows = JSON.parse(marker[1]) as ProductionCostVoucherAllocation[];
+      rows.forEach(row => {
+        const key = `${row.voucherJournalId}|${row.account}`;
+        allocatedAcrossJobs.set(key, (allocatedAcrossJobs.get(key) ?? 0) + row.amount);
+      });
+    } catch { throw new Error("An existing reconciliation allocation record is corrupted; resolve it before continuing."); }
+  }
+
   const accountTotals = new Map<string, number>();
+  const normalized: ProductionCostVoucherAllocation[] = [];
   let total = 0;
   for (const allocation of allocations) {
     const amount = Math.round((allocation.amount + Number.EPSILON) * 100) / 100;
@@ -53,22 +67,24 @@ export function reconcileProductionCostVouchers(
     if (!source || source.sourceModule !== "accounting" || source.type === "REVERSAL") {
       throw new Error("A selected source must be a posted accounting voucher, not a reversal or production journal.");
     }
-    const available = source.lines
-      .filter(line => line.account === allocation.account)
+    const available = source.lines.filter(line => line.account === allocation.account)
       .reduce((sum, line) => sum + line.debit - line.credit, 0);
-    const alreadyAllocated = sourceTotals.get(`${source.id}|${allocation.account}`) ?? 0;
-    if (amount > available - alreadyAllocated + 0.001) {
+    const key = `${source.id}|${allocation.account}`;
+    const used = allocatedAcrossJobs.get(key) ?? 0;
+    const pending = normalized.filter(row => row.voucherJournalId === source.id && row.account === allocation.account)
+      .reduce((sum, row) => sum + row.amount, 0);
+    if (amount > available - used - pending + 0.001) {
       throw new Error(`Allocation exceeds the remaining debit on ${allocation.account} in voucher ${source.documentNo ?? source.id}.`);
     }
-    sourceTotals.set(`${source.id}|${allocation.account}`, alreadyAllocated + amount);
+    normalized.push({ voucherJournalId: source.id, account: allocation.account, amount });
     accountTotals.set(allocation.account, (accountTotals.get(allocation.account) ?? 0) + amount);
     total = Math.round((total + amount + Number.EPSILON) * 100) / 100;
   }
 
-  if (total > clearingCredit + 0.001) {
-    throw new Error("Reconciliation amount cannot exceed the production cost clearing credit.");
+  if (total > remainingClearing + 0.001) {
+    throw new Error("Reconciliation amount cannot exceed the remaining production cost clearing credit.");
   }
-
+  const reconciliationSource = `PRODUCTION-COST-RECON:${jobId}:${priorForJob.length + 1}`;
   const lines = [
     { account: "Production Cost Clearing", debit: total, credit: 0 },
     ...[...accountTotals.entries()].map(([account, amount]) => ({ account, debit: 0, credit: Math.round((amount + Number.EPSILON) * 100) / 100 })),
@@ -78,7 +94,7 @@ export function reconcileProductionCostVouchers(
     sourceModule: "production",
     type: "PRODUCTION_COST_RECONCILIATION",
     date: new Date().toISOString().slice(0, 10),
-    description: `Source expense voucher reclassification for production ${jobId}; vouchers: ${[...new Set(allocations.map(item => item.voucherJournalId))].join(", ")}`,
+    description: `Source expense voucher reclassification for production ${jobId}; [ALLOCATIONS:${JSON.stringify(normalized)}]`,
     lines,
   });
   postJournalEntry(storage, entry);
