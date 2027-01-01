@@ -76,7 +76,7 @@ export const navGroups: NavGroup[] = [
 export type MasterKind = "granite" | "parties" | "machines" | "units" | "employees" | "products" | "processes" | "thicknesses" | "costHeads" | "rates";
 export type MasterRecord = { id: number; [key: string]: string | number };
 export const masterConfig: Record<MasterKind, { en: string; hi: string; fields: { key: string; en: string; hi: string; placeholder: string }[]; seed: MasterRecord[] }> = {
-  granite: { en: "Granite Varieties", hi: "ग्रेनाइट वैरायटी", fields: [{key:"name",en:"Granite name",hi:"ग्रेनाइट का नाम",placeholder:"e.g. Black Galaxy"},{key:"color",en:"Base colour",hi:"मुख्य रंग",placeholder:"Black"},{key:"origin",en:"Origin / quarry",hi:"उत्पत्ति / खदान",placeholder:"Andhra Pradesh"},{key:"thickness",en:"Available thickness",hi:"उपलब्ध मोटाई",placeholder:"18, 20, 30 mm"}], seed:[{id:1,name:"Black Galaxy",color:"Black",origin:"Andhra Pradesh",thickness:"18, 20, 30 mm"},{id:2,name:"Absolute Black",color:"Black",origin:"Karnataka",thickness:"18, 20 mm"},{id:3,name:"Tan Brown",color:"Brown",origin:"Telangana",thickness:"20, 30 mm"}] },
+  granite: { en: "Granite Varieties", hi: "ग्रेनाइट वैरायटी", fields: [{key:"name",en:"Granite name",hi:"ग्रेनाइट का नाम",placeholder:"e.g. Black Galaxy"},{key:"color",en:"Base colour",hi:"मुख्य रंग",placeholder:"Black"},{key:"origin",en:"Origin / quarry",hi:"उत्पत्ति / खदान",placeholder:"Andhra Pradesh"},{key:"thickness",en:"Available thickness",hi:"उपलब्ध मोटाई",placeholder:"18, 20, 30 mm"},{key:"densityKgPerCft",en:"Density (kg/cft)",hi:"घनत्व (kg/cft)",placeholder:"Enter verified quarry/lab density"}], seed:[{id:1,name:"Black Galaxy",color:"Black",origin:"Andhra Pradesh",thickness:"18, 20, 30 mm",densityKgPerCft:""},{id:2,name:"Absolute Black",color:"Black",origin:"Karnataka",thickness:"18, 20 mm",densityKgPerCft:""},{id:3,name:"Tan Brown",color:"Brown",origin:"Telangana",thickness:"20, 30 mm",densityKgPerCft:""}] },
   parties: { en: "Parties", hi: "पार्टी मास्टर", fields: [{key:"name",en:"Party / company name",hi:"पार्टी / कंपनी का नाम",placeholder:"Company name"},{key:"type",en:"Party type",hi:"पार्टी का प्रकार",placeholder:"Supplier / Customer / Both"},{key:"mobile",en:"Mobile number",hi:"मोबाइल नंबर",placeholder:"10 digit mobile"},{key:"gst",en:"GSTIN",hi:"जीएसटी नंबर",placeholder:"Optional GSTIN"},{key:"openingBalance",en:"Opening balance (₹)",hi:"प्रारंभिक शेष (₹)",placeholder:"Payable + / Advance -"}], seed:[{id:1,name:"Shree Stone Suppliers",type:"Supplier",mobile:"9876543210",gst:"08ABCDE1234F1Z5",openingBalance:"0"},{id:2,name:"Marble House",type:"Customer",mobile:"9876501234",gst:"08PQRSX1234A1Z2",openingBalance:"0"}] },
   machines: { en: "Machines", hi: "मशीन मास्टर", fields: [{key:"code",en:"Machine ID",hi:"मशीन आईडी",placeholder:"MACH-001"},{key:"name",en:"Machine name",hi:"मशीन का नाम",placeholder:"Multi Blade Cutter 01"},{key:"category",en:"Machine category",hi:"मशीन श्रेणी",placeholder:"Block Cutting"},{key:"type",en:"Machine type",hi:"मशीन का प्रकार",placeholder:"Single Blade / Multi Blade"},{key:"blades",en:"Blade count",hi:"ब्लेड की संख्या",placeholder:"e.g. 1 or 12"},{key:"spacing",en:"Blade spacing",hi:"ब्लेड अंतर",placeholder:"e.g. 5 cm (Multi Blade)"},{key:"maxBlock",en:"Max block (L × W × H)",hi:"अधिकतम ब्लॉक (L × W × H)",placeholder:"e.g. 12 × 6 × 6 ft"},{key:"thickness",en:"Supported thickness",hi:"समर्थित मोटाई",placeholder:"16, 18, 20, 30 mm"},{key:"costPerHour",en:"Cost per hour",hi:"लागत / घंटा",placeholder:"e.g. ₹850"},{key:"status",en:"Status",hi:"स्थिति",placeholder:"Active / Maintenance"}], seed:[{id:1,code:"MACH-001",name:"Single Blade Cutter 01",category:"Block Cutting",type:"Single Blade",blades:"1",spacing:"—",maxBlock:"12 × 6 × 6 ft",thickness:"16, 18, 20, 30 mm",costPerHour:"₹850",status:"Active"},{id:2,code:"MACH-002",name:"Multi Blade Cutter 01",category:"Block Cutting",type:"Multi Blade",blades:"12",spacing:"5 cm",maxBlock:"12 × 6 × 6 ft",thickness:"18, 20, 30 mm",costPerHour:"₹1,450",status:"Active"},{id:3,code:"MACH-003",name:"Auto Polishing Line 01",category:"Polishing",type:"Automatic Polishing",blades:"—",spacing:"—",maxBlock:"—",thickness:"—",costPerHour:"₹1,200",status:"Active"}] },
   units: { en: "Units of Measurement", hi: "माप की इकाइयाँ", fields: [{key:"name",en:"Unit name",hi:"इकाई का नाम",placeholder:"Square feet"},{key:"symbol",en:"Symbol",hi:"चिह्न",placeholder:"sq.ft"},{key:"category",en:"Category",hi:"श्रेणी",placeholder:"Area / Length / Weight"}], seed:[{id:1,name:"Square Feet",symbol:"sq.ft",category:"Area"},{id:2,name:"Millimetre",symbol:"mm",category:"Thickness"},{id:3,name:"Foot",symbol:"ft",category:"Length"},{id:4,name:"Inch",symbol:"in",category:"Length"},{id:5,name:"Kilogram",symbol:"kg",category:"Weight"}] },
@@ -724,10 +724,10 @@ export function splitFtIn(decimalFt:number): [number, number] {
   return [ft, Math.round((v - ft) * 120) / 10];
 }
 // Per-slab measurement record: area = L x W; volume from thickness (mm -> ft = /304.8); weight at granite density 76.46 kg/cft (demo constant).
-export function slabMeasurements(lengthFt:number, widthFt:number, thicknessMm:number) {
+export function slabMeasurements(lengthFt:number, widthFt:number, thicknessMm:number, densityKgPerCft = 76.46) {
   const area = lengthFt * widthFt;
   const volumeCft = area * (thicknessMm / 304.8);
-  const weightKg = volumeCft * 76.46;
+  const weightKg = volumeCft * densityKgPerCft;
   return { area: Math.round(area * 100) / 100, volumeCft: Math.round(volumeCft * 100) / 100, weightKg: Math.round(weightKg * 10) / 10 };
 }
 // Per-slab cost: area x rate (demo rate 120/sq.ft unless the slab carries its own rate); shown on the Production Task slab row and stored in Slab Inventory.
@@ -775,12 +775,20 @@ export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
 }
 
 // ---- v0.6 approvals + granular permissions ----
+export function graniteDensityFromRecords(graniteName: string, records: unknown): number {
+  if (!Array.isArray(records)) return 0;
+  const row = records.find(item => !!item && typeof item === "object" && String((item as { name?: unknown }).name ?? "").trim().toLowerCase() === graniteName.trim().toLowerCase()) as { densityKgPerCft?: unknown } | undefined;
+  const density = Number(row?.densityKgPerCft);
+  return Number.isFinite(density) && density > 0 ? density : 0;
+}
+
 export type ProductionApprovalSnapshot = {
   jobId: string; batch: string; blockCode: string; granite: string; machine: string; operator: string;
   slabs: Array<{ code: string; length: string; width: string; thickness: string; grade: string; polishing: string; qc: string; saleable?: string }>;
   leftovers: Array<{ id: string; size: string; note: string; block: string; thickness: string }>;
   waste: Array<{ qty: string; reason: string }>;
   blockCost: number;
+  densityKgPerCft: number;
   processingCosts: { cutting: number; labour: number; polishing: number; consumable: number; wastage: number };
   submittedAt: string;
 };
