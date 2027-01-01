@@ -46,3 +46,10 @@
 - This prevents separately valid returns and credit notes from cumulatively reducing supplier payable below zero and posting excessive AP credits.
 - Debit notes remain payable increases and are not counted against the credit-adjustment ceiling.
 - Regression coverage includes a purchase return plus a credit note whose combined amount exceeds the bill total although each adjustment individually fits its own limit.
+
+
+## Purchase adjustment voucher revisions (2027-01-01)
+- Editing the amount, date or other voucher-defining details of an existing purchase return or supplier debit/credit note now reverses the previously posted voucher and posts a replacement.
+- Unchanged records retain their existing voucher and are not reposted; deleted records continue to reverse their prior voucher.
+- Voucher references are cleared during reversal and replaced only after the new voucher posts successfully, with the existing rollback path restoring references if a later operation fails.
+- Regression tests cover edited purchase return and supplier credit-note amounts.
