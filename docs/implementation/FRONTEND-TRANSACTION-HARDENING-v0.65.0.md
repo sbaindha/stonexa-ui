@@ -110,4 +110,5 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Approval validates the source row and exact current location for an existing slab or block, then updates the inventory location, transfer status, approval status and paired OUT/IN movements in one rollback-capable transaction.
 - Rejection updates the transfer and approval status atomically without changing inventory or posting movements.
 - Legacy transfer approvals without a snapshot fail closed. Pending/approved/rejected transfer records cannot be hard-deleted.
-- Stock adjustment requests are saved as Draft only; the current form does not provide a safe item-level stock-count mapping. Legacy Pending stock-adjustment approvals fail closed and cannot be marked Approved without a supported inventory correction.
+- Stock adjustments are restricted to one existing slab/block ID and exactly +1 pc or -1 pc per request. Approval of -1 pc changes an Available item to Adjusted Out; +1 pc restores only an item previously marked Adjusted Out. Both paths post a signed ADJUST movement and update the adjustment row, inventory row and approval atomically.
+- Legacy stock-adjustment approvals without an item-level snapshot fail closed; unsupported quantities or items not present in inventory cannot be approved.
