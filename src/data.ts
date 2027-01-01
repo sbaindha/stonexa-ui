@@ -536,7 +536,8 @@ export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
 }
 
 // ---- v0.6 approvals + granular permissions ----
-export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string };
+export type ProductionCostSnapshot = { blockCost: number; processingCost: number; totalCost: number; slabCount: number; totalArea: number; machineCost: number; electricityCost: number; labourCost: number; wastageCost: number };
+export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; productionCost?: ProductionCostSnapshot };
 
 export function readApprovals(): Approval[] {
   try {
@@ -545,11 +546,16 @@ export function readApprovals(): Approval[] {
   } catch { return []; }
 }
 
-export function createApproval(type: string, entity: string, detail: string): void {
+export function createApproval(type: string, entity: string, detail: string, productionCost?: ProductionCostSnapshot): void {
   try {
     const list = readApprovals();
-    if (list.some(a => a.type === type && a.entity === entity && a.status === "Pending")) return;
-    list.push({ id: `APR-${Date.now()}`, type, entity, detail, status: "Pending", at: new Date().toISOString() });
+    const existingIndex = list.findIndex(a => a.type === type && a.entity === entity && a.status === "Pending");
+    if (existingIndex >= 0) {
+      if (productionCost) list[existingIndex] = { ...list[existingIndex], detail, productionCost };
+      localStorage.setItem("stonexa-approvals-v1", JSON.stringify(list.slice(-100)));
+      return;
+    }
+    list.push({ id: `APR-${Date.now()}`, type, entity, detail, status: "Pending", at: new Date().toISOString(), ...(productionCost ? { productionCost } : {}) });
     localStorage.setItem("stonexa-approvals-v1", JSON.stringify(list.slice(-100)));
   } catch { /* storage unavailable */ }
 }
