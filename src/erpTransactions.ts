@@ -186,7 +186,9 @@ export function decideStockTransfer(
   const itemStatus = (isSlab ? item[5] : item[3]) ?? "";
   if (["Dispatched", "Sold", "Rejected", "Returned"].includes(itemStatus)) throw new Error(`Item ${itemId} is in a terminal stock state and cannot be transferred.`);
   const currentLocation = isSlab ? (item[10] ?? "").trim() : (item[4] ?? "").trim();
-  if (currentLocation !== from.trim()) throw new Error(`Transfer source location mismatch. Current location: ${currentLocation || "blank"}.`);
+  const requestedFrom = from.trim();
+  const sourceMatches = currentLocation === requestedFrom || currentLocation.startsWith(`${requestedFrom} ·`) || currentLocation.startsWith(`${requestedFrom} `);
+  if (!sourceMatches) throw new Error(`Transfer source location mismatch. Current location: ${currentLocation || "blank"}.`);
   const nextInventoryRows = inventoryRows.map((row, index) => {
     if (index !== itemIndex) return row;
     const nextRow = [...row];
