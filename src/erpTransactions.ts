@@ -10,6 +10,7 @@ export type InventoryMovement = {
   unit: string; from?: string; to?: string; reason: string; reverses?: string; createdAt: string;
 };
 export type StockTransferSnapshot = { transferId: string; itemId: string; from: string; to: string; date: string; user: string };
+export type StockAdjustmentSnapshot = { adjustmentId: string; itemId: string; reason: string; quantityChange: number; unit: "pc"; date: string };
 const JOURNAL_KEY = 'stonexa-accounting-journal-v1';
 const MOVEMENT_KEY = 'stonexa-inventory-movements-v1';
 const TX_LOG_KEY = 'stonexa-transaction-log-v1';
@@ -284,4 +285,66 @@ export function findBankStatementMatch(
     )) candidates.add(entry.id);
   }
   return candidates.size === 1 ? [...candidates][0] : null;
+}
+
+export function decideStockAdjustment(
+  storage: Storage,
+  snapshot: StockAdjustmentSnapshot,
+  approvals: Array<{ id: string; type: string; entity: string; status: string }>,
+  decision: "Approved" | "Rejected",
+): void {
+  const { adjustmentId, itemId, reason, quantityChange, unit, date } = snapshot;
+  if (![adjustmentId, itemId, reason, date].every(value => typeof value === "string" && value.trim()) || unit !== "pc" || !Number.isFinite(quantityChange) || Math.abs(quantityChange) !== 1) {
+    throw new Error("Stock adjustment requires one existing slab/block and a signed quantity of exactly 1 pc.");
+  }
+  const adjustmentKey = "stonexa-module-stockAdjustment-v1";
+  const approvalKey = "stonexa-approvals-v1";
+  const adjustmentRows = readArray<string[]>(storage, adjustmentKey);
+  const adjustmentIndex = adjustmentRows.findIndex(row => row[0] === adjustmentId);
+  const adjustment = adjustmentRows[adjustmentIndex];
+  const parsedQuantity = adjustment ? Number((adjustment[4] ?? "").trim().match(/^([+-]?\d+(?:\.\d+)?)\s*(?:pc|pcs|piece|pieces)?$/i)?.[1]) : NaN;
+  if (!adjustment || adjustment[2] !== itemId || adjustment[3] !== reason || adjustment[5] !== "Pending" || !Number.isFinite(parsedQuantity) || parsedQuantity !== quantityChange) {
+    throw new Error("Pending stock adjustment row does not match its approval snapshot.");
+  }
+  const approval = approvals.find(row => row.type === "Stock adjustment" && row.entity === adjustmentId && row.status === "Pending");
+  if (!approval) throw new Error("Pending stock adjustment approval was not found.");
+  const nextApprovals = approvals.map(row => row.id === approval.id ? { ...row, status: decision } : row);
+  const nextAdjustmentRows = adjustmentRows.map((row, index) => index === adjustmentIndex
+    ? [...row.slice(0, 5), decision, ...row.slice(6)]
+    : row);
+  const changes: Record<string, string> = {
+    [adjustmentKey]: JSON.stringify(nextAdjustmentRows),
+    [approvalKey]: JSON.stringify(nextApprovals),
+  };
+  if (decision === "Rejected") {
+    commitStorageTransaction(storage, changes, "stock.adjustment.reject", adjustmentId);
+    return;
+  }
+  const isSlab = itemId.startsWith("SLB-");
+  const isBlock = itemId.startsWith("BLK-");
+  if (!isSlab && !isBlock) throw new Error("Only existing slab or block IDs can be adjusted.");
+  const inventoryKey = isSlab ? "stonexa-module-slabInventory-v1" : "stonexa-module-blockYard-v1";
+  const inventoryRows = readArray<string[]>(storage, inventoryKey);
+  const itemIndex = inventoryRows.findIndex(row => row[0] === itemId);
+  if (itemIndex < 0) throw new Error("Adjustment item was not found in slab or Block Yard inventory.");
+  const item = inventoryRows[itemIndex];
+  const statusIndex = isSlab ? 5 : 3;
+  const currentStatus = item[statusIndex] ?? "";
+  const nextStatus = quantityChange < 0 ? "Adjusted Out" : "Available";
+  if (quantityChange < 0 && currentStatus !== "Available") throw new Error("Only Available inventory can be adjusted out.");
+  if (quantityChange > 0 && currentStatus !== "Adjusted Out") throw new Error("A positive adjustment can only restore an item previously marked Adjusted Out.");
+  const nextInventoryRows = inventoryRows.map((row, index) => index === itemIndex
+    ? row.map((cell, column) => column === statusIndex ? nextStatus : cell)
+    : row);
+  changes[inventoryKey] = JSON.stringify(nextInventoryRows);
+  commitInventoryMovementsWithChanges(storage, changes, [{
+    sourceId: adjustmentId,
+    itemId,
+    movement: "ADJUST",
+    quantity: quantityChange,
+    unit: "pc",
+    from: currentStatus,
+    to: nextStatus,
+    reason: reason.trim(),
+  }]);
 }
