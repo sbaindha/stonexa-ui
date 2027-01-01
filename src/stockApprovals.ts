@@ -37,7 +37,7 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
   const changes: Record<string, string> = {};
   let from: string;
   let to = "";
-  let movement: "ADJUST" | "OUT" = "ADJUST";
+  let movement: "IN" | "OUT" | "ADJUST" = "ADJUST";
   let reason: string;
   if (page === "stockTransfer") {
     from = (row[2] ?? "").trim(); to = (row[3] ?? "").trim();
