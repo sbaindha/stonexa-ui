@@ -97,7 +97,7 @@ export function postJournalEntriesWithChanges(
   const nextRows = [...rows];
   const numbered: JournalEntry[] = [];
   for (const entry of entries) {
-    if (nextRows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type))) {
+    if (nextRows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type) || Boolean(entry.reverses && row.reverses === entry.reverses))) {
       throw new Error(`Duplicate journal posting for source ${entry.sourceId}.`);
     }
     const check = validateJournalLines(entry.lines);
@@ -113,7 +113,7 @@ export function postJournalEntriesWithChanges(
 
 export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: boolean; duplicate: boolean } {
   const rows = readJournal(storage);
-  if (rows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type))) return { ok: false, duplicate: true };
+  if (rows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type) || Boolean(entry.reverses && row.reverses === entry.reverses))) return { ok: false, duplicate: true };
   const check = validateJournalLines(entry.lines);
   if (!check.ok) throw new Error(check.error);
   const numbered = assignDocumentNumber(storage, entry, journalSeries(entry.type, entry.description, entry.sourceId), rows);
@@ -246,7 +246,7 @@ export function commitInventoryMovementAndJournalWithRows(
     throw new Error("Duplicate inventory movement for this source and item.");
   }
   const journalRows = readJournal(storage);
-  if (journalRows.some(row => row.id === journalEntry.id || (row.sourceId === journalEntry.sourceId && row.type === journalEntry.type))) {
+  if (journalRows.some(row => row.id === journalEntry.id || (row.sourceId === journalEntry.sourceId && row.type === journalEntry.type) || Boolean(journalEntry.reverses && row.reverses === journalEntry.reverses))) {
     throw new Error("Duplicate dispatch journal posting.");
   }
   const check = validateJournalLines(journalEntry.lines);
