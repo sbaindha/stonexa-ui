@@ -14,3 +14,10 @@
 
 ## Validation
 - Added regression coverage for GST exclusion from landed cost and separate supplier payable calculation. CI runs typecheck, tests, lint and production build.
+
+
+## Purchase return validation hardening (2027-01-01)
+- Purchase returns now require a finite, strictly positive TON weight and a finite, strictly positive amount; zero, negative and non-numeric values are rejected instead of being silently normalized to zero.
+- Purchase return IDs must be present and unique within a purchase, preventing ambiguous voucher posting and reversal references.
+- Invalid return rows are excluded from cumulative returned-weight and returned-amount checks until corrected.
+- Regression tests cover zero/negative weights, negative amounts and duplicate return IDs.

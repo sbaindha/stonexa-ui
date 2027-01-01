@@ -129,6 +129,21 @@ describe("Phase 2 complete purchase operations", () => {
     expect(warnings).toContain("Credit note exceeds bill payable: CN-2");
   });
 
+  it("rejects zero, negative, non-finite and duplicate purchase return records", () => {
+    const row = draft();
+    row.purchaseReturns = [
+      { id: "RET-X", date: "2026-01-05", blockId: "B1", weightTon: "0", amount: "100", reason: "Invalid zero weight" },
+      { id: "RET-Y", date: "2026-01-05", blockId: "B1", weightTon: "-2", amount: "100", reason: "Invalid negative weight" },
+      { id: "RET-Z", date: "2026-01-05", blockId: "B1", weightTon: "1", amount: "-10", reason: "Invalid amount" },
+      { id: "RET-Z", date: "2026-01-05", blockId: "B1", weightTon: "1", amount: "100", reason: "Duplicate ID" },
+    ];
+    const warnings = validatePhase2(row);
+    expect(warnings).toContain("Invalid return weight: RET-X");
+    expect(warnings).toContain("Invalid return weight: RET-Y");
+    expect(warnings).toContain("Invalid return amount: RET-Z");
+    expect(warnings).toContain("Duplicate or missing purchase return ID");
+  });
+
   it("feeds multiple bills and statutory adjustments into purchase reconciliation", () => {
     const [row] = buildPurchaseReconciliation([draft()]);
     expect(row.invoiceNo).toBe("INV-1, INV-2");
