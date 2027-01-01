@@ -450,22 +450,24 @@ export function orderRowForQuotation(rows: string[][], quote: string[], date: st
 }
 
 export function applyInvoiceToGst(rows: string[][], inv: string[]): string[][] {
-  const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (amount <= 0) return rows;
+  const tax = invoiceTaxAmounts(inv);
+  if (!tax) return rows;
   const m = (inv[4] ?? "").match(/([A-Za-z]{3}) (\d{4})/);
   if (!m) return rows;
   const period = m[1] + " " + m[2];
   const fmt = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
   const idx = rows.findIndex(r => r[0] === "GSTR-1" && r[1] === period && r[4] === "Pending");
   if (idx >= 0) {
-    const taxable = (parseFloat((rows[idx][2] ?? "").replace(/[^0-9.-]/g, "")) || 0) + amount;
-    return rows.map((r, i) => i === idx ? [r[0] ?? "", r[1] ?? "", fmt(taxable), fmt(taxable * 0.12), r[4] ?? "Pending", r[5] ?? "—"] : r);
+    const taxable = (parseFloat((rows[idx][2] ?? "").replace(/[^0-9.-]/g, "")) || 0) + tax.taxable;
+    const gst = (parseFloat((rows[idx][3] ?? "").replace(/[^0-9.-]/g, "")) || 0) + tax.gst;
+    return rows.map((r, i) => i === idx ? [r[0] ?? "", r[1] ?? "", fmt(taxable), fmt(gst), r[4] ?? "Pending", r[5] ?? "—"] : r);
   }
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const mi = months.indexOf(m[1]);
+  if (mi < 0) return rows;
   const dueMon = mi === 11 ? "Jan" : months[mi + 1];
   const dueYear = mi === 11 ? Number(m[2]) + 1 : Number(m[2]);
-  return [...rows, ["GSTR-1", period, fmt(amount), fmt(amount * 0.12), "Pending", "11 " + dueMon + " " + dueYear]];
+  return [...rows, ["GSTR-1", period, fmt(tax.taxable), fmt(tax.gst), "Pending", "11 " + dueMon + " " + dueYear]];
 }
 
 export function quotationRowForEnquiry(rows: string[][], enq: string[], validTill: string): string[] | null {
