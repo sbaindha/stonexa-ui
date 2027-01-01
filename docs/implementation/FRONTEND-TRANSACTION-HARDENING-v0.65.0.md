@@ -90,3 +90,9 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Customer receipt amount includes taxable value plus GST. Receipt vouchers are deduplicated by invoice ID, not by customer and amount, so two different invoices with the same amount remain valid.
 - Invoice issue commits the invoice and GST rows together. Invoice payment commits invoice, GST, receipt voucher, ledger row and balanced journal together.
 - Issued invoice details and Paid invoices are locked against generic edits; an Issued invoice may transition to Paid only without changing its customer, taxable amount, date or GST details.
+
+
+## Protection of posted source records (2027-01-01)
+- Sales records already dispatched, final QC inspections, completed polishing jobs, posted accounting vouchers, paid payroll rows and issued/paid invoices cannot be hard-deleted from their source module.
+- These records require a controlled reversal, return, credit note or reinspection workflow so their downstream stock, GST, ledger and journal entries remain traceable.
+- Final QC records cannot be reset to Pending or reassigned to a different slab. Reinspection must create a new QC record; permitted result corrections continue to update the same slab status atomically.
