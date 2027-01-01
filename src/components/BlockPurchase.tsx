@@ -5,7 +5,7 @@ import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert, Scale, IndianRu
 import type { Language, Role } from "../types";
 import { buildCsv } from "../csvExport";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById, writeStoredRows } from "../data";
-import { commitStorageTransaction, createInventoryMovementEntry, createJournalEntry, createLinkedReversalJournalEntry, journalEntryForVoucher, postInventoryMovement, postJournalEntry, readInventoryMovements, readJournal, reverseInventoryMovementEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
+import { commitStorageTransaction, commitInventoryMovementsWithChanges, createInventoryMovementEntry, createJournalEntry, createLinkedReversalJournalEntry, journalEntryForVoucher, postJournalEntry, readInventoryMovements, readJournal, reverseInventoryMovementEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
@@ -899,14 +899,19 @@ const inwardSelected = inwardEditSource.filter(b => !b.permanentBlockId && !inwa
       return upsertRowById(rows, yardRow);
     }, yardRows);
     const nextDrafts = existing ? drafts.map(row => row.id === purchaseId ? normalized : row) : [normalized, ...drafts];
-    const previousYardRaw = (() => { try { return localStorage.getItem(yardKey); } catch { return null; } })();
-    if (!writeStoredRows(yardKey, newYardRows)) { notify(hi ? "Block Yard में stock सेव नहीं हुआ। Inward पूरा नहीं किया गया।" : "Block Yard stock could not be saved. Inward was not completed."); return; }
-    try { localStorage.setItem(KEY, JSON.stringify(nextDrafts)); }
-    catch {
-      try { if (previousYardRaw === null) localStorage.removeItem(yardKey); else localStorage.setItem(yardKey, previousYardRaw); } catch { /* best-effort rollback */ }
-      notify(hi ? "Purchase record सेव नहीं हुआ। Block Yard बदलाव वापस किए गए।" : "Purchase record could not be saved. Block Yard changes were rolled back."); return;
+    const movements = freshBlocks.map(block => ({
+      sourceId: purchaseId, itemId: block.permanentBlockId || block.id, movement: "IN" as const,
+      quantity: Number(block.weightTon) || 0, unit: "TON", from: "Supplier", to: "Yard A · Bay 01", reason: "Purchase inward",
+    }));
+    try {
+      commitInventoryMovementsWithChanges(window.localStorage, movements, {
+        [yardKey]: JSON.stringify(newYardRows),
+        [KEY]: JSON.stringify(nextDrafts),
+      }, "purchase.inward", purchaseId);
+    } catch (error) {
+      notify(hi ? "Block Yard, Purchase और Inventory Movement एक साथ सेव नहीं हुए। Inward नहीं किया गया।" : "Block Yard, Purchase and Inventory Movements could not be saved together. Inward was not completed.");
+      return;
     }
-    for (const block of freshBlocks) { try { postInventoryMovement(window.localStorage, { sourceId: purchaseId, itemId: block.permanentBlockId || block.id, movement: "IN", quantity: Number(block.weightTon) || 0, unit: "TON", to: "Yard A · Bay 01", reason: "Purchase inward" }); } catch { /* best-effort, duplicate-safe */ } }
     setDrafts(nextDrafts);
     logActivity(purchaseId, allInwarded ? "inwarded and posted to Block Yard" : `partially inwarded (${freshBlocks.length} of ${blocks.length} blocks) and posted to Block Yard`);
     showSubmitSummary(normalized, [hi ? `Permanent Block ID जारी हुईं: ${freshBlocks.map(block => block.permanentBlockId || block.id).join(", ")}` : `Permanent Block IDs issued: ${freshBlocks.map(block => block.permanentBlockId || block.id).join(", ")}`, hi ? `Block Yard में ${freshBlocks.length} ब्लॉक जोड़े गए` : `Block Yard: ${freshBlocks.length} block(s) added`, hi ? "Inventory Movement (IN) entries पोस्ट हुए" : "Inventory Movement (IN) entries posted"]);
