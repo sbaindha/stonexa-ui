@@ -30,7 +30,7 @@
 - Block Yard and Slab Inventory rows with posted movement history are protected from generic edit/delete without a reversal workflow.
 - ProductionTask no longer deletes unrelated slab/remnant records during state synchronization; it preserves dispatched/QC/cost facts, keeps new slabs QC Pending and requires an Available source Block to start cutting.
 - Production completion creates a pending supervisor approval; approval atomically consumes the reserved source Block, posts per-slab and per-remnant IN movements, creates QC Pending slab inventory and usable remnant inventory, and updates approval/job state.
-- Production cost is allocated by physical volume: slab and remnant volume use length × width × actual thickness (mm) / 304.8; waste volume uses recorded kg / 76.46 kg per cft. Block and processing costs are apportioned across slabs, usable remnants and waste; waste allocation plus the per-kg waste charge is posted to Production Loss Expense.
+- Production cost is allocated by physical volume: slab and remnant volume use length × width × actual thickness (mm) / 304.8; waste volume uses recorded kg divided by verified granite-specific density from Granite Master. Block and processing costs are apportioned across slabs, usable remnants and waste; waste allocation plus the per-kg waste charge is posted to Production Loss Expense.
 - The production journal debits Finished Slabs Inventory, Usable Remnants Inventory and Production Loss Expense; credits Raw Blocks Inventory and Production Cost Clearing. Source block book cost must match the production snapshot; remnant thickness is mandatory.
 - Rejected completion releases the reserved Block and reopens the job without posting movements or journal entries.
 - Pending/approved stock request rows are protected from edits/deletes; rejected requests update their register status.
@@ -64,8 +64,8 @@
 
 ## Verification status
 - PR #70 merged production approval and volume-based cost allocation as `f7a9087e005ffaf973c66cfe4cde14f5d515a3de`.
-- PR #70 CI, Source ZIP and PR deployment passed; 315 tests across 19 files, TypeScript typecheck, ESLint and production build passed.
-- Main post-merge CI and GitHub Pages deployment for PR #70 were queued when this document was prepared; verify final outcomes in GitHub Actions.
+- PR #70 CI, Source ZIP and PR deployment passed; 315 tests across 19 files, TypeScript typecheck, ESLint and production build passed. Main CI and Pages deployment also succeeded.
+- PR #72 added granite-specific verified density to Granite Master; production submission now blocks if density is blank or invalid. PR CI, Source ZIP and PR deployment passed; main CI and Pages deployment succeeded.
 - Historical reports retain their original test scope and limitations; see [testing](./testing/).
 
 ## Update policy
