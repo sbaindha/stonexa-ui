@@ -126,6 +126,7 @@ describe("v0.5 flow helpers", () => {
     expect(plan.availableArea).toBe(50);
     expect(plan.dispatchedArea).toBe(50);
     expect(plan.dispatchedIds).toEqual(["SLB-1"]);
+    expect(plan.dispatchedItems).toEqual([{ slabId: "SLB-1", areaSqFt: 50 }]);
     expect(plan.rows[1][5]).toBe("Available");
     expect(plan.rows[2][5]).toBe("Available");
     expect(slabDispatchCriteriaForOrder("Black Galaxy Tan Brown", rows)).toBeNull();
