@@ -23,7 +23,6 @@
 - All amounts are rounded to paise; the final output allocation absorbs rounding residue so allocated amounts reconcile to the cost pool.
 
 ## Separate cutting and polishing machine costing
-
 - Cutting and polishing are separate machine stages. Each machine is maintained as its own Machine Master record; a cutting machine cannot be selected as the polishing machine.
 - Machine Master captures measured power consumption (units/hour), electricity tariff (₹/unit), hourly depreciation, hourly maintenance and hourly consumables (blade/abrasive) rates.
 - For each stage, record actual running hours. Power units = running hours × units/hour; electricity = power units × tariff.
@@ -39,7 +38,12 @@
 - Credit Inventory - Raw Blocks for source Block book cost.
 - Credit Production Cost Clearing for actual cutting/machine, labour, polishing, consumables, electricity, other overheads and waste processing/disposal charges.
 
-The Production Cost Clearing credit represents the production cost absorption amount. Actual Worker-entered cost amounts are required before submission. Demo per-area rates are displayed as placeholders only and are not posted as actual costs. Machine Master rate fields and Worker job-level cutting/polishing hour capture are available. When both stage hours are entered, machine-only costs, electricity and power units are calculated from configured rates and included in the production approval snapshot together with machine IDs, running hours and stage-wise power units. Source-voucher reconciliation remains pending. Entered amounts must be supported by factory records and reconciled to the source ledgers. Current Worker cost estimates still use configured demo per-area rates; they must be replaced/reconciled with measured machine hours, electricity, consumables and actual labour before production financials are treated as actual costs.
+## Source-voucher reconciliation
+- Production completion first credits Production Cost Clearing for the processing-cost absorption. Existing expense vouchers must not be posted a second time.
+- Reconciliation reclassifies an already-posted source expense: debit Production Cost Clearing and credit the exact expense account that was debited by the source voucher. This offsets the clearing credit and removes the corresponding amount from the standalone expense balance without duplicating expense.
+- The reconciliation service requires the approved production completion, an accounting journal voucher ID, the exact expense account and a positive amount. It rejects allocations above the source voucher's remaining debit or above the production clearing credit, and rejects a second reconciliation for the same job.
+- The current service is a tested accounting primitive. A worker-facing voucher selection/reconciliation screen and multi-step/partial reconciliation workflow are not yet connected; do not treat source-voucher reconciliation as operationally complete until that UI and end-to-end workflow are implemented and tested.
+- Only allocate costs genuinely attributable to that production job. Do not allocate general factory costs or a voucher already used by another production job.
 
 ## Controls and limitations
 - A source Block must exist, be Reserved and have a positive recorded cost. If its stored book cost differs from the job snapshot, approval is blocked pending reconciliation.
