@@ -17,3 +17,7 @@ Cutting and polishing are calculated independently. Labour remains a separate pr
 
 ## Persistence and limitations
 This is a frontend/local-browser workflow. Machine Master and Worker values use the existing browser-local persistence model; they are not multi-user or server-synchronised. Production approval/accounting allocation and multi-device concurrency still require separate verification. No backend files or APIs are changed by this work.
+
+
+## Machine availability safeguard
+When a valid Machine Master list exists in browser storage, Worker uses only Active machines for the selected stage. If all configured machines for a stage are Inactive or under Maintenance, the selector remains empty rather than silently substituting seeded demo machines. Seed records are used only when no valid stored machine list exists. Activate or add a real machine in Machine Master before recording production against that stage.
