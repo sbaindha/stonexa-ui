@@ -126,3 +126,9 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Every new inventory movement requires a non-empty source ID, item ID, unit and reason, in addition to valid movement type and quantity rules.
 - A reversal can only be created for a movement that is already present in the stored inventory ledger. Reversal details are derived from the persisted original entry, not caller-supplied mutable fields.
 - Regression tests cover missing traceability fields and attempts to reverse unposted/fabricated movements.
+
+
+## Block Purchase storage recovery and multi-tab safety (2027-01-01)
+- Invalid purchase drafts or nested purchase subrecords are quarantined with the original raw payload preserved in `.corrupt-backup`; automatic writes are paused so accepted rows cannot overwrite the only recoverable source.
+- Block Purchase tracks its last persisted localStorage baseline and listens for cross-tab changes. Conflicts pause draft, bill, payment, inward, document, return and phase-2 mutations.
+- Users can explicitly reload the latest purchase data; this discards unsaved changes in the current tab and resumes writes only after the latest payload validates.
