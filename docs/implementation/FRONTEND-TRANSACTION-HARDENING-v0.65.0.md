@@ -103,3 +103,11 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Add, edit and delete operations are blocked while storage recovery is pending, preventing a fallback empty/demo state from overwriting the only recoverable copy.
 - Valid empty arrays remain valid saved states; only a missing key initializes from demo seed rows.
 - Added shared payload validation and regression tests for valid arrays, malformed cells, objects and null values.
+
+
+## Stock transfer approval and inventory movement (2027-01-01)
+- New stock-transfer requests are created as Pending with a complete item/location snapshot; the transfer row and approval record are committed together.
+- Approval validates the source row and exact current location for an existing slab or block, then updates the inventory location, transfer status, approval status and paired OUT/IN movements in one rollback-capable transaction.
+- Rejection updates the transfer and approval status atomically without changing inventory or posting movements.
+- Legacy transfer approvals without a snapshot fail closed. Pending/approved/rejected transfer records cannot be hard-deleted.
+- Stock adjustment requests are saved as Draft only; the current form does not provide a safe item-level stock-count mapping. Legacy Pending stock-adjustment approvals fail closed and cannot be marked Approved without a supported inventory correction.

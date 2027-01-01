@@ -2,6 +2,7 @@ import { Activity, Boxes, CalendarCheck, ChartNoAxesCombined, ClipboardCheck, Cl
 import type { Page, Role } from "./types";
 import type { T } from "./copy";
 import { appendAuditEntry } from "./auditTrail";
+import { commitStorageTransaction, type StockTransferSnapshot } from "./erpTransactions";
 
 export type NavItem = { id: Page; icon: typeof LayoutDashboard; label: keyof T; roles: Role[] };
 export type NavGroup = { title: string; items: NavItem[] };
@@ -643,7 +644,7 @@ export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
 
 // ---- v0.6 approvals + granular permissions ----
 export type ProductionCostSnapshot = { blockCost: number; processingCost: number; totalCost: number; slabCount: number; totalArea: number; machineCost: number; electricityCost: number; labourCost: number; wastageCost: number };
-export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; productionCost?: ProductionCostSnapshot };
+export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; productionCost?: ProductionCostSnapshot; inventoryTransfer?: StockTransferSnapshot };
 
 export function readApprovals(): Approval[] {
   try {
@@ -652,19 +653,39 @@ export function readApprovals(): Approval[] {
   } catch { return []; }
 }
 
-export function createApproval(type: string, entity: string, detail: string, productionCost?: ProductionCostSnapshot): boolean {
+export function createApprovalWithChanges(
+  type: string,
+  entity: string,
+  detail: string,
+  changes: Record<string, string>,
+  productionCost?: ProductionCostSnapshot,
+  inventoryTransfer?: StockTransferSnapshot,
+): boolean {
   try {
+    if (Object.prototype.hasOwnProperty.call(changes, "stonexa-approvals-v1")) return false;
     const list = readApprovals();
     const existingIndex = list.findIndex(a => a.type === type && a.entity === entity && a.status === "Pending");
     if (existingIndex >= 0) {
-      if (productionCost) list[existingIndex] = { ...list[existingIndex], detail, productionCost };
-      localStorage.setItem("stonexa-approvals-v1", JSON.stringify(list.slice(-100)));
-      return true;
+      list[existingIndex] = {
+        ...list[existingIndex],
+        detail,
+        ...(productionCost ? { productionCost } : {}),
+        ...(inventoryTransfer ? { inventoryTransfer } : {}),
+      };
+    } else {
+      list.push({
+        id: `APR-${Date.now()}`, type, entity, detail, status: "Pending", at: new Date().toISOString(),
+        ...(productionCost ? { productionCost } : {}),
+        ...(inventoryTransfer ? { inventoryTransfer } : {}),
+      });
     }
-    list.push({ id: `APR-${Date.now()}`, type, entity, detail, status: "Pending", at: new Date().toISOString(), ...(productionCost ? { productionCost } : {}) });
-    localStorage.setItem("stonexa-approvals-v1", JSON.stringify(list.slice(-100)));
+    commitStorageTransaction(localStorage, { ...changes, "stonexa-approvals-v1": JSON.stringify(list.slice(-100)) }, "approval.create", entity);
     return true;
   } catch { return false; }
+}
+
+export function createApproval(type: string, entity: string, detail: string, productionCost?: ProductionCostSnapshot, inventoryTransfer?: StockTransferSnapshot): boolean {
+  return createApprovalWithChanges(type, entity, detail, {}, productionCost, inventoryTransfer);
 }
 
 export function setApprovalStatus(id: string, status: string): boolean {
@@ -732,6 +753,8 @@ export function isDownstreamLockedRecord(page: string, row: string[]): boolean {
   if (page === "accounting") return status(row[6]) === "posted";
   if (page === "payroll") return status(row[5]) === "paid";
   if (page === "invoices") return ["issued", "paid"].includes(status(row[3]));
+  if (page === "stockTransfer") return ["pending", "approved", "rejected"].includes(status(row[6]));
+  if (page === "stockAdjustment") return ["pending", "approved", "posted"].includes(status(row[5]));
   return false;
 }
 

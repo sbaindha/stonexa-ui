@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, decideStockTransfer, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -21,6 +21,81 @@ describe('ERP transaction primitives', () => {
     expect(postJournalEntry(s, e).ok).toBe(true); expect(postJournalEntry(s, e).duplicate).toBe(true);
     const rev = reverseJournalEntry(e); expect(rev.lines[0].debit).toBe(0); expect(rev.lines[0].credit).toBe(100); expect(readJournal(s)).toHaveLength(1);
   });
+  it("approves a stock transfer with paired OUT/IN movements and atomic location updates", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-9", itemId: "SLB-9", from: "Rack A1", to: "Warehouse B", date: "01 Jan 2027", user: "Owner" };
+    const transferRows = [["TRF-9", "SLB-9", "Rack A1", "Warehouse B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const slabRows = [["SLB-9", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available", "—", "—", "—", "—", "Rack A1"]];
+    const approvals = [{ id: "APR-9", type: "Stock transfer", entity: "TRF-9", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transferRows));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify(slabRows));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    decideStockTransfer(s, snapshot, approvals, "Approved");
+    const updatedSlab = JSON.parse(s.getItem("stonexa-module-slabInventory-v1") || "[]")[0];
+    expect(updatedSlab[10]).toBe("Warehouse B");
+    expect(updatedSlab[2]).toBe("Polished · Warehouse B");
+    const updatedTransfer = JSON.parse(s.getItem("stonexa-module-stockTransfer-v1") || "[]")[0];
+    expect(updatedTransfer[6]).toBe("Approved");
+    expect(updatedTransfer[7]).toBe("Approved by Owner");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Approved");
+    expect(readInventoryMovements(s).map(row => row.movement)).toEqual(["OUT", "IN"]);
+  });
+
+  it("rejects a stock transfer without changing inventory when source location does not match", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-10", itemId: "SLB-10", from: "Wrong Rack", to: "Warehouse B", date: "01 Jan 2027", user: "Owner" };
+    const transferRows = [["TRF-10", "SLB-10", "Wrong Rack", "Warehouse B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const slabRows = [["SLB-10", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available", "—", "—", "—", "—", "Rack A1"]];
+    const approvals = [{ id: "APR-10", type: "Stock transfer", entity: "TRF-10", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transferRows));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify(slabRows));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    expect(() => decideStockTransfer(s, snapshot, approvals, "Approved")).toThrow(/source location mismatch/i);
+    expect(JSON.parse(s.getItem("stonexa-module-slabInventory-v1") || "[]")[0][10]).toBe("Rack A1");
+    expect(readInventoryMovements(s)).toHaveLength(0);
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Pending");
+  });
+
+  it("blocks transfer of dispatched or rejected slabs", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-13", itemId: "SLB-13", from: "Rack A1", to: "Warehouse B", date: "01 Jan 2027", user: "Owner" };
+    const transferRows = [["TRF-13", "SLB-13", "Rack A1", "Warehouse B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const slabRows = [["SLB-13", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Dispatched", "—", "—", "—", "—", "Rack A1"]];
+    const approvals = [{ id: "APR-13", type: "Stock transfer", entity: "TRF-13", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transferRows));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify(slabRows));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    expect(() => decideStockTransfer(s, snapshot, approvals, "Approved")).toThrow(/terminal stock state/i);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
+  it("updates Block Yard location when a block transfer is approved", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-12", itemId: "BLK-12", from: "Yard A", to: "Yard B", date: "01 Jan 2027", user: "Owner" };
+    const transferRows = [["TRF-12", "BLK-12", "Yard A", "Yard B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const blockRows = [["BLK-12", "Black Galaxy", "10.0", "Available", "Yard A · Bay 02"]];
+    const approvals = [{ id: "APR-12", type: "Stock transfer", entity: "TRF-12", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transferRows));
+    s.setItem("stonexa-module-blockYard-v1", JSON.stringify(blockRows));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    decideStockTransfer(s, snapshot, approvals, "Approved");
+    expect(JSON.parse(s.getItem("stonexa-module-blockYard-v1") || "[]")[0][4]).toBe("Yard B");
+    expect(readInventoryMovements(s).map(row => row.movement)).toEqual(["OUT", "IN"]);
+  });
+
+  it("rejects stock transfer requests without inventory movement", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-11", itemId: "BLK-11", from: "Yard A", to: "Yard B", date: "01 Jan 2027", user: "Owner" };
+    const transferRows = [["TRF-11", "BLK-11", "Yard A", "Yard B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const approvals = [{ id: "APR-11", type: "Stock transfer", entity: "TRF-11", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transferRows));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    decideStockTransfer(s, snapshot, approvals, "Rejected");
+    expect(JSON.parse(s.getItem("stonexa-module-stockTransfer-v1") || "[]")[0][6]).toBe("Rejected");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Rejected");
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
   it("commits accounting voucher, ledger row and balanced journal atomically", () => {
     const s = storage();
     const entry = createJournalEntry({ sourceId: "PY-0065", sourceModule: "payroll", type: "Salary payment", date: "2027-01-01", description: "Salary payment: Suresh", lines: [{ account: "Expense - Salary", debit: 28800, credit: 0 }, { account: "Cash / Bank", debit: 0, credit: 28800 }] });
