@@ -6,6 +6,7 @@ import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, ca
 import { PageHeading, StatCard, GraniteSwatch } from "./ui";
 import { phase2Summary } from "../phase2Purchase";
 import { postProductionCompletionJournal, reopenRejectedProductionJob, syncApprovedProductionSlabs } from "../productionCompletion";
+import { decideStockTransfer } from "../erpTransactions";
 
 function ApprovalPanel({role, language}:{role:Role; language:Language}) {
   const isHindi = language === "hi";
@@ -14,7 +15,30 @@ function ApprovalPanel({role, language}:{role:Role; language:Language}) {
   if (!canDo(role, "dashboard", "approve")) return null;
   const pending = readApprovals().filter(a => a.status === "Pending");
   return <section id="today-approvals" className="panel mb-16">{notice && <p className="module-notice" role="alert">{notice}</p>}<div className="panel-heading"><div><h2>{isHindi ? "लंबित अनुमोदन" : "Pending approvals"}</h2><p>{pending.length} {isHindi ? "बाकी" : "pending"}</p></div></div>
-    {pending.length === 0 ? <p className="muted-note">{isHindi ? "कोई लंबित अनुमोदन नहीं है।" : "No pending approvals."}</p> : pending.map(a => <div className="wf-row" key={a.id}><b>{a.entity}</b><span>{a.type} · {a.detail}{a.productionCost ? ` · ₹${a.productionCost.totalCost.toLocaleString("en-IN")} total (machine ₹${a.productionCost.machineCost.toLocaleString("en-IN")}, electricity ₹${a.productionCost.electricityCost.toLocaleString("en-IN")}, labour ₹${a.productionCost.labourCost.toLocaleString("en-IN")}, waste ₹${a.productionCost.wastageCost.toLocaleString("en-IN")})` : ""}</span><button type="button" className="wf-mini" onClick={()=>{try { if (a.type === "Production completion") { if (!a.productionCost) throw new Error(isHindi ? "इस पुराने अनुमोदन में लागत विवरण नहीं है। Worker में उत्पादन लागत जाँचकर नया completion approval बनाएँ।" : "This legacy approval has no cost snapshot. Verify the production cost in Worker and create a new completion approval."); postProductionCompletionJournal(window.localStorage, a.entity, a.productionCost, a.at.slice(0,10)); syncApprovedProductionSlabs(window.localStorage, a.entity, a.productionCost); } if (!setApprovalStatus(a.id, "Approved")) throw new Error(isHindi ? "अनुमोदन स्थिति सेव नहीं हुई। दोबारा प्रयास करें।" : "Approval status could not be saved. Please retry."); logActivity(a.entity, `approval approved: ${a.type}`); setNotice(""); setTick(t => t + 1); } catch (error) { setNotice(error instanceof Error ? error.message : "Approval could not be posted."); }}}>{isHindi ? "अनुमोदित करें" : "Approve"}</button><button type="button" className="wf-mini" onClick={()=>{try { if (a.type === "Production completion") reopenRejectedProductionJob(window.localStorage, a.entity); if (!setApprovalStatus(a.id, "Rejected")) throw new Error(isHindi ? "अस्वीकृति स्थिति सेव नहीं हुई। दोबारा प्रयास करें।" : "Rejection status could not be saved. Please retry."); logActivity(a.entity, `approval rejected: ${a.type}`); setNotice(""); setTick(t => t + 1); } catch (error) { setNotice(error instanceof Error ? error.message : "Production job could not be reopened."); }}}>{isHindi ? "अस्वीकार करें" : "Reject"}</button></div>)}
+    {pending.length === 0 ? <p className="muted-note">{isHindi ? "कोई लंबित अनुमोदन नहीं है।" : "No pending approvals."}</p> : pending.map(a => <div className="wf-row" key={a.id}><b>{a.entity}</b><span>{a.type} · {a.detail}{a.productionCost ? ` · ₹${a.productionCost.totalCost.toLocaleString("en-IN")} total (machine ₹${a.productionCost.machineCost.toLocaleString("en-IN")}, electricity ₹${a.productionCost.electricityCost.toLocaleString("en-IN")}, labour ₹${a.productionCost.labourCost.toLocaleString("en-IN")}, waste ₹${a.productionCost.wastageCost.toLocaleString("en-IN")})` : ""}</span><button type="button" className="wf-mini" onClick={()=>{try {
+      if (a.type === "Stock transfer") {
+        if (!a.inventoryTransfer) throw new Error(isHindi ? "इस पुराने transfer approval में inventory snapshot नहीं है। नया transfer request बनाएँ।" : "This legacy transfer approval has no inventory snapshot. Create a new transfer request.");
+        decideStockTransfer(window.localStorage, a.inventoryTransfer, readApprovals(), "Approved");
+      } else {
+        if (a.type === "Stock adjustment") throw new Error(isHindi ? "Stock Adjustment में item-level quantity mapping उपलब्ध नहीं है। इसे approve न करें; पहले specific inventory item और quantity correction तय करें।" : "Stock adjustment has no safe item-level quantity mapping yet. Do not approve it until the specific inventory item and quantity correction are defined.");
+        if (a.type === "Production completion") {
+          if (!a.productionCost) throw new Error(isHindi ? "इस पुराने अनुमोदन में लागत विवरण नहीं है। Worker में उत्पादन लागत जाँचकर नया completion approval बनाएँ।" : "This legacy approval has no cost snapshot. Verify the production cost in Worker and create a new completion approval.");
+          postProductionCompletionJournal(window.localStorage, a.entity, a.productionCost, a.at.slice(0,10));
+          syncApprovedProductionSlabs(window.localStorage, a.entity, a.productionCost);
+        }
+        if (!setApprovalStatus(a.id, "Approved")) throw new Error(isHindi ? "अनुमोदन स्थिति सेव नहीं हुई। दोबारा प्रयास करें।" : "Approval status could not be saved. Please retry.");
+      }
+      logActivity(a.entity, `approval approved: ${a.type}`); setNotice(""); setTick(t => t + 1);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Approval could not be posted."); }}}>{isHindi ? "अनुमोदित करें" : "Approve"}</button><button type="button" className="wf-mini" onClick={()=>{try {
+      if (a.type === "Stock transfer") {
+        if (!a.inventoryTransfer) throw new Error(isHindi ? "इस पुराने transfer approval में inventory snapshot नहीं है।" : "This legacy transfer approval has no inventory snapshot.");
+        decideStockTransfer(window.localStorage, a.inventoryTransfer, readApprovals(), "Rejected");
+      } else {
+        if (a.type === "Production completion") reopenRejectedProductionJob(window.localStorage, a.entity);
+        if (!setApprovalStatus(a.id, "Rejected")) throw new Error(isHindi ? "अस्वीकृति स्थिति सेव नहीं हुई। दोबारा प्रयास करें।" : "Rejection status could not be saved. Please retry.");
+      }
+      logActivity(a.entity, `approval rejected: ${a.type}`); setNotice(""); setTick(t => t + 1);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Approval could not be rejected."); }}}>{isHindi ? "अस्वीकार करें" : "Reject"}</button></div>)}
   </section>;
 }
 
