@@ -61,6 +61,16 @@ describe("production source voucher reconciliation", () => {
     expect(() => reconcileProductionCostVouchers(s, "JOB-4", [{ voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 10 }])).toThrow(/legacy reconciliation/);
   });
 
+  it("rejects corrupted allocation metadata instead of treating it as available balance", () => {
+    const s = storage(); job(s, "JOB-6"); const source = expense(s, "EXP-6");
+    const corrupt = createJournalEntry({ sourceId: "PRODUCTION-COST-RECON:OTHER:1", sourceModule: "production",
+      type: "PRODUCTION_COST_RECONCILIATION", date,
+      description: 'Corrupted [ALLOCATIONS:[{"voucherJournalId":"EXP-6","account":"Cutting Machine Expense","amount":-50}]',
+      lines: [{ account: "Production Cost Clearing", debit: 10, credit: 0 }, { account: "Cutting Machine Expense", debit: 0, credit: 10 }] });
+    postJournalEntry(s, corrupt);
+    expect(() => reconcileProductionCostVouchers(s, "JOB-6", [{ voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 10 }])).toThrow(/corrupted/);
+  });
+
   it("rejects malformed rows, non-finite values and invalid source journals", () => {
     const s = storage(); job(s, "JOB-5"); const source = expense(s, "EXP-5");
     expect(() => reconcileProductionCostVouchers(s, "JOB-5", [{ voucherJournalId: source.id, account: "Cutting Machine Expense", amount: Number.NaN }])).toThrow(/positive amount/);
