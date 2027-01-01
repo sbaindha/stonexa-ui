@@ -757,7 +757,7 @@ export function isDownstreamLockedRecord(page: string, row: string[]): boolean {
   if (page === "payroll") return status(row[5]) === "paid";
   if (page === "invoices") return ["issued", "paid"].includes(status(row[3]));
   if (page === "stockTransfer") return ["pending", "approved", "rejected"].includes(status(row[6]));
-  if (page === "stockAdjustment") return ["pending", "approved", "posted"].includes(status(row[5]));
+  if (page === "stockAdjustment") return ["pending", "approved", "rejected", "posted"].includes(status(row[5]));
   return false;
 }
 
