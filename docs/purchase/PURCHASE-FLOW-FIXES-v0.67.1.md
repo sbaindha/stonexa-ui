@@ -27,3 +27,9 @@
 - Purchase draft status, Block Yard stock rows and the corresponding inventory IN movement entries are now committed in one rollback-capable local-storage transaction.
 - If any write fails or an existing duplicate movement is detected, the inward is not completed and no partial purchase/Yard/Inventory update is reported as successful.
 - Regression tests cover a multi-block inward, duplicate movement rejection and rollback after a storage write failure.
+
+
+## Block Purchase voucher posting hardening (2027-01-01)
+- Supplier bill, transporter bill, TDS, payment and reversal vouchers now commit the accounting voucher row, derived ledger row and balanced journal in one rollback-capable transaction.
+- A storage or journal validation failure no longer leaves a partially posted accounting voucher or ledger row.
+- Existing idempotent retry handling remains: a retry returns the prior voucher ID only when its accounting row, ledger row and journal are all present.
