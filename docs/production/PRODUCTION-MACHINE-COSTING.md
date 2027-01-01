@@ -16,7 +16,7 @@ For each stage:
 Cutting and polishing are calculated independently. Labour remains a separate production cost. The Worker job-cost total replaces legacy area-based cutting, polishing and consumable estimates with actual machine-only costs and adds electricity once. It retains block cost, labour and waste cost. Do not post the same electricity again through an expense voucher.
 
 ## Persistence and limitations
-This is a frontend/local-browser workflow. Machine Master and Worker values use the existing browser-local persistence model; they are not multi-user or server-synchronised. Production approval/accounting allocation and multi-device concurrency still require separate verification. No backend files or APIs are changed by this work.
+This is a frontend/local-browser workflow. Machine Master and Worker values use the existing browser-local persistence model; they are not multi-user or server-synchronised. Dashboard approval now posts a balanced production completion journal from the saved cost snapshot. The journal transfers raw block cost out of raw-block inventory and credits Production Cost Clearing for machine, electricity, labour and wastage processing cost; see `docs/accounting/PRODUCTION-COST-RECONCILIATION.md`. Real-factory end-to-end verification, multi-device concurrency and server synchronisation remain open. No backend files or APIs are changed by this work.
 
 
 ## Machine availability safeguard
