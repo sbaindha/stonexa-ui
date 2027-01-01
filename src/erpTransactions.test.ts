@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, decideStockTransfer, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, decideStockAdjustment, decideStockTransfer, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -94,6 +94,69 @@ describe('ERP transaction primitives', () => {
     expect(JSON.parse(s.getItem("stonexa-module-stockTransfer-v1") || "[]")[0][6]).toBe("Rejected");
     expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Rejected");
     expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
+  it("approves a negative stock adjustment by marking an available slab Adjusted Out", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-9", itemId: "SLB-9", reason: "Damage", quantityChange: -1, unit: "pc" as const, date: "01 Jan 2027" };
+    const adjustments = [["ADJ-9", "01 Jan 2027", "SLB-9", "Damage", "-1 pc", "Pending"]];
+    const slabs = [["SLB-9", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available", "—", "—", "—", "—", "Rack A1"]];
+    const approvals = [{ id: "APR-9", type: "Stock adjustment", entity: "ADJ-9", detail: "Damage", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryAdjustment: snapshot }];
+    s.setItem("stonexa-module-stockAdjustment-v1", JSON.stringify(adjustments));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify(slabs));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    decideStockAdjustment(s, snapshot, approvals, "Approved");
+    expect(JSON.parse(s.getItem("stonexa-module-slabInventory-v1") || "[]")[0][5]).toBe("Adjusted Out");
+    expect(JSON.parse(s.getItem("stonexa-module-stockAdjustment-v1") || "[]")[0][5]).toBe("Approved");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Approved");
+    expect(readInventoryMovements(s).map(row => [row.movement, row.quantity])).toEqual([["ADJUST", -1]]);
+  });
+
+  it("restores an Adjusted Out block with a positive one-piece adjustment", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-10", itemId: "BLK-10", reason: "Count correction", quantityChange: 1, unit: "pc" as const, date: "01 Jan 2027" };
+    const adjustments = [["ADJ-10", "01 Jan 2027", "BLK-10", "Count correction", "+1 pc", "Pending"]];
+    const blocks = [["BLK-10", "Black Galaxy", "10.0", "Adjusted Out", "Yard A"]];
+    const approvals = [{ id: "APR-10", type: "Stock adjustment", entity: "ADJ-10", detail: "Restore", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryAdjustment: snapshot }];
+    s.setItem("stonexa-module-stockAdjustment-v1", JSON.stringify(adjustments));
+    s.setItem("stonexa-module-blockYard-v1", JSON.stringify(blocks));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    decideStockAdjustment(s, snapshot, approvals, "Approved");
+    expect(JSON.parse(s.getItem("stonexa-module-blockYard-v1") || "[]")[0][3]).toBe("Available");
+    expect(readInventoryMovements(s).map(row => [row.movement, row.quantity])).toEqual([["ADJUST", 1]]);
+  });
+
+  it("rejects a stock adjustment without changing inventory", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-12", itemId: "SLB-12", reason: "Damage", quantityChange: -1, unit: "pc" as const, date: "01 Jan 2027" };
+    const adjustments = [["ADJ-12", "01 Jan 2027", "SLB-12", "Damage", "-1 pc", "Pending"]];
+    const approvals = [{ id: "APR-12", type: "Stock adjustment", entity: "ADJ-12", detail: "Damage", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryAdjustment: snapshot }];
+    s.setItem("stonexa-module-stockAdjustment-v1", JSON.stringify(adjustments));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    decideStockAdjustment(s, snapshot, approvals, "Rejected");
+    expect(JSON.parse(s.getItem("stonexa-module-stockAdjustment-v1") || "[]")[0][5]).toBe("Rejected");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Rejected");
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
+  it("rejects stock adjustment quantities other than exactly one piece", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-14", itemId: "SLB-14", reason: "Count", quantityChange: -2, unit: "pc" as const, date: "01 Jan 2027" };
+    expect(() => decideStockAdjustment(s, snapshot, [], "Approved")).toThrow(/exactly 1 pc/i);
+  });
+
+  it("fails closed when a positive adjustment does not restore an Adjusted Out item", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-11", itemId: "SLB-11", reason: "Count correction", quantityChange: 1, unit: "pc" as const, date: "01 Jan 2027" };
+    const adjustments = [["ADJ-11", "01 Jan 2027", "SLB-11", "Count correction", "+1 pc", "Pending"]];
+    const slabs = [["SLB-11", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available", "—", "—", "—", "—", "Rack A1"]];
+    const approvals = [{ id: "APR-11", type: "Stock adjustment", entity: "ADJ-11", detail: "Restore", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryAdjustment: snapshot }];
+    s.setItem("stonexa-module-stockAdjustment-v1", JSON.stringify(adjustments));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify(slabs));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    expect(() => decideStockAdjustment(s, snapshot, approvals, "Approved")).toThrow(/previously marked Adjusted Out/i);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Pending");
   });
 
   it("commits accounting voucher, ledger row and balanced journal atomically", () => {

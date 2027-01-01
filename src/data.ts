@@ -2,7 +2,7 @@ import { Activity, Boxes, CalendarCheck, ChartNoAxesCombined, ClipboardCheck, Cl
 import type { Page, Role } from "./types";
 import type { T } from "./copy";
 import { appendAuditEntry } from "./auditTrail";
-import { commitStorageTransaction, type StockTransferSnapshot } from "./erpTransactions";
+import { commitStorageTransaction, type StockAdjustmentSnapshot, type StockTransferSnapshot } from "./erpTransactions";
 
 export type NavItem = { id: Page; icon: typeof LayoutDashboard; label: keyof T; roles: Role[] };
 export type NavGroup = { title: string; items: NavItem[] };
@@ -644,7 +644,7 @@ export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
 
 // ---- v0.6 approvals + granular permissions ----
 export type ProductionCostSnapshot = { blockCost: number; processingCost: number; totalCost: number; slabCount: number; totalArea: number; machineCost: number; electricityCost: number; labourCost: number; wastageCost: number };
-export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; productionCost?: ProductionCostSnapshot; inventoryTransfer?: StockTransferSnapshot };
+export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; productionCost?: ProductionCostSnapshot; inventoryTransfer?: StockTransferSnapshot; inventoryAdjustment?: StockAdjustmentSnapshot };
 
 export function readApprovals(): Approval[] {
   try {
@@ -660,6 +660,7 @@ export function createApprovalWithChanges(
   changes: Record<string, string>,
   productionCost?: ProductionCostSnapshot,
   inventoryTransfer?: StockTransferSnapshot,
+  inventoryAdjustment?: StockAdjustmentSnapshot,
 ): boolean {
   try {
     if (Object.prototype.hasOwnProperty.call(changes, "stonexa-approvals-v1")) return false;
@@ -671,12 +672,14 @@ export function createApprovalWithChanges(
         detail,
         ...(productionCost ? { productionCost } : {}),
         ...(inventoryTransfer ? { inventoryTransfer } : {}),
+        ...(inventoryAdjustment ? { inventoryAdjustment } : {}),
       };
     } else {
       list.push({
         id: `APR-${Date.now()}`, type, entity, detail, status: "Pending", at: new Date().toISOString(),
         ...(productionCost ? { productionCost } : {}),
         ...(inventoryTransfer ? { inventoryTransfer } : {}),
+        ...(inventoryAdjustment ? { inventoryAdjustment } : {}),
       });
     }
     commitStorageTransaction(localStorage, { ...changes, "stonexa-approvals-v1": JSON.stringify(list.slice(-100)) }, "approval.create", entity);
@@ -684,8 +687,8 @@ export function createApprovalWithChanges(
   } catch { return false; }
 }
 
-export function createApproval(type: string, entity: string, detail: string, productionCost?: ProductionCostSnapshot, inventoryTransfer?: StockTransferSnapshot): boolean {
-  return createApprovalWithChanges(type, entity, detail, {}, productionCost, inventoryTransfer);
+export function createApproval(type: string, entity: string, detail: string, productionCost?: ProductionCostSnapshot, inventoryTransfer?: StockTransferSnapshot, inventoryAdjustment?: StockAdjustmentSnapshot): boolean {
+  return createApprovalWithChanges(type, entity, detail, {}, productionCost, inventoryTransfer, inventoryAdjustment);
 }
 
 export function setApprovalStatus(id: string, status: string): boolean {
@@ -754,7 +757,7 @@ export function isDownstreamLockedRecord(page: string, row: string[]): boolean {
   if (page === "payroll") return status(row[5]) === "paid";
   if (page === "invoices") return ["issued", "paid"].includes(status(row[3]));
   if (page === "stockTransfer") return ["pending", "approved", "rejected"].includes(status(row[6]));
-  if (page === "stockAdjustment") return ["pending", "approved", "posted"].includes(status(row[5]));
+  if (page === "stockAdjustment") return ["pending", "approved", "rejected", "posted"].includes(status(row[5]));
   return false;
 }
 

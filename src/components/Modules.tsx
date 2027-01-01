@@ -13,7 +13,7 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { journalEntryForVoucher, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges, type StockTransferSnapshot } from "../erpTransactions";
+import { journalEntryForVoucher, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges, type StockTransferSnapshot, type StockAdjustmentSnapshot } from "../erpTransactions";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, isDownstreamLockedRecord, isStoredRowsPayload, compareCell, createApproval, createApprovalWithChanges, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
@@ -50,7 +50,7 @@ export const descriptions: Partial<Record<Page,[string,string]>> = {
     unpolishedStock:["Slabs after cutting, individually tracked — Pending Polishing and Polishing In Progress until they move to finished stock after QC.","कटिंग के बाद के स्लैब, अलग-अलग ट्रैक — QC के बाद फिनिश्ड स्टॉक में जाने तक Pending Polishing और Polishing In Progress।"],
     finishedSlabs:["Polished slabs in finished stock — Available for Sale, Reserved or Sold; each slab keeps its own cost and location record.","फिनिश्ड स्टॉक में पॉलिश किए स्लैब — Available for Sale, Reserved या Sold; हर स्लैब की लागत और लोकेशन का अलग रिकॉर्ड रहता है।"],
     warehouses:["Warehouse, yard, zone and rack locations (Company → Branch → Factory → Warehouse → Yard/Zone/Row/Rack).","वेयरहाउस, यार्ड, ज़ोन और रैक लोकेशन (कंपनी → शाखा → फैक्ट्री → वेयरहाउस → यार्ड/ज़ोन/रो/रैक)।"],
-    stockAdjustment:["Adjustment requests are saved as Draft only; posting requires an item-level stock mapping.","समायोजन अनुरोध अभी केवल Draft में सेव होगा; पोस्टिंग के लिए item-level stock mapping जरूरी है।"],
+    stockAdjustment:["One existing slab/block per adjustment; only ±1 pc is supported and approval updates its availability.","हर adjustment में एक existing slab/block; केवल ±1 pc मान्य है और approval से availability बदलेगी।"],
     remnants:["Leftover block pieces returned to stock and scrap waste — scrap is recorded by type and quantity, remnants stay usable stock.","ब्लॉक के बचे टुकड़े स्टॉक में और स्क्रैप वेस्ट — स्क्रैप प्रकार व मात्रा से दर्ज होता है, बचा हिस्सा उपयोगी स्टॉक रहता है।"],
     costReconciliation:["Allocated production cost matched line-by-line with actual cost.","आवंटित उत्पादन लागत का वास्तविक लागत से मिलान।"],
     cuttingPlan:["Plan before cutting: block dimensions, target thickness, kerf, direction, planned cuts, expected output and waste. Single Blade cuts sequentially; Multi Blade cuts many at once.","कटिंग से पहले योजना: ब्लॉक माप, लक्षित मोटाई, कर्फ़, दिशा, योजित कट, अपेक्षित आउटपुट और वेस्ट। सिंगल ब्लेड क्रमशः काटता है; मल्टी ब्लेड एक साथ कई कट करता है।"],
@@ -261,24 +261,42 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     }
     if (page === "stockAdjustment") {
       const previousAdjustment = editIdx === null ? undefined : localRows[editIdx];
-      if (previousAdjustment && ["Approved", "Posted"].includes(previousAdjustment[5] ?? "")) {
-        setNotice(isHindi ? "Approved adjustment रिकॉर्ड लॉक है। Correction के लिए reversal प्रक्रिया अपनाएँ।" : "Approved adjustment records are locked. Use a reversal process for corrections.");
+      if (previousAdjustment && ["Approved", "Rejected", "Posted"].includes(previousAdjustment[5] ?? "")) {
+        setNotice(isHindi ? "Approved/Rejected adjustment रिकॉर्ड लॉक है।" : "Approved or rejected adjustment records are locked.");
         return;
       }
       const adjustmentVals = [...finalVals];
-      adjustmentVals[5] = "Draft";
+      adjustmentVals[2] = (adjustmentVals[2] ?? "").toLocaleUpperCase();
+      adjustmentVals[5] = "Pending";
+      const quantityMatch = (adjustmentVals[4] ?? "").trim().match(/^([+-]?\d+(?:\.\d+)?)\s*(?:pc|pcs|piece|pieces)?$/i);
+      const quantityChange = quantityMatch ? Number(quantityMatch[1]) : NaN;
+      if (!adjustmentVals[0] || !/^(SLB-|BLK-)/i.test(adjustmentVals[2] ?? "") || !adjustmentVals[3] || !Number.isFinite(quantityChange) || Math.abs(quantityChange) !== 1) {
+        setNotice(isHindi ? "एक existing SLB/BLK ID, reason और exactly +1 pc या -1 pc दर्ज करें।" : "Enter one existing SLB/BLK ID, a reason and exactly +1 pc or -1 pc.");
+        return;
+      }
+      const snapshot: StockAdjustmentSnapshot = {
+        adjustmentId: adjustmentVals[0],
+        itemId: adjustmentVals[2],
+        reason: adjustmentVals[3],
+        quantityChange,
+        unit: "pc",
+        date: adjustmentVals[1] ?? "",
+      };
+      if (!snapshot.date) {
+        setNotice(isHindi ? "Adjustment date जरूरी है।" : "Adjustment date is required.");
+        return;
+      }
       const nextAdjustmentRows = editIdx === null ? [...localRows, adjustmentVals] : localRows.map((row, index) => index === editIdx ? adjustmentVals : row);
-      try {
-        commitStorageTransaction(window.localStorage, { [storageKey]: JSON.stringify(nextAdjustmentRows) }, "stock.adjustment.draft.save", adjustmentVals[0]);
-      } catch (error) {
-        setNotice((isHindi ? "Adjustment draft सेव नहीं हुआ। " : "Adjustment draft could not be saved. ") + (error instanceof Error ? error.message : ""));
+      const detail = `Adjust ${snapshot.itemId} by ${snapshot.quantityChange > 0 ? "+" : ""}${snapshot.quantityChange} pc · ${snapshot.reason}`;
+      if (!createApprovalWithChanges("Stock adjustment", snapshot.adjustmentId, detail, { [storageKey]: JSON.stringify(nextAdjustmentRows) }, undefined, undefined, snapshot)) {
+        setNotice(isHindi ? "Adjustment और approval एक साथ सेव नहीं हुए। कोई बदलाव लागू नहीं हुआ।" : "Adjustment and approval could not be saved together. No changes were applied.");
         return;
       }
       setLocalRows(nextAdjustmentRows);
-      logActivity(adjustmentVals[0] || page, "stock adjustment saved as draft");
+      logActivity(snapshot.adjustmentId, editIdx === null ? "stock adjustment requested" : "stock adjustment request updated");
       setFormOpen(false);
-      setNotice(isHindi ? "Adjustment Draft के रूप में सेव हुआ। Inventory quantity नहीं बदली; item-level stock mapping के बाद ही posting होगी।" : "Adjustment saved as Draft. Inventory quantity was not changed; posting requires an item-level stock mapping.");
-      showToast(isHindi ? "Adjustment draft सेव हुआ।" : "Adjustment draft saved.");
+      setNotice(isHindi ? "Stock adjustment approval के लिए भेजा गया। केवल Available item को -1 pc किया जा सकता है; +1 pc पहले Adjusted Out item को restore करेगा।" : "Stock adjustment submitted for approval. -1 pc applies only to Available items; +1 pc restores an item previously marked Adjusted Out.");
+      showToast(isHindi ? "Adjustment approval भेजा।" : "Adjustment submitted for approval.");
       return;
     }
     if (page === "invoices") {
