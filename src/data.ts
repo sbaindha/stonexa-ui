@@ -719,6 +719,18 @@ export function ledgerRowForVoucher(rows: string[][], voucher: string[]): string
   return [voucher[5] ?? "—", head, side === "debit" ? fmt(amount) : "—", side === "credit" ? fmt(amount) : "—", fmt(Math.abs(balance)), "Pending", voucherId, String(balance)];
 }
 
+/** Records with posted stock/financial effects cannot be hard-deleted from their source module. */
+export function isDownstreamLockedRecord(page: string, row: string[]): boolean {
+  const status = (value: string | undefined) => (value ?? "").trim().toLocaleLowerCase();
+  if (page === "sales") return status(row[4]) === "dispatched";
+  if (page === "quality") return ["approved", "passed", "pass", "rework", "rejected"].includes(status(row[4]));
+  if (page === "polishing") return ["completed", "passed"].includes(status(row[5]));
+  if (page === "accounting") return status(row[6]) === "posted";
+  if (page === "payroll") return status(row[5]) === "paid";
+  if (page === "invoices") return ["issued", "paid"].includes(status(row[3]));
+  return false;
+}
+
 export function canDo(role: Role, page: string, action: "view" | "add" | "edit" | "delete" | "approve"): boolean {
   const financeAndAdmin = ["accounting", "purchase", "sales", "quotations", "invoices", "payroll", "ledger", "gst", "costing", "costReconciliation", "blockCosting", "supplierBills", "users", "roles", "company", "branches", "settings", "auditLog"];
   const transactionPages = ["accounting", "ledger", "invoices", "sales", "payroll", "gst", "supplierBills", "dispatch", "quotations", "enquiries", "quality", "polishing", "stockAdjustment", "stockTransfer"];
