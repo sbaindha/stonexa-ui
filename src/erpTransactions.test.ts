@@ -197,6 +197,19 @@ describe('ERP transaction primitives', () => {
     expect(readJournal(s)).toHaveLength(0);
   });
 
+  it("requires traceable source, item, unit and reason for inventory movements", () => {
+    expect(() => createInventoryMovementEntry({ sourceId: "", itemId: "SLB-1", movement: "OUT", quantity: 1, unit: "sqft", reason: "Dispatch" })).toThrow(/source ID/i);
+    expect(() => createInventoryMovementEntry({ sourceId: "SO-1", itemId: "SLB-1", movement: "OUT", quantity: 1, unit: "sqft", reason: " " })).toThrow(/reason/i);
+    expect(() => createInventoryMovementEntry({ sourceId: "SO-1", itemId: "SLB-1", movement: "OUT", quantity: 1, unit: "", reason: "Dispatch" })).toThrow(/unit/i);
+  });
+
+  it("refuses to reverse a movement that is not present in the stored ledger", () => {
+    const s = storage();
+    const fabricated = createInventoryMovementEntry({ sourceId: "FAKE-1", itemId: "SLB-1", movement: "OUT", quantity: 1, unit: "sqft", reason: "Unposted movement" });
+    expect(() => reverseInventoryMovement(s, fabricated)).toThrow(/not found in the stored ledger/i);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
   it('records and reverses inventory movement exactly once', () => {
     const s = storage(); const move = postInventoryMovement(s, { sourceId: 'DISP-1', itemId: 'SLAB-1', movement: 'OUT', quantity: 12, unit: 'sqft', reason: 'Dispatch' });
     expect(reverseInventoryMovement(s, move).movement).toBe('IN'); expect(readInventoryMovements(s)).toHaveLength(2);
