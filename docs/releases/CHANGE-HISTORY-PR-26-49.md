@@ -1,6 +1,6 @@
-# Stonexa ERP — Change History PR #26–#58
+# Stonexa ERP — Change History PR #26–#61
 
-Concise index of material merged work. PR #44 is currently open and is not included in the merged release baseline.
+Concise index of material merged work. The original PR #44 was superseded by PR #60 and is not part of the merged baseline.
 
 | PR | Area | Delivered change |
 |---:|---|---|
@@ -37,11 +37,14 @@ Concise index of material merged work. PR #44 is currently open and is not inclu
 | #56 | Generic registers | Added Print/PDF output for generic module registers, including all filtered/sorted records rather than only the visible page. |
 | #57 | Audit Log | Added Audit Log Print/PDF output with a dedicated print layout. |
 | #58 | Master Data | Added Master Data Print/PDF output for all records in the active category, respecting search and status filters. |
+| #59 | Documentation | Synchronized current-state, roadmap and consolidated change history after print/PDF work. |
+| #60 | Sales invoice UX | Clarified that invoice input is taxable value before GST; superseded stale PR #44 with a current-main implementation. |
+| #61 | Inventory approvals | Linked stock transfer and one-piece negative write-off approvals to actual inventory, movements and register status with rollback-protected local commits. |
 
 ## Verification and limitations
-- PRs #26–#43 and #45–#58 are merged; PR #44 remains open.
-- PR #58 merge commit: `aa3610cdec5619bf2c71be9b6a5df3636e61502a`.
-- PR #58 branch CI, Source ZIP and PR deployment completed successfully before merge.
-- Main post-merge CI and GitHub Pages deployment for PR #58 were still running when this document was prepared; verify their final results in GitHub Actions.
+- PRs #26–#43, #45–#61 are merged; the original PR #44 was superseded by PR #60.
+- PR #61 merge commit: `d2d56a1b85f4d7d213b478fa1ea559b334cd761e`.
+- PR #61 branch CI, Source ZIP and PR deployment completed successfully before merge; 302 tests, typecheck, lint and build passed.
+- Main post-merge CI and GitHub Pages deployment for PR #61 were still running when this document was prepared; verify their final results in GitHub Actions.
 - Print actions and styles are implemented for the listed areas. Browser Print Preview / Save as PDF visual verification across browsers and long multi-page data remains a manual check.
 - Browser-local data and workflows are not equivalent to a server-backed multi-user ERP.
