@@ -53,3 +53,6 @@ hai; backend API wire hone par frontend structure waisa hi rahega.
 
 
 - Approval persistence now reports browser-storage write failures. Worker does not lock production as completed unless its approval is saved; Dashboard does not show approve/reject as successful unless the status update persists.
+
+
+- Bank reconciliation matching now respects statement sign, matches only bank-account journal lines, prevents one journal entry from being reused for multiple statement lines, and leaves ambiguous same-amount candidates unmatched for manual review.

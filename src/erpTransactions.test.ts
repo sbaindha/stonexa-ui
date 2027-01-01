@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -46,5 +46,43 @@ describe('ERP transaction primitives', () => {
     const s = storage(); s.setItem('a', '1'); let writes = 0;
     const broken = { ...s, get length() { return s.length; }, key: (i: number) => s.key(i), getItem: (k: string) => s.getItem(k), removeItem: (k: string) => s.removeItem(k), setItem: (k: string, v: string) => { writes += 1; if (writes === 2) throw new Error('quota'); s.setItem(k, v); } } as Storage;
     expect(() => commitStorageTransaction(broken, { a: '2', b: '3' }, 'test', 'T-1')).toThrow(); expect(s.getItem('a')).toBe('1');
+  });
+});
+
+
+describe("bank statement matching", () => {
+  const entry = (id: string, amount: number, bankAccount = "Bank - HDFC"): ReturnType<typeof createJournalEntry> =>
+    createJournalEntry({ sourceId: id, sourceModule: "accounting", type: "GENERAL", date: "2027-01-01", description: id,
+      lines: amount > 0
+        ? [{ account: bankAccount, debit: amount, credit: 0 }, { account: "Sales", debit: 0, credit: amount }]
+        : [{ account: "Expense", debit: -amount, credit: 0 }, { account: bankAccount, debit: 0, credit: -amount }],
+    });
+
+  it("matches positive statement credits to bank debits and negative debits to bank credits", () => {
+    const credit = entry("BANK-IN", 2500);
+    const debit = entry("BANK-OUT", -900);
+    expect(findBankStatementMatch([credit, debit], 2500)).toBe(credit.id);
+    expect(findBankStatementMatch([credit, debit], -900)).toBe(debit.id);
+  });
+
+  it("does not match an expense or cash line when the bank line has the opposite sign", () => {
+    const expense = createJournalEntry({ sourceId: "EXP-ONLY", sourceModule: "accounting", type: "EXPENSE", date: "2027-01-01", description: "Expense",
+      lines: [{ account: "Factory Expenses", debit: 500, credit: 0 }, { account: "Bank - HDFC", debit: 0, credit: 500 }] });
+    expect(findBankStatementMatch([expense], 500)).toBeNull();
+    expect(findBankStatementMatch([expense], -500)).toBe(expense.id);
+  });
+
+  it("refuses ambiguous matches and prevents reusing an already matched journal", () => {
+    const first = entry("BANK-A", 1000);
+    const second = entry("BANK-B", 1000);
+    expect(findBankStatementMatch([first, second], 1000)).toBeNull();
+    expect(findBankStatementMatch([first, second], 1000, [first.id])).toBe(second.id);
+    expect(findBankStatementMatch([first, second], 1000, [first.id, second.id])).toBeNull();
+  });
+
+  it("ignores non-bank accounts even when their debit/credit amount matches", () => {
+    const nonBank = createJournalEntry({ sourceId: "CASH-ONLY", sourceModule: "accounting", type: "GENERAL", date: "2027-01-01", description: "Cash",
+      lines: [{ account: "Cash", debit: 300, credit: 0 }, { account: "Sales", debit: 0, credit: 300 }] });
+    expect(findBankStatementMatch([nonBank], 300)).toBeNull();
   });
 });
