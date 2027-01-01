@@ -92,6 +92,7 @@ describe("v0.5 flow helpers", () => {
     const rows = [["SLB-1", "G", "F", "10 × 5 ft", "18 mm", "Available"]];
     expect(applyQcResult(rows, "SLB-1", "Approved")[0][5]).toBe("Available");
     expect(applyQcResult(rows, "SLB-1", "Pass")[0][5]).toBe("Available");
+    expect(applyQcResult(rows, "SLB-1", "pass")[0][5]).toBe("Available");
     expect(applyQcResult(rows, "SLB-1", "Rejected")[0][5]).toBe("Rejected");
     expect(applyQcResult(rows, "SLB-1", "Rework")[0][5]).toBe("QC Hold");
   });
