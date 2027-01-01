@@ -307,7 +307,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
     // Cross-module side effects are create-only; editing a record must not
     // create duplicate supplier bills, vouchers, quotations or dispatches.
-    let extraNotice = "";
+    const extraNotice = "";
     if (editIdx === null) {
     // v0.5 cross-module flows (localStorage demo stores)
     const invKey = "stonexa-module-slabInventory-v1";
