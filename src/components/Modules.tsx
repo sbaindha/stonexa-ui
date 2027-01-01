@@ -224,7 +224,8 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
           setNotice(isHindi ? "डिस्पैच के लिए सकारात्मक वर्ग फुट मात्रा दर्ज करें।" : "Enter a positive square-foot quantity for dispatch.");
           return;
         }
-            const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
+            const invKey = "stonexa-module-slabInventory-v1";
+        const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
         const plan = planSlabDispatch(invRows, qty);
         if (!plan.valid) {
           setNotice(isHindi
@@ -349,7 +350,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     const extraNotice = "";
     if (editIdx === null) {
     // v0.5 cross-module flows (localStorage demo stores)
-    const invKey = "stonexa-module-slabInventory-v1";
     if (page === "purchase") {
       const yr = yardRowFromPurchase(vals);
       if (yr) {
