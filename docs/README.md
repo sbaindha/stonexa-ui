@@ -8,7 +8,7 @@
 5. [Production costing rules](./production/PRODUCTION-COSTING-RULES.md) — volume allocation, waste treatment and approval posting.
 6. [Roadmap](./ROADMAP.md) — completed, in-progress and deferred work.
 7. [Role navigation](./ROLE-NAVIGATION.md) — frontend navigation matrix.
-8. [Change history PR #26–#72](./releases/CHANGE-HISTORY-PR-26-49.md) — material changes and verification evidence.
+8. [Change history PR #26–#74](./releases/CHANGE-HISTORY-PR-26-49.md) — material changes and verification evidence.
 9. [Testing report v0.75.0](./testing/TESTING-REPORT-v0.75.0.md) — production approval and costing verification.
 
 ## Historical documentation

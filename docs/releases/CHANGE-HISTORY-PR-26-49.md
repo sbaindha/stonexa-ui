@@ -50,9 +50,10 @@ Concise index of material merged work. The original PR #44 was superseded by PR 
 | #69 | Documentation | Updated production safety state and test evidence after PR #68. |
 | #70 | Production accounting | Added supervisor-gated production completion; atomically consumed source Block, posted each Slab/Remnant movement, allocated block and processing cost by physical volume, expensed waste and posted a balanced production journal. |
 | #72 | Production costing | Added verified granite-specific density to Granite Master; production completion requires positive density and uses it consistently for waste volume and slab/remnant weight. |
+| #74 | Production costing/accounting | Required actual Worker-entered cutting, labour, polishing, consumable, electricity, overhead and waste processing costs; added electricity/overhead to the cost pool and avoided duplicate clearing credits. |
 
 ## Verification and limitations
-- PRs #26–#43 and #45–#72 are merged; the original PR #44 was superseded by PR #60.
+- PRs #26–#43 and #45–#74 are merged; the original PR #44 was superseded by PR #60.
 - PR #70 merge commit: `f7a9087e005ffaf973c66cfe4cde14f5d515a3de`; PR #72 merge commit: `782dd8ce788ba6aefc7503f949a8792fc48f9e48`.
 - PR #70 and #72 CI, Source ZIP and PR deployment passed. Main CI and GitHub Pages deployment for both merges succeeded.
 - PR #72 adds per-granite verified density; actual machine-hour/electricity/labour capture and reconciliation remain open.
