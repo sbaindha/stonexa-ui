@@ -411,13 +411,32 @@ export function billRowForPurchase(rows: string[][], po: string[]): string[] | n
   return ["BILL-" + (max + 1), po[1] ?? "", poNo, po[5] ?? "—", "₹" + Math.round(amount).toLocaleString("en-IN"), "₹" + Math.round(amount * 0.18).toLocaleString("en-IN"), "Pending"];
 }
 
+export type InvoiceTaxAmounts = { taxable: number; gstRate: number; gst: number; invoiceTotal: number };
+
+/** Invoice AMOUNT is taxable value; GST rate is entered per invoice and GST amount may be overridden manually. */
+export function invoiceTaxAmounts(inv: string[]): InvoiceTaxAmounts | null {
+  const taxable = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
+  if (!Number.isFinite(taxable) || taxable <= 0) return null;
+  const hasRateField = inv.length > 6;
+  const rateText = (inv[6] ?? "").trim();
+  const gstRate = hasRateField ? Number(rateText) : 12; // legacy six-column invoices retain their historic demo rate.
+  if ((hasRateField && !rateText) || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) return null;
+  const manualText = (inv[7] ?? "").trim();
+  const manualGst = manualText ? Number(manualText.replace(/[^0-9.-]/g, "")) : null;
+  const gst = manualGst === null ? Math.round((taxable * gstRate / 100 + Number.EPSILON) * 100) / 100 : manualGst;
+  if (!Number.isFinite(gst) || gst < 0) return null;
+  const invoiceTotal = Math.round((taxable + gst + Number.EPSILON) * 100) / 100;
+  return { taxable, gstRate, gst, invoiceTotal };
+}
+
 export function voucherRowForInvoice(rows: string[][], inv: string[]): string[] | null {
-  const party = inv[1] ?? "";
-  const amount = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (!party || amount <= 0) return null;
-  if (rows.some(r => r[1] === party && r[2] === "Customer receipt" && (parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === amount)) return null;
+  const invoiceId = (inv[0] ?? "").trim();
+  const party = (inv[1] ?? "").trim();
+  const tax = invoiceTaxAmounts(inv);
+  if (!invoiceId || !party || !tax) return null;
+  if (rows.some(row => row[7] === invoiceId)) return null;
   const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^RC-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 80);
-  return ["RC-" + String(max + 1).padStart(4, "0"), party, "Customer receipt", "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted"];
+  return ["RC-" + String(max + 1).padStart(4, "0"), party, "Customer receipt", "₹" + Math.round(tax.invoiceTotal).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted", invoiceId];
 }
 
 export function orderRowForQuotation(rows: string[][], quote: string[], date: string): string[] | null {
