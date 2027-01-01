@@ -37,3 +37,8 @@
 - Cross-module save flows are not yet universally routed through the transaction helper; legacy localStorage workflows remain in place.
 - Multi-tab and concurrent-user safety remains limited by localStorage.
 - Backup is still local-browser backup, not centralized or scheduled server backup.
+
+
+## Bank statement local-storage failure handling (2027-01-01)
+
+The Finance & Inventory workspace now catches browser-storage failures when adding bank statement lines or saving a suggested match. UI state is updated only after `localStorage.setItem` succeeds. If storage is unavailable or full, the user receives an explicit error and the screen does not falsely report that the line or reconciliation was saved. This remains browser-local persistence; it does not provide cross-device synchronization or atomic multi-tab locking.
