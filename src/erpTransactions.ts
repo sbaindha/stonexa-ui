@@ -183,6 +183,8 @@ export function decideStockTransfer(
   const itemIndex = inventoryRows.findIndex(row => row[0] === itemId);
   if (itemIndex < 0) throw new Error("Transfer item was not found in slab or Block Yard inventory.");
   const item = inventoryRows[itemIndex];
+  const itemStatus = (isSlab ? item[5] : item[5]) ?? "";
+  if (["Dispatched", "Sold", "Rejected", "Returned"].includes(itemStatus)) throw new Error(`Item ${itemId} is in a terminal stock state and cannot be transferred.`);
   const currentLocation = isSlab ? (item[10] ?? "").trim() : (item[4] ?? "").trim();
   if (currentLocation !== from.trim()) throw new Error(`Transfer source location mismatch. Current location: ${currentLocation || "blank"}.`);
   const nextInventoryRows = inventoryRows.map((row, index) => {
