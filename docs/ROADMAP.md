@@ -50,3 +50,6 @@ hai; backend API wire hone par frontend structure waisa hi rahega.
 
 
 - Production approval now preserves process/QC gates in finished inventory: Pending Polishing, QC Pending, QC Hold and Rejected remain outside Available saleable stock; only polished and QC-approved slabs become Available.
+
+
+- Approval persistence now reports browser-storage write failures. Worker does not lock production as completed unless its approval is saved; Dashboard does not show approve/reject as successful unless the status update persists.
