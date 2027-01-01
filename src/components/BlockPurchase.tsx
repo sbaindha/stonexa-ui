@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert, Scale, IndianRupee, Wallet, Layers, TrendingUp, Receipt } from "lucide-react";
 import type { Language, Role } from "../types";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById, writeStoredRows } from "../data";
-import { commitInventoryMovementsWithChanges, commitStorageTransaction, createInventoryMovementEntry, createJournalEntry, journalEntryForVoucher, postJournalEntry, readInventoryMovements, readJournal, reverseInventoryMovementEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
+import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createInventoryMovementEntry, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, reverseInventoryMovementEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
@@ -428,19 +428,18 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       const journal = readJournal(window.localStorage);
       return ledRows.some(r => r[6] === existing[0]) && journal.some(entry => entry.sourceId === existing[0]) ? existing[0] : null;
     }
-    if (!writeStoredRows(accountingKey, [...accRows, vr])) return null;
     const ledRows = readStoredRowsOrSeed(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
     const lr = ledgerRowForVoucher(ledRows, vr);
-    if (!lr || !writeStoredRows(ledgerKey, [...ledRows, lr])) {
-      writeStoredRows(accountingKey, accRows);
-      return null;
-    }
+    if (!lr) return null;
     try {
       const journal = lines && lines.length ? createJournalEntry({ sourceId: vr[0], sourceModule: "blockPurchase", type: description, date: vr[5] && vr[5] !== "—" ? vr[5] : localToday(), description, lines }) : journalEntryForVoucher(vr);
-      if (!journal || !postJournalEntry(window.localStorage, journal).ok) throw new Error("Journal entry was not posted.");
+      if (!journal) return null;
+      const result = commitJournalEntryWithChanges(window.localStorage, {
+        [accountingKey]: JSON.stringify([...accRows, vr]),
+        [ledgerKey]: JSON.stringify([...ledRows, lr]),
+      }, journal);
+      if (!result.ok) return null;
     } catch {
-      writeStoredRows(accountingKey, accRows);
-      writeStoredRows(ledgerKey, ledRows);
       return null;
     }
     return vr[0];
