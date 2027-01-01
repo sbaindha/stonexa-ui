@@ -119,3 +119,7 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - A storage event or baseline mismatch from another browser tab pauses local writes and blocks add/edit/delete operations rather than overwriting the other tab's changes.
 - The user can explicitly reload the latest saved module data; the UI warns that this discards unsaved changes in the current tab.
 - Transactional flows that already committed the same data are recognized as local commits and do not create false conflicts.
+
+
+## Manual journal confirmation (2027-01-01)
+- Finance manual-journal posting now checks the atomic journal helper result before showing a success message. Duplicate or rejected journal posts surface an error and do not claim that the journal was posted.
