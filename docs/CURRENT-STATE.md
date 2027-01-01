@@ -1,6 +1,6 @@
 # Stonexa ERP — Current Project State
 
-**Source reviewed:** GitHub `main`, commit `d2d56a1b85f4d7d213b478fa1ea559b334cd761e`  
+**Source reviewed:** GitHub `main`, commit `84d499819691ba64af5231fd74de5fa10c994e90`  
 **Package version:** `0.70.0`  
 **Scope:** Frontend repository review; not a production-readiness certification.
 
@@ -21,9 +21,10 @@
 - Payroll posting separates gross salary expense, deductions payable and net cash; payroll reversal reverses all three components.
 - Payroll voucher identity includes pay period; payroll voucher and reversal amounts preserve paise precision.
 - Unsafe edits/deletes of posted invoices, paid payroll records and dispatched sales records are guarded where no supported reversal workflow exists.
-
-#- Stock transfers now validate the source location and atomically update the actual block/slab location, approval status and stock movement history.
-- Stock adjustment approvals support one-piece negative write-off for an existing block/slab; positive adjustments remain blocked until a fully identified inventory item with dimensions and costing is created.
+- Stock transfers validate the source location and update block/slab location, approval status and movement history in one rollback-protected local transaction.
+- Stock adjustments support one-piece negative write-off of an existing block/slab and one-piece positive creation of a new Block or Slab.
+- New Blocks are created as `Pending Inspection`; new Slabs are created as `QC Pending`, so approval does not make unverified stock saleable.
+- Positive adjustment requires unique item ID, granite, dimensions, location and cost; Block also requires weight, while Slab requires thickness and finish.
 - Pending/approved stock request rows are protected from edits/deletes; rejected requests update their register status.
 
 ## Accounting and integrity
@@ -48,15 +49,15 @@
 5. Central journal presence does not prove every module action posts correctly; create/edit/settle/cancel/return/reversal paths need workflow-specific tests.
 6. Financial summaries are management views, not certified statutory financial statements.
 7. Bank matching suggestions are advisory and do not prove settlement.
-8. Full per-slab reconciliation across reservation, production consumption, remnants and dispatch remains a verification requirement; stock transfer posting is now linked to inventory location.
+8. Full per-slab reconciliation across reservation, production consumption, remnants, transfers and dispatch remains a verification requirement.
 9. Browser backup is not centralized, scheduled or tamper-proof server backup.
 10. Print/PDF automated build success does not prove visual correctness in real browser print preview.
 11. CI does not prove real-browser, mobile responsive or physical-device behavior.
 
 ## Verification status
-- PR #60 merged as `398896a740521e8de2ac35b142fb14a89aeac670`; PR #61 merged as `d2d56a1b85f4d7d213b478fa1ea559b334cd761e`.
-- PR #61 branch CI, Source ZIP and PR deployment completed successfully before merge (302 tests; typecheck, lint and build passed).
-- Main post-merge CI and GitHub Pages deployment for PR #61 were running when this document was prepared; verify their final outcomes in GitHub Actions.
+- PR #61 merged as `d2d56a1b85f4d7d213b478fa1ea559b334cd761e`; PR #62 merged documentation synchronization; PR #63 merged as `84d499819691ba64af5231fd74de5fa10c994e90`.
+- PR #63 branch CI, Source ZIP and PR deployment completed successfully: typecheck, 305 tests, lint and production build passed.
+- Main post-merge CI and GitHub Pages deployment for PR #63 were queued when this document was prepared; verify final outcomes in GitHub Actions.
 - Historical reports retain their original test scope and limitations; see [testing](./testing/).
 
 ## Update policy
