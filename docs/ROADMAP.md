@@ -47,3 +47,6 @@ hai; backend API wire hone par frontend structure waisa hi rahega.
 
 
 - Finished inventory valuation now uses the approved production cost allocation per slab instead of a fixed demo ₹120/sq.ft for newly approved production. Slab allocations reconcile to the production journal total; legacy rows without a stored cost retain the fallback rate.
+
+
+- Production approval now preserves process/QC gates in finished inventory: Pending Polishing, QC Pending, QC Hold and Rejected remain outside Available saleable stock; only polished and QC-approved slabs become Available.

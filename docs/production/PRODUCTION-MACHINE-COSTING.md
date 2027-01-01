@@ -35,3 +35,8 @@ Rejecting a Production completion reopens that saved job for correction while pr
 ## Finished-slab valuation reconciliation
 
 At approval, the full approved production cost snapshot is allocated across the job's saleable slab area. Each slab's stored inventory cost is calculated proportionally, with any rounding remainder assigned to the final slab so the sum of slab costs equals the production completion journal debit exactly. Approval is blocked if the saved slab area does not reconcile to the approved area. Reports use each Available slab's stored cost when present, falling back to the configured/default area rate only for legacy rows without a valid stored cost.
+
+
+## Saleable stock status after approval
+
+Approved production inventory does not automatically mean every slab is saleable. A slab remains Pending Polishing until polishing is complete, then QC Pending until its QC result is Approved/Passed. Rejected slabs are marked Rejected and rework slabs are held as QC Hold. Only slabs with completed polishing and a passing/approved QC result enter Available stock.
