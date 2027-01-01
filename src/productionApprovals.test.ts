@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProductionApprovalSnapshot } from "./data";
 import { allocateProductionCost, createProductionApproval, processProductionApproval } from "./productionApprovals";
+import { graniteDensityFromRecords } from "./data";
 
 function storage(seed: Record<string, unknown> = {}): Storage {
   const values = new Map(Object.entries(seed).map(([key, value]) => [key, JSON.stringify(value)]));
@@ -20,6 +21,7 @@ const job: ProductionApprovalSnapshot = {
   leftovers: [{ id: "REM-TEST-1", size: "4 × 2", note: "usable", block: "BLK-TEST-1", thickness: "18" }],
   waste: [{ qty: "76.46", reason: "Trimming" }],
   blockCost: 1000,
+  densityKgPerCft: 76.46,
   processingCosts: { cutting: 50, labour: 30, polishing: 20, consumable: 10, wastage: 25 },
   submittedAt: "2027-01-01T00:00:00.000Z",
 };
@@ -33,6 +35,12 @@ const baseStorage = () => storage({
 });
 
 describe("production approval and volume cost allocation", () => {
+  it("reads only a positive density matching the selected granite from master records", () => {
+    const records = [{ name: "Black Galaxy", densityKgPerCft: "82.4" }, { name: "Tan Brown", densityKgPerCft: "" }];
+    expect(graniteDensityFromRecords("black galaxy", records)).toBe(82.4);
+    expect(graniteDensityFromRecords("Tan Brown", records)).toBe(0);
+    expect(graniteDensityFromRecords("Unknown", records)).toBe(0);
+  });
   it("allocates block and processing cost by slab, remnant and waste volume and balances exactly", () => {
     const result = allocateProductionCost(job);
     expect(result.slabVolumes[0]).toBeCloseTo(2.9528, 3);
@@ -40,6 +48,11 @@ describe("production approval and volume cost allocation", () => {
     expect(result.wasteVolume).toBeCloseTo(1, 6);
     expect(result.slabCosts[0] + result.remnantCosts[0] + result.productionLoss).toBeCloseTo(result.totalCost, 2);
     expect(result.productionLoss).toBeGreaterThan(25);
+  });
+
+  it("requires an explicit positive granite density", () => {
+    expect(() => allocateProductionCost({ ...job, densityKgPerCft: 0 })).toThrow(/verified positive granite density/);
+    expect(allocateProductionCost({ ...job, densityKgPerCft: 80 }).wasteVolume).toBeCloseTo(76.46 / 80, 6);
   });
 
   it("submits a pending approval without posting stock, then atomically consumes block and posts every output and journal", () => {

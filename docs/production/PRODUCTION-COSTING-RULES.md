@@ -11,7 +11,9 @@
 ## Volume calculation
 - Slab volume (cft) = Length (ft) × Width (ft) × Actual Thickness (mm) ÷ 304.8.
 - Remnant volume (cft) = Length (ft) × Width (ft) × Actual Thickness (mm) ÷ 304.8.
-- Waste volume (cft) = Waste weight (kg) ÷ 76.46. The 76.46 kg/cft density is the current application constant and must be validated/configured for the actual granite type before production use.
+- Waste volume (cft) = Waste weight (kg) ÷ verified density (kg/cft) maintained per granite variety in Granite Master.
+- Slab and remnant weight (kg) = volume (cft) × the same selected granite density.
+- Production submission is blocked when the selected granite has no positive density configured; no generic density is silently assumed for costing.
 
 ## Cost allocation
 - Cost pool = source Block cost + cutting + labour + polishing + consumables.
@@ -27,7 +29,7 @@
 - Credit Inventory - Raw Blocks for source Block book cost.
 - Credit Production Cost Clearing for cutting, labour, polishing, consumables and the waste processing charge.
 
-The Production Cost Clearing credit represents the production cost absorption amount. Actual source capture and reconciliation of payroll, machine, consumable and overhead costs into this clearing account remains a separate accounting integration requirement.
+The Production Cost Clearing credit represents the production cost absorption amount. Actual source capture and reconciliation of payroll, machine, consumable and overhead costs into this clearing account remains a separate accounting integration requirement. Current Worker cost estimates still use configured demo per-area rates; they must be replaced/reconciled with measured machine hours, electricity, consumables and actual labour before production financials are treated as actual costs.
 
 ## Controls and limitations
 - A source Block must exist, be Reserved and have a positive recorded cost. If its stored book cost differs from the job snapshot, approval is blocked pending reconciliation.
