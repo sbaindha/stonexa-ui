@@ -16,7 +16,7 @@
 - Production submission is blocked when the selected granite has no positive density configured; no generic density is silently assumed for costing.
 
 ## Cost allocation
-- Cost pool = source Block cost + cutting + labour + polishing + consumables.
+- Cost pool = source Block cost + actual cutting/machine + actual labour + actual polishing + consumables + electricity + other overheads.
 - Allocate the cost pool proportionally across Slab, usable Remnant and Waste physical volumes.
 - The Slab and Remnant shares become their stored inventory costs. Slab rate per sq.ft is allocated Slab cost divided by physical area.
 - Waste share plus the existing per-kg waste charge is posted to Production Loss Expense.
@@ -27,9 +27,9 @@
 - Debit Inventory - Usable Remnants for allocated Remnant costs.
 - Debit Production Loss Expense for Waste allocation, waste processing charge and rejected Slab cost.
 - Credit Inventory - Raw Blocks for source Block book cost.
-- Credit Production Cost Clearing for cutting, labour, polishing, consumables and the waste processing charge.
+- Credit Production Cost Clearing for actual cutting/machine, labour, polishing, consumables, electricity, other overheads and waste processing/disposal charges.
 
-The Production Cost Clearing credit represents the production cost absorption amount. Actual source capture and reconciliation of payroll, machine, consumable and overhead costs into this clearing account remains a separate accounting integration requirement. Current Worker cost estimates still use configured demo per-area rates; they must be replaced/reconciled with measured machine hours, electricity, consumables and actual labour before production financials are treated as actual costs.
+The Production Cost Clearing credit represents the production cost absorption amount. Actual Worker-entered cost amounts are required before submission. Demo per-area rates are displayed as placeholders only and are not posted as actual costs. Machine hours and power units are not yet separately metered; entered amounts must be supported by factory records and reconciled to the source ledgers. Current Worker cost estimates still use configured demo per-area rates; they must be replaced/reconciled with measured machine hours, electricity, consumables and actual labour before production financials are treated as actual costs.
 
 ## Controls and limitations
 - A source Block must exist, be Reserved and have a positive recorded cost. If its stored book cost differs from the job snapshot, approval is blocked pending reconciliation.
