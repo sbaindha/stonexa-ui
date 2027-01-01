@@ -13,8 +13,8 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { journalEntryForVoucher, postJournalEntry, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { journalEntryForVoucher, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges } from "../erpTransactions";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -212,6 +212,77 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       }
     }
     const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;
+    if (page === "invoices") {
+      const previousInvoice = editIdx === null ? undefined : localRows[editIdx];
+      const previousStatus = previousInvoice?.[3] ?? "";
+      if (previousStatus === "Paid") {
+        setNotice(isHindi ? "Paid invoice लॉक है। सुधार के लिए receipt reversal और credit note प्रक्रिया अपनाएँ।" : "Paid invoices are locked. Use receipt reversal and a credit-note process for corrections.");
+        return;
+      }
+      if (previousStatus === "Issued" && vals[3] !== "Paid") {
+        setNotice(isHindi ? "Issued invoice के विवरण लॉक हैं। केवल payment status को Paid किया जा सकता है।" : "Issued invoice details are locked. Only the payment status can be changed to Paid.");
+        return;
+      }
+      if (previousStatus === "Issued" && vals[3] === "Paid") {
+        const immutableFields = [0, 1, 2, 4, 6, 7];
+        if (immutableFields.some(index => (vals[index] ?? "") !== (previousInvoice?.[index] ?? ""))) {
+          setNotice(isHindi ? "Issued invoice की customer, taxable amount, date और GST details नहीं बदल सकते।" : "Customer, taxable amount, date and GST details cannot be changed while collecting payment for an issued invoice.");
+          return;
+        }
+      }
+      if (vals[3] === "Issued" || vals[3] === "Paid") {
+        const legacyInvoice = Boolean(previousInvoice && previousInvoice.length <= 6 && !(vals[6] ?? "").trim() && !(vals[7] ?? "").trim());
+        const invoiceForPosting = legacyInvoice ? vals.slice(0, 6) : vals;
+        const tax = invoiceTaxAmounts(invoiceForPosting);
+        if (!tax) {
+          setNotice(isHindi ? "Invoice के लिए valid GST Rate (0–100%) और non-negative GST Amount दर्ज करें।" : "Enter a valid invoice GST rate (0–100%) and a non-negative manual GST amount if supplied.");
+          return;
+        }
+        const nextInvoiceRows = editIdx === null ? [...localRows, finalVals] : localRows.map((row, index) => index === editIdx ? finalVals : row);
+        const gstKey = "stonexa-module-gst-v1";
+        const gstRows = readStoredRowsOrSeed(gstKey, (moduleDemo.gst?.rows ?? []).map(r => [...r]));
+        const nextGstRows = previousStatus === "Issued" ? gstRows : applyInvoiceToGst(gstRows, invoiceForPosting);
+        if (previousStatus !== "Issued" && JSON.stringify(nextGstRows) === JSON.stringify(gstRows)) {
+          setNotice(isHindi ? "Invoice date या GST period invalid/closed है। GST और invoice पोस्ट नहीं किए गए।" : "The invoice date is invalid or its GST period is closed. The invoice was not posted.");
+          return;
+        }
+        try {
+          if (vals[3] === "Paid") {
+            const accountingKey = "stonexa-module-accounting-v1";
+            const accountingRows = readStoredRowsOrSeed(accountingKey, (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
+            const receipt = voucherRowForInvoice(accountingRows, invoiceForPosting);
+            const ledgerKey = "stonexa-module-ledger-v1";
+            const ledgerRows = readStoredRowsOrSeed(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
+            const ledgerRow = receipt ? ledgerRowForVoucher(ledgerRows, receipt) : null;
+            const journal = receipt ? journalEntryForVoucher(receipt) : null;
+            if (!receipt || !ledgerRow || !journal) throw new Error("Receipt voucher or balanced journal could not be created; check duplicate invoice payment and amount.");
+            const result = commitJournalEntryWithChanges(window.localStorage, {
+              [storageKey]: JSON.stringify(nextInvoiceRows),
+              [gstKey]: JSON.stringify(nextGstRows),
+              [accountingKey]: JSON.stringify([...accountingRows, receipt]),
+              [ledgerKey]: JSON.stringify([...ledgerRows, ledgerRow]),
+            }, journal);
+            if (!result.ok) throw new Error("Duplicate journal posting for this invoice.");
+          } else {
+            commitStorageTransaction(window.localStorage, {
+              [storageKey]: JSON.stringify(nextInvoiceRows),
+              [gstKey]: JSON.stringify(nextGstRows),
+            }, "invoice.issue-and-gst.save", vals[0]);
+          }
+        } catch (error) {
+          setNotice((isHindi ? "Invoice, GST, Receipt और Ledger एक साथ सेव नहीं हुए। " : "Invoice, GST, receipt and ledger could not be saved together. ") + (error instanceof Error ? error.message : ""));
+          return;
+        }
+        setLocalRows(nextInvoiceRows);
+        logActivity(vals[0] || page, vals[3] === "Paid" ? "invoice paid and posted" : "invoice issued and GST posted");
+        setFormOpen(false);
+        setNotice(vals[3] === "Paid"
+          ? (isHindi ? "Invoice, GST, Receipt, Ledger और Journal पोस्ट हुए।" : "Invoice, GST, receipt, ledger and journal posted.")
+          : (isHindi ? "Invoice और GST return में taxable value/GST पोस्ट हुए।" : "Invoice taxable value and GST were posted to the GST return."));
+        showToast(vals[3] === "Paid" ? (isHindi ? "Invoice paid." : "Invoice paid.") : (isHindi ? "Invoice जारी हुआ।" : "Invoice issued."));
+        return;
+      }
+    }
     if (page === "accounting") {
       const previousVoucher = editIdx === null ? undefined : localRows[editIdx];
       if (previousVoucher?.[6] === "Posted") {
@@ -447,13 +518,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         if (br) writeStoredRows("stonexa-module-supplierBills-v1", [...billRows, br]);
       }
       if (vals[4] === "Pending") createApproval("Purchase approval", vals[0] || "", `${vals[2] ?? ""} · ${vals[3] ?? ""}`);
-    } else if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
-      const gstRows = readStoredRowsOrSeed("stonexa-module-gst-v1", (moduleDemo.gst?.rows ?? []).map(r => [...r]));
-      writeStoredRows("stonexa-module-gst-v1", applyInvoiceToGst(gstRows, vals));
-      if (vals[3] === "Paid") {
-      const accRows = readStoredRowsOrSeed("stonexa-module-accounting-v1", (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
-      const vr = voucherRowForInvoice(accRows, vals);
-      if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r])); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); const journal = journalEntryForVoucher(vr); if (journal) postJournalEntry(window.localStorage, journal); } }
     } else if (page === "enquiries" && vals[4] === "Converted") { const quotRows = readStoredRowsOrSeed("stonexa-module-quotations-v1", (moduleDemo.quotations?.rows ?? []).map(r => [...r])); const validTill = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const qr = quotationRowForEnquiry(quotRows, vals, validTill); if (qr) writeStoredRows("stonexa-module-quotations-v1", [...quotRows, qr]);
     } else if (page === "quotations" && vals[5] === "Accepted") {
       const salesRows = readStoredRowsOrSeed("stonexa-module-sales-v1", (moduleDemo.sales?.rows ?? []).map(r => [...r]));
@@ -491,7 +555,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       <DataTable columns={columns.map(c=>({key:c,label:isHindi ? (colHi[c] || c) : c}))} rows={paged} rowKey={([,idx])=>`${page}-${idx}`} cell={([row],j)=>(/GRANITE/i.test(columns[j]) && row[j] && row[j] !== "—") ? <span className="granite-cell"><GraniteSwatch name={row[j]}/>{row[j]}</span> : (columns[j] === "STATUS" || columns[j] === "RESULT") && row[j] ? <StatusBadge value={row[j]}/> : row[j] ?? "—"} actions={([row,idx])=><div className="master-row-actions">{confirmRow===idx ? <><span className="master-confirm-text">{isHindi?"हटाएं?":"Delete?"}</span><button type="button" onClick={()=>removeRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Check size={15}/></button><button type="button" onClick={()=>setConfirmRow(null)} aria-label={isHindi?"रद्द करें":"Cancel"}><X size={15}/></button></> : <><button type="button" onClick={()=>setViewIdx(idx)} aria-label={(isHindi?"देखें":"View")+": "+(row[0] ?? idx)}><Eye size={15}/></button>{canDo(role, page, "edit") && <button type="button" onClick={()=>openEdit(idx)} aria-label={(isHindi?"संपादित करें":"Edit")+": "+(row[0] ?? idx)}><Pencil size={15}/></button>}{canDo(role, page, "delete") && <button type="button" onClick={()=>setConfirmRow(idx)} aria-label={(isHindi?"हटाएं":"Delete")+": "+(row[0] ?? idx)}><Trash2 size={15}/></button>}</>}</div>} actionsLabel={isHindi?"एक्शन":"Actions"} empty={<EmptyState title={isHindi?"कोई रिकॉर्ड नहीं मिला।":"No records found."} actionLabel={isHindi?"पहला रिकॉर्ड जोड़ें":"Add first record"} onAction={canDo(role, page, "add") ? () => openAdd() : undefined}/> } sortColumn={sortCol} sortDirection={sortDir} onSort={toggleSort} sortTitle={isHindi?"सॉर्ट करें":"Sort"} moreLabel={isHindi?"सभी कॉलम":"Show all columns"} lessLabel={isHindi?"कम कॉलम":"Show fewer columns"}/>
       <div className="module-records-foot"><span>{isHindi?"यह सूची केवल UI डेमो डेटा है।":"This list contains UI demo data only."}</span><span className="page-controls"><label className="page-size-control">{isHindi?"प्रति पृष्ठ":"Rows per page"}<select aria-label={isHindi?"प्रति पृष्ठ रिकॉर्ड":"Rows per page"} value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setPageNum(1);}}><option value={10}>10</option><option value={25}>25</option><option value={50}>50</option></select></label><button type="button" className="text-link" disabled={safePage <= 1} onClick={()=>setPageNum(safePage - 1)}>{isHindi?"पिछला":"Prev"}</button><span>{isHindi?`पृष्ठ ${safePage}/${totalPages}`:`Page ${safePage}/${totalPages}`}</span><button type="button" className="text-link" disabled={safePage >= totalPages} onClick={()=>setPageNum(safePage + 1)}>{isHindi?"अगला":"Next"}</button><span>{isHindi?`कुल मिलान: ${rows.length}`:`${rows.length} matching records`}</span></span></div>
     {formOpen && <Modal title={editIdx===null ? (isHindi?"नया रिकॉर्ड जोड़ें":"Add new record") : (isHindi?"रिकॉर्ड संपादित करें":"Edit record")} description={title} ariaLabel={isHindi?"रिकॉर्ड फॉर्म":"Record form"} closeLabel={isHindi?"बंद करें":"Close"} onClose={()=>setFormOpen(false)} onSubmit={saveForm} onKeyDown={trapTab} footer={<><button type="button" className="secondary-btn" onClick={()=>setFormOpen(false)}>{isHindi?"रद्द करें":"Cancel"}</button><button type="submit" className="primary-btn"><Check size={15}/>{isHindi?"सेव करें":"Save record"}</button></>} footerNote={isHindi?"डेमो डेटा इस ब्राउज़र में सेव होता है; अभी सर्वर से कनेक्ट नहीं है।":"Demo records are stored in this browser only; no server connection yet."}><div className="master-form-grid">{columns.map((col,j)=>{ const baseOpts = editIdx !== null || col === "STATUS" ? colOptions(j) : null;
-const opts = baseOpts && page === "sales" && col === "STATUS" && !baseOpts.includes("Dispatched") ? [...baseOpts, "Dispatched"] : baseOpts; return <label key={col} htmlFor={`field-${page}-${j}`}>{isHindi ? (colHi[col] || col) : col}{opts ? <select id={`field-${page}-${j}`} value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required={j===0 || !/NOTES|REMARK|CHECK-IN/i.test(col)} aria-required={j===0 || !/NOTES|REMARK|CHECK-IN/i.test(col)}>{[...new Set([formValues[j] ?? "", ...opts])].filter(Boolean).map(o=><option key={o} value={o}>{o}</option>)}</select> : <input inputMode={/WEIGHT|COST|AMOUNT|QTY|HOURS|RATE/.test(col) ? "decimal" : undefined} autoFocus={j===0} id={`field-${page}-${j}`} placeholder={/DATE/.test(col) ? "27 Dec 2026" : /AMOUNT|COST|RATE|PRICE/.test(col) ? "10000" : /QTY|WEIGHT/.test(col) ? "10" : `e.g. ${col}`} value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required={j===0 || !/NOTES|REMARK|CHECK-IN/i.test(col)} aria-required={j===0 || !/NOTES|REMARK|CHECK-IN/i.test(col)}/>}</label>; })}</div></Modal>}
+const opts = baseOpts && page === "sales" && col === "STATUS" && !baseOpts.includes("Dispatched") ? [...baseOpts, "Dispatched"] : baseOpts; return <label key={col} htmlFor={`field-${page}-${j}`}>{isHindi ? (colHi[col] || col) : col}{opts ? <select id={`field-${page}-${j}`} value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required={j===0 || !/NOTES|REMARK|CHECK-IN|GST RATE|GST AMOUNT/i.test(col)} aria-required={j===0 || !/NOTES|REMARK|CHECK-IN|GST RATE|GST AMOUNT/i.test(col)}>{[...new Set([formValues[j] ?? "", ...opts])].filter(Boolean).map(o=><option key={o} value={o}>{o}</option>)}</select> : <input inputMode={/WEIGHT|COST|AMOUNT|QTY|HOURS|RATE/.test(col) ? "decimal" : undefined} autoFocus={j===0} id={`field-${page}-${j}`} placeholder={/DATE/.test(col) ? "27 Dec 2026" : /AMOUNT|COST|RATE|PRICE/.test(col) ? "10000" : /QTY|WEIGHT/.test(col) ? "10" : `e.g. ${col}`} value={formValues[j] ?? ""} onChange={e=>setFormValues(old=>old.map((v,k)=>k===j?e.target.value:v))} required={j===0 || !/NOTES|REMARK|CHECK-IN/i.test(col)} aria-required={j===0 || !/NOTES|REMARK|CHECK-IN/i.test(col)}/>}</label>; })}</div></Modal>}
     {viewIdx !== null && localRows[viewIdx] && <Modal title={localRows[viewIdx][0] ?? "—"} description={title} ariaLabel={isHindi?"रिकॉर्ड विवरण":"Record details"} closeLabel={isHindi?"बंद करें":"Close"} onClose={()=>setViewIdx(null)} footer={<button type="button" className="primary-btn" onClick={()=>setViewIdx(null)}>{isHindi?"ठीक है":"Got it"}</button>}><div className="detail-list">{columns.map((col,j)=><div key={col}><span>{isHindi ? (colHi[col] || col) : col}</span><b>{localRows[viewIdx][j] ?? "—"}</b></div>)}</div>{readActivity(localRows[viewIdx][0] ?? "").length > 0 && <div className="activity-box"><h3>{isHindi ? "गतिविधि" : "Activity"}</h3>{readActivity(localRows[viewIdx][0] ?? "").map((a,i)=><p key={i}>{a.action} · {new Date(a.at).toLocaleString()}</p>)}</div>}</Modal>}
     </section>
   </div>;
