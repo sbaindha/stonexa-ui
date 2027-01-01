@@ -4668,3 +4668,45 @@ button { font:inherit; }
     display: none !important;
   }
 }
+/* Voucher Register: use landscape paper and preserve readable column widths. */
+@page stonexa-print-accounting-landscape { size: A4 landscape; margin: 10mm; }
+@media print {
+  body.stonexa-printing-accounting { page: stonexa-print-accounting-landscape; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: fixed !important;
+    font-size: 8pt !important;
+  }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td {
+    padding: 6px 5px !important;
+    vertical-align: top !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
+  }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th:nth-child(1),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(1) { width: 9%; white-space: nowrap !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th:nth-child(2),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(2) { width: 13%; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th:nth-child(3),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(3) { width: 12%; overflow-wrap: anywhere !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th:nth-child(4),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(4) { width: 8%; white-space: nowrap !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th:nth-child(5),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(5) { width: 25%; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th:nth-child(6),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(6),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th:nth-child(7),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(7) {
+    width: 10%;
+    white-space: nowrap !important;
+    text-align: right !important;
+    font-variant-numeric: tabular-nums !important;
+  }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table th:nth-child(8),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(8) { width: 13%; overflow-wrap: anywhere !important; }
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(2) b,
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(6),
+  body.stonexa-printing-accounting .stonexa-accounting-print-root .accounting-voucher-table td:nth-child(7) { white-space: nowrap !important; }
+}
