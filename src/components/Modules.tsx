@@ -227,7 +227,8 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         return;
       }
       const transferVals = [...finalVals];
-      if (editIdx === null) { transferVals[6] = "Pending"; transferVals[7] = "Pending"; }
+      if (editIdx === null) transferVals[6] = "Pending";
+      transferVals[7] = "Pending";
       if (transferVals[6] !== "Pending") {
         setNotice(isHindi ? "नया Stock Transfer पहले Pending approval के रूप में सेव करें।" : "A new stock transfer must be submitted as Pending for approval.");
         return;
