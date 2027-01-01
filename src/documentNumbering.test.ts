@@ -46,6 +46,28 @@ describe("persistent document numbering", () => {
     expect(new Set(repaired.map(row => row.documentNo)).size).toBe(2);
   });
 
+  it("repairs existing numbers whose prefix or year does not match the record series and date", () => {
+    const s = storage();
+    const rows: TestDocument[] = [
+      { id: "wrong-series", date: "2026-03-01", documentNo: "PV-2026-0007" },
+      { id: "wrong-year", date: "2027-01-01", documentNo: "JV-2026-0008" },
+      { id: "malformed", date: "2026-04-01", documentNo: "JV-2026-ABC" },
+    ];
+    const repaired = assignDocumentNumbers(s, rows, () => "JV");
+    expect(repaired.find(row => row.id === "wrong-series")?.documentNo).toBe("JV-2026-0001");
+    expect(repaired.find(row => row.id === "wrong-year")?.documentNo).toBe("JV-2027-0001");
+    expect(repaired.find(row => row.id === "malformed")?.documentNo).toBe("JV-2026-0002");
+    expect(new Set(repaired.map(row => row.documentNo)).size).toBe(3);
+  });
+
+  it("does not accept a preassigned number from another series or malformed number", () => {
+    const s = storage();
+    const wrongSeries = assignDocumentNumber(s, { id: "wrong-series", date: "2026-05-01", documentNo: "PV-2026-0001" }, "JV");
+    const malformed = assignDocumentNumber(s, { id: "malformed", date: "2026-05-01", documentNo: "JV-2026-ABC" }, "JV", [wrongSeries]);
+    expect(wrongSeries.documentNo).toBe("JV-2026-0001");
+    expect(malformed.documentNo).toBe("JV-2026-0002");
+  });
+
   it("backfills legacy rows deterministically and preserves assigned numbers on later reads", () => {
     const s = storage();
     const legacy: Array<{ id: string; date: string; documentNo?: string }> = [
