@@ -58,6 +58,45 @@ describe("stock approval posting", () => {
     expect(JSON.parse(storage.getItem("stonexa-inventory-movements-v1")!)[0]).toMatchObject({ movement: "OUT", itemId: "SLB-0421", quantity: 1 });
 
     const positive = memoryStorage({ "stonexa-approvals-v1": approval("stockAdjustment", ["ADJ-POS", "01 Jan 2027", "SLB-NEW", "Count correction", "+1 pc", "Pending"]) });
-    expect(() => processStockApproval(positive, "APR-1", "Approved")).toThrow(/Positive stock must be created/);
+    expect(() => processStockApproval(positive, "APR-1", "Approved")).toThrow(/New inventory item requires granite/);
+  });
+});
+
+describe("positive stock adjustment", () => {
+  it("creates a new block in pending-inspection status and posts an IN movement only after approval", () => {
+    const storage = memoryStorage({
+      "stonexa-approvals-v1": approval("stockAdjustment", ["ADJ-BLOCK", "01 Jan 2027", "BLK-NEW-01", "Opening stock", "+1 pc", "Pending", "Block", "Black Galaxy", "10 × 6 × 5 ft", "", "Yard A · Bay 08", "₹125000", "8.2 MT"]),
+      "stonexa-module-stockAdjustment-v1": [["ADJ-BLOCK", "01 Jan 2027", "BLK-NEW-01", "Opening stock", "+1 pc", "Pending"]],
+      "stonexa-module-blockYard-v1": [], "stonexa-module-slabInventory-v1": [], "stonexa-inventory-movements-v1": [],
+    });
+    processStockApproval(storage, "APR-1", "Approved", "Owner");
+    const blocks = JSON.parse(storage.getItem("stonexa-module-blockYard-v1")!);
+    const moves = JSON.parse(storage.getItem("stonexa-inventory-movements-v1")!);
+    expect(blocks[0]).toEqual(["BLK-NEW-01", "Black Galaxy", "10 × 6 × 5 ft", "8.2 MT", "Yard A · Bay 08", "Pending Inspection", "Stock Adjustment", "₹125000"]);
+    expect(moves[0]).toMatchObject({ sourceId: "ADJ-BLOCK", itemId: "BLK-NEW-01", movement: "IN", quantity: 1, from: "Stock Adjustment", to: "Yard A · Bay 08" });
+    expect(JSON.parse(storage.getItem("stonexa-module-stockAdjustment-v1")!)[0][5]).toBe("Approved");
+  });
+
+  it("creates a new slab as QC Pending, without making it saleable", () => {
+    const storage = memoryStorage({
+      "stonexa-approvals-v1": approval("stockAdjustment", ["ADJ-SLAB", "01 Jan 2027", "SLB-NEW-01", "Found stock", "+1 pc", "Pending", "Slab", "Black Galaxy", "10 × 5 ft", "18 mm", "Row-C · Rack C1", "₹6200", "", "Mirror Gloss", "A", "BLK-0012"]),
+      "stonexa-module-stockAdjustment-v1": [["ADJ-SLAB", "01 Jan 2027", "SLB-NEW-01", "Found stock", "+1 pc", "Pending"]],
+      "stonexa-module-blockYard-v1": [], "stonexa-module-slabInventory-v1": [], "stonexa-inventory-movements-v1": [],
+    });
+    processStockApproval(storage, "APR-1", "Approved", "Owner");
+    const slabs = JSON.parse(storage.getItem("stonexa-module-slabInventory-v1")!);
+    expect(slabs[0].slice(0, 6)).toEqual(["SLB-NEW-01", "Black Galaxy", "Mirror Gloss · Row-C · Rack C1", "10 × 5 ft", "18 mm", "QC Pending"]);
+    expect(JSON.parse(storage.getItem("stonexa-inventory-movements-v1")!)[0]).toMatchObject({ movement: "IN", itemId: "SLB-NEW-01", quantity: 1 });
+  });
+
+  it("rejects duplicate new item IDs and leaves approval pending", () => {
+    const storage = memoryStorage({
+      "stonexa-approvals-v1": approval("stockAdjustment", ["ADJ-DUP", "01 Jan 2027", "BLK-0012", "Opening stock", "+1 pc", "Pending", "Block", "Black Galaxy", "10 × 6 × 5 ft", "", "Yard A", "₹100000", "8 MT"]),
+      "stonexa-module-stockAdjustment-v1": [["ADJ-DUP", "01 Jan 2027", "BLK-0012", "Opening stock", "+1 pc", "Pending"]],
+      "stonexa-module-blockYard-v1": [["BLK-0012", "Black Galaxy", "10 × 6 × 5", "8 MT", "Yard A", "Available"]],
+      "stonexa-inventory-movements-v1": [],
+    });
+    expect(() => processStockApproval(storage, "APR-1", "Approved")).toThrow(/already exists/);
+    expect(JSON.parse(storage.getItem("stonexa-approvals-v1")!)[0].status).toBe("Pending");
   });
 });

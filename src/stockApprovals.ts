@@ -37,7 +37,7 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
   const changes: Record<string, string> = {};
   let from: string;
   let to = "";
-  let movement: "ADJUST" | "OUT" = "ADJUST";
+  let movement: "IN" | "OUT" | "ADJUST" = "ADJUST";
   let reason: string;
   if (page === "stockTransfer") {
     from = (row[2] ?? "").trim(); to = (row[3] ?? "").trim();
@@ -68,14 +68,33 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
     reason = `Approved stock transfer ${from} → ${to}`;
   } else {
     const delta = Number((row[4] ?? "").replace(/[^0-9.+-]/g, ""));
-    if (delta !== -1) throw new Error("Only a one-piece write-off is supported. Positive stock must be created with full item details in inventory first.");
     const blockKey = "stonexa-module-blockYard-v1"; const slabKey = "stonexa-module-slabInventory-v1";
     const blockRows = readRows(storage, blockKey, []); const slabRows = readRows(storage, slabKey, []);
     const bi = blockRows.findIndex(item => item[0] === itemId); const si = slabRows.findIndex(item => item[0] === itemId);
-    if (si >= 0) { slabRows[si] = [...slabRows[si]]; slabRows[si][5] = "Written Off"; from = slabRows[si][10] || "Unspecified"; changes[slabKey] = JSON.stringify(slabRows); }
-    else if (bi >= 0) { blockRows[bi] = [...blockRows[bi]]; blockRows[bi][5] = "Written Off"; from = blockRows[bi][4] || "Unspecified"; changes[blockKey] = JSON.stringify(blockRows); }
-    else throw new Error(`Item ${itemId} was not found in Block Yard or Slab Inventory.`);
-    movement = "OUT"; reason = `Approved stock write-off: ${row[3] ?? "Adjustment"}`;
+    if (delta === -1) {
+      if (si >= 0) { slabRows[si] = [...slabRows[si]]; slabRows[si][5] = "Written Off"; from = slabRows[si][10] || "Unspecified"; changes[slabKey] = JSON.stringify(slabRows); }
+      else if (bi >= 0) { blockRows[bi] = [...blockRows[bi]]; blockRows[bi][5] = "Written Off"; from = blockRows[bi][4] || "Unspecified"; changes[blockKey] = JSON.stringify(blockRows); }
+      else throw new Error("Item " + itemId + " was not found in Block Yard or Slab Inventory.");
+      movement = "OUT"; reason = "Approved stock write-off: " + (row[3] ?? "Adjustment");
+    } else if (delta === 1) {
+      if (bi >= 0 || si >= 0) throw new Error("Positive adjustment item ID already exists in inventory.");
+      const type = (row[6] ?? "").trim(); const granite = (row[7] ?? "").trim(); const dimensions = (row[8] ?? "").trim();
+      const location = (row[10] ?? "").trim(); const cost = Number((row[11] ?? "").replace(/[^0-9.]/g, ""));
+      if (!granite || !dimensions || !location || !Number.isFinite(cost) || cost <= 0) throw new Error("New inventory item requires granite, dimensions, location and a positive cost.");
+      if (type === "Block") {
+        const weight = (row[12] ?? "").trim();
+        if (!(Number(weight.replace(/[^0-9.]/g, "")) > 0)) throw new Error("A new block requires a positive weight.");
+        blockRows.push([itemId, granite, dimensions, weight, location, "Pending Inspection", "Stock Adjustment", row[11]]);
+        changes[blockKey] = JSON.stringify(blockRows);
+      } else if (type === "Slab") {
+        const thickness = (row[9] ?? "").trim(); const finish = (row[13] ?? "").trim();
+        if (!(Number(thickness.replace(/[^0-9.]/g, "")) > 0) || !finish) throw new Error("A new slab requires positive thickness and finish.");
+        const grade = (row[14] ?? "").trim(); const sourceBlock = (row[15] ?? "").trim();
+        slabRows.push([itemId, granite, finish + " · " + location, dimensions, thickness, "QC Pending", sourceBlock, "", "Manual", grade, location, row[11], "", "", ""]);
+        changes[slabKey] = JSON.stringify(slabRows);
+      } else throw new Error("New inventory item type must be Slab or Block.");
+      from = "Stock Adjustment"; to = location; movement = "IN"; reason = "Approved positive stock adjustment: " + (row[3] ?? "Opening stock");
+    } else throw new Error("Only a one-piece write-off or one fully identified new inventory item can be approved.");
     const adjustmentKey = "stonexa-module-stockAdjustment-v1";
     const adjustmentRows = readRows(storage, adjustmentKey, []);
     const ai = adjustmentRows.findIndex(item => item[0] === approval.entity);
