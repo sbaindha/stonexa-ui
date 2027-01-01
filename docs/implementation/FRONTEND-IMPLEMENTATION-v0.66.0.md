@@ -33,3 +33,10 @@
 - Customer receipt vouchers created from paid invoices retain the exact two-decimal invoice total; paise are no longer rounded away when the receipt is generated.
 - GSTR-1 period aggregation retains paise in taxable value and GST totals, including manual GST amounts.
 - Regression tests cover receipt totals and GST aggregation where the invoice tax calculation produces fractional rupees.
+
+
+## Sales-order dispatch linkage (2027-01-01)
+
+- Each newly generated dispatch record stores its originating sales-order ID, making dispatch traceable to a specific order rather than only to a customer.
+- Multiple pending dispatches for the same customer are allowed when they belong to distinct linked sales orders.
+- Duplicate dispatch creation for the same sales order is blocked. Legacy pending dispatches without an order link remain guarded to avoid accidental duplicate dispatches during migration.
