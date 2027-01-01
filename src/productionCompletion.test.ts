@@ -68,7 +68,7 @@ describe("production approval inventory handoff", () => {
     s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-APPROVE-1", slabs: [{ code: "SLB-2027-0001", length: "10", width: "5", thickness: "18", polishing: "Done", stock: "Available", block: "BLK-APPROVE-1", batch: "BAT-1", grade: "A" }] }));
     expect(s.getItem("stonexa-module-slabInventory-v1")).toBeNull();
     const { syncApprovedProductionSlabs } = await import("./productionCompletion");
-    expect(syncApprovedProductionSlabs(s, "BLK-APPROVE-1", { ...snapshot, totalCost: 1500, totalArea: 50 })).toBe(1);
+    expect(syncApprovedProductionSlabs(s, "BLK-APPROVE-1", { ...snapshot, slabCount: 1, totalCost: 1500, totalArea: 50 })).toBe(1);
     const rows = JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]") as string[][];
     expect(rows.find(row => row[0] === "SLB-2027-0001")?.[5]).toBe("Available");
     expect(rows.find(row => row[0] === "SLB-2027-0001")?.[11]).toBe("₹1500.00");
@@ -79,7 +79,7 @@ describe("production approval inventory handoff", () => {
     s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-APPROVE-2", slabs: [{ code: "SLB-2027-0002", length: "10", width: "5", thickness: "18", polishing: "Done", stock: "Available", block: "BLK-APPROVE-2", batch: "BAT-2", grade: "A" }] }));
     s.setItem("stonexa-module-slabInventory-v1", JSON.stringify([["SLB-2027-0002","Old","Old","10 × 5 ft","18 mm","Dispatched"],["SLB-2026-OTHER","Other","Polished","8 × 4 ft","18 mm","Available"]]));
     const { syncApprovedProductionSlabs } = await import("./productionCompletion");
-    syncApprovedProductionSlabs(s, "BLK-APPROVE-2", { ...snapshot, totalCost: 1500, totalArea: 50 });
+    syncApprovedProductionSlabs(s, "BLK-APPROVE-2", { ...snapshot, slabCount: 1, totalCost: 1500, totalArea: 50 });
     const rows = JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]") as string[][];
     expect(rows.find(row => row[0] === "SLB-2027-0002")?.[5]).toBe("Dispatched");
     expect(rows.some(row => row[0] === "SLB-2026-OTHER")).toBe(true);
@@ -114,7 +114,7 @@ describe("production cost allocation to finished slabs", () => {
       { code: "SLB-2027-0102", length: "5", width: "5", thickness: "18", polishing: "Done", stock: "Available", block: "BLK-ALLOC-1", batch: "BAT-10", grade: "A" },
     ] }));
     const { syncApprovedProductionSlabs } = await import("./productionCompletion");
-    syncApprovedProductionSlabs(s, "BLK-ALLOC-1", { ...snapshot, totalCost: 1000, totalArea: 75 });
+    syncApprovedProductionSlabs(s, "BLK-ALLOC-1", { ...snapshot, slabCount: 2, totalCost: 1000, totalArea: 75 });
     const rows = JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]") as string[][];
     const allocated = rows.filter(row => row[0].startsWith("SLB-2027-01")).reduce((sum, row) => sum + Number(row[11].replace(/[^0-9.-]/g, "")), 0);
     expect(allocated).toBe(1000);
@@ -128,7 +128,7 @@ describe("production cost allocation to finished slabs", () => {
       { code: "SLB-2027-0201", length: "10", width: "5", thickness: "18", polishing: "Done", stock: "Available", block: "BLK-ALLOC-2", batch: "BAT-20", grade: "A" },
     ] }));
     const { syncApprovedProductionSlabs } = await import("./productionCompletion");
-    expect(() => syncApprovedProductionSlabs(s, "BLK-ALLOC-2", { ...snapshot, totalCost: 1000, totalArea: 55 })).toThrow(/area does not match/);
+    expect(() => syncApprovedProductionSlabs(s, "BLK-ALLOC-2", { ...snapshot, slabCount: 1, totalCost: 1000, totalArea: 55 })).toThrow(/area does not match/);
     expect(s.getItem("stonexa-module-slabInventory-v1")).toBeNull();
   });
 });
