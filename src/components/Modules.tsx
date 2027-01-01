@@ -600,7 +600,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
       const orow = orderRowForQuotation(salesRows, vals, today);
       if (orow) writeStoredRows("stonexa-module-sales-v1", [...salesRows, orow]);
-
+    }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice); showToast(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
   };
