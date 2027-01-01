@@ -666,6 +666,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       }
       setLocalRows(rows);
       setStorageBaseline(raw);
+      setStorageWarning(false);
       setStorageConflict(false);
       setNotice(isHindi ? "Latest data reload हुआ। इस tab के unsaved बदलाव हट गए।" : "Latest data reloaded. Unsaved changes in this tab were discarded.");
     } catch {
