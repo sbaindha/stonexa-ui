@@ -14,6 +14,7 @@ Production completion credits **Production Cost Clearing** for processing-cost a
 - Only approved production completion jobs and posted accounting journal entries from the accounting module are accepted.
 - Allocation must reference a positive debit balance on the exact source voucher/account.
 - Partial allocations are supported. Voucher/account allocations are tracked across jobs to prevent reuse beyond the source debit.
+- Changing the production job, source voucher, or expense account clears downstream selections and the entered amount so a stale amount cannot be posted against a different allocation.
 - Allocation metadata is validated for non-empty voucher/account identifiers and finite positive amounts.
 - Existing legacy reconciliation entries without source-allocation metadata fail closed. Review/migrate those records before creating further reconciliations; the system must not assume their source allocation was zero.
 - Legacy single-entry job source IDs are included when calculating already-consumed clearing credit.
