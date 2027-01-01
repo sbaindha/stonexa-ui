@@ -418,7 +418,7 @@ export function invoiceTaxAmounts(inv: string[]): InvoiceTaxAmounts | null {
   const taxable = parseFloat((inv[2] ?? "").replace(/[^0-9.-]/g, "")) || 0;
   if (!Number.isFinite(taxable) || taxable <= 0) return null;
   const hasRateField = inv.length > 6;
-  const rateText = (inv[6] ?? "").trim();
+  const rateText = (inv[6] ?? "").replace(/%/g, "").trim();
   const gstRate = hasRateField ? Number(rateText) : 12; // legacy six-column invoices retain their historic demo rate.
   if ((hasRateField && !rateText) || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) return null;
   const manualText = (inv[7] ?? "").trim();
@@ -456,8 +456,10 @@ export function applyInvoiceToGst(rows: string[][], inv: string[]): string[][] {
   if (!m) return rows;
   const period = m[1] + " " + m[2];
   const fmt = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
-  const idx = rows.findIndex(r => r[0] === "GSTR-1" && r[1] === period && r[4] === "Pending");
-  if (idx >= 0) {
+  const periodRows = rows.map((row, index) => ({ row, index })).filter(item => item.row[0] === "GSTR-1" && item.row[1] === period);
+  if (periodRows.length > 1 || (periodRows.length === 1 && periodRows[0].row[4] !== "Pending")) return rows;
+  if (periodRows.length === 1) {
+    const idx = periodRows[0].index;
     const taxable = (parseFloat((rows[idx][2] ?? "").replace(/[^0-9.-]/g, "")) || 0) + tax.taxable;
     const gst = (parseFloat((rows[idx][3] ?? "").replace(/[^0-9.-]/g, "")) || 0) + tax.gst;
     return rows.map((r, i) => i === idx ? [r[0] ?? "", r[1] ?? "", fmt(taxable), fmt(gst), r[4] ?? "Pending", r[5] ?? "—"] : r);
