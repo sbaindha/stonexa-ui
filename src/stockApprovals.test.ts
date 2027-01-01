@@ -54,7 +54,7 @@ describe("stock approval posting", () => {
       "stonexa-inventory-movements-v1": [],
     });
     processStockApproval(storage, "APR-1", "Approved");
-    expect(JSON.parse(storage.getItem("stonexa-module-slabInventory-v1")!)[0][5]).toBe("Rejected");
+    expect(JSON.parse(storage.getItem("stonexa-module-slabInventory-v1")!)[0][5]).toBe("Written Off");
     expect(JSON.parse(storage.getItem("stonexa-inventory-movements-v1")!)[0]).toMatchObject({ movement: "OUT", itemId: "SLB-0421", quantity: 1 });
 
     const positive = memoryStorage({ "stonexa-approvals-v1": approval("stockAdjustment", ["ADJ-POS", "01 Jan 2027", "SLB-NEW", "Count correction", "+1 pc", "Pending"]) });
