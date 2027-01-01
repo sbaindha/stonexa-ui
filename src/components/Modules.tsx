@@ -14,7 +14,7 @@ import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
 import { journalEntryForVoucher, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, isDownstreamLockedRecord, compareCell, createApproval, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -428,6 +428,14 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         return;
       }
     }
+    if (page === "quality") {
+      const previousQc = editIdx === null ? undefined : localRows[editIdx];
+      const previousResultFinal = /^(Approved|Passed|Pass|Rework|Rejected)$/i.test(previousQc?.[4] ?? "");
+      if (previousResultFinal && (vals[0] !== previousQc?.[0] || vals[1] !== previousQc?.[1] || !/^(Approved|Passed|Pass|Rework|Rejected)$/i.test(vals[4] ?? ""))) {
+        setNotice(isHindi ? "Final QC रिकॉर्ड का ID/Slab ID नहीं बदल सकते और उसे Pending में वापस नहीं कर सकते। Reinspection के लिए नया QC रिकॉर्ड बनाएँ।" : "A final QC record's ID and slab ID are locked and it cannot be reset to Pending. Create a new inspection for reinspection.");
+        return;
+      }
+    }
     if (page === "quality" && /^(Approved|Passed|Pass|Rework|Rejected)$/i.test(vals[4] ?? "")) {
       const slabId = (vals[1] ?? "").trim();
       const invKey = "stonexa-module-slabInventory-v1";
@@ -533,7 +541,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice); showToast(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
   };
-  const removeRow = (idx:number) => { if (!canDo(role, page, "delete")) { setNotice(isHindi ? "इस रिकॉर्ड को हटाने की अनुमति नहीं है।" : "This record cannot be deleted with the current permissions."); setConfirmRow(null); return; } logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setPageNum(current => Math.max(1, Math.min(current, Math.ceil(Math.max(0, indexed.length - 1) / pageSize) || 1))); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); showToast(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
+  const removeRow = (idx:number) => { if (!canDo(role, page, "delete")) { setNotice(isHindi ? "इस रिकॉर्ड को हटाने की अनुमति नहीं है।" : "This record cannot be deleted with the current permissions."); setConfirmRow(null); return; } const target = localRows[idx] ?? []; if (isDownstreamLockedRecord(page, target)) { setNotice(isHindi ? "यह रिकॉर्ड Stock/Accounting पर असर डाल चुका है; इसे सीधे delete नहीं कर सकते। Reversal/return प्रक्रिया अपनाएँ।" : "This record already affects stock or accounting and cannot be deleted directly. Use a reversal/return process."); setConfirmRow(null); return; } logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setPageNum(current => Math.max(1, Math.min(current, Math.ceil(Math.max(0, indexed.length - 1) / pageSize) || 1))); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); showToast(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
   
   if (page === "purchase") return <BlockPurchaseWorkspace language={language} role={role} />;
   if (page === "ledger" || page === "supplierBills") return <CreditorLedger language={language} />;

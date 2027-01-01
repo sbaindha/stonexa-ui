@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, isDownstreamLockedRecord, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -170,6 +170,16 @@ describe("v0.6 costing + permissions", () => {
     expect(stockValuation(rows, 100)).toBe(5000);
     expect(stockValuation([["SLB-COST", "G", "F", "10 × 5 ft", "18 mm", "Available", "BLK-1", "B1", "Manual", "A", "Rack A1", "₹1,234.56", "₹24.6912"]])).toBe(1234.56);
     expect(stockValuation([["SLB-COST", "G", "F", "10 × 5 ft", "18 mm", "Available", "BLK-1", "B1", "Manual", "A", "Rack A1", "not-set", "₹80"]])).toBe(4000);
+  });
+  it("locks records that already changed stock or financial ledgers", () => {
+    expect(isDownstreamLockedRecord("sales", ["SO-1", "Customer", "Granite", "10", "Dispatched"])).toBe(true);
+    expect(isDownstreamLockedRecord("sales", ["SO-2", "Customer", "Granite", "10", "Confirmed"])).toBe(false);
+    expect(isDownstreamLockedRecord("quality", ["QC-1", "SLB-1", "Inspection", "Ramesh", "Passed"])).toBe(true);
+    expect(isDownstreamLockedRecord("polishing", ["POL-1", "SLB-1", "Polished", "Ramesh", "Machine", "Completed"])).toBe(true);
+    expect(isDownstreamLockedRecord("accounting", ["V-1", "Supplier", "Payment", "100", "NEFT", "01 Jan 2027", "Posted"])).toBe(true);
+    expect(isDownstreamLockedRecord("payroll", ["EMP-1", "Ramesh", "Salary", "0", "100", "Paid"])).toBe(true);
+    expect(isDownstreamLockedRecord("invoices", ["INV-1", "Customer", "100", "Issued"])).toBe(true);
+    expect(isDownstreamLockedRecord("invoices", ["INV-2", "Customer", "100", "Pending"])).toBe(false);
   });
   it("permissions: delete owner-only, approve owner/supervisor, operator limited", () => {
     expect(canDo("owner", "accounting", "delete")).toBe(false);
