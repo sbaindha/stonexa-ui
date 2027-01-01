@@ -303,7 +303,7 @@ export function decideStockAdjustment(
   const adjustmentIndex = adjustmentRows.findIndex(row => row[0] === adjustmentId);
   const adjustment = adjustmentRows[adjustmentIndex];
   const parsedQuantity = adjustment ? Number((adjustment[4] ?? "").trim().match(/^([+-]?\d+(?:\.\d+)?)\s*(?:pc|pcs|piece|pieces)?$/i)?.[1]) : NaN;
-  if (!adjustment || adjustment[2] !== itemId || adjustment[3] !== reason || adjustment[5] !== "Pending" || !Number.isFinite(parsedQuantity) || parsedQuantity !== quantityChange) {
+  if (!adjustment || adjustment[1] !== date || adjustment[2] !== itemId || adjustment[3] !== reason || adjustment[5] !== "Pending" || !Number.isFinite(parsedQuantity) || parsedQuantity !== quantityChange) {
     throw new Error("Pending stock adjustment row does not match its approval snapshot.");
   }
   const approval = approvals.find(row => row.type === "Stock adjustment" && row.entity === adjustmentId && row.status === "Pending");
