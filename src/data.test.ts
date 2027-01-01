@@ -845,7 +845,7 @@ describe('gst deep-check (v0.37)', () => {
     const manualInvoice = ['INV-5101', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027', '18', '12345'];
     const manualRows = applyInvoiceToGst(seedGst(), manualInvoice);
     expect(manualRows[3][3]).toBe('₹12,345');
-    expect(applyInvoiceToGst(seedGst(), ['INV-5102', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027', '101', '']).toEqual(seedGst());
+    expect(applyInvoiceToGst(seedGst(), ['INV-5102', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027', '101', ''])).toEqual(seedGst());
   });
   it('creates new period row and GST payable metric sums Pending GST', () => {
     const out = applyInvoiceToGst(seedGst(), ['INV-5099', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027']);
