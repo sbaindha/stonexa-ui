@@ -510,6 +510,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setSubmitSummary({ draftId: draft.id, created, already, pending: pending.map(step => step.text), actionKind: pending[0]?.kind });
   };
   const savePayment = () => {
+    if (storageMutationBlocked()) return;
     if (!canDo(role, "purchase", "add")) { setPaymentNotice(hi ? "आपको भुगतान दर्ज करने की अनुमति नहीं है।" : "You do not have permission to record payments."); return; }
     if (!paymentEditingId || !paymentDraft || paymentDraft.status !== "Inwarded") return;
     const amount = Number(paymentForm.amount);
@@ -548,6 +549,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setEditingPaymentId(null); setPaymentForm(emptyPaymentForm()); newPaymentIdRef.current = `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; setPaymentNotice(hi ? "भुगतान दर्ज हो गया।" : "Payment recorded. You can record another payment or close.");
   };
   const applyAdvanceAdjustment = () => {
+    if (storageMutationBlocked()) return;
     if (!canDo(role, "purchase", "add") || !paymentDraft || !paymentDraft.supplierBill) {
       setPaymentNotice(hi ? "Advance adjustment के लिए supplier bill और अनुमति आवश्यक है।" : "A saved supplier bill and permission are required to adjust an advance."); return;
     }
@@ -565,6 +567,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setPaymentNotice(hi ? "Advance adjustment record सेव हो गया। यह पहले दर्ज advance payment का allocation है; नया cash payment या voucher नहीं बनाया गया।" : "Advance adjustment saved. This allocates an existing advance payment; no new cash payment or voucher was created.");
   };
   const reverseAdvanceAdjustment = (adjustmentId: string) => {
+    if (storageMutationBlocked()) return;
     if (!canDo(role, "purchase", "add") || !paymentDraft) return;
     const adjustment = (paymentDraft.advanceAdjustments || []).find(item => item.id === adjustmentId);
     if (!adjustment || adjustment.reversedAt) return;
@@ -575,6 +578,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setPaymentNotice(hi ? "Advance adjustment reverse हो गया। मूल रिकॉर्ड audit history में सुरक्षित है।" : "Advance adjustment reversed. The original record remains in the audit history.");
   };
   const removePayment = (row: PurchaseDraft, target: "supplier" | "transporter", paymentId: string) => {
+    if (storageMutationBlocked()) return;
     if (!canDo(role, "purchase", "add")) return;
     if (!window.confirm(hi ? "क्या यह भुगतान हटाना चाहते हैं?" : "Remove this payment record?")) return;
     const payment = (target === "supplier" ? row.payments : row.transporterPayments)?.find(item => item.id === paymentId);
@@ -592,6 +596,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   };
   const printBill = () => { const w = window.open("", "_blank"); if (!w) return; const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); w.document.write(`<html><head><title>Supplier Bill</title></head><body><h2>Stonexa — Supplier Bill</h2><p>Purchase: ${esc(billDraft?.id || "")} · Supplier: ${esc(billDraft?.supplier || "")}</p><p>Invoice: ${esc(billForm.invoiceNo)} · Date: ${esc(billForm.billDate)}</p><table border="1" cellspacing="0" cellpadding="6"><tr><th>Item</th><th>Amount (₹)</th></tr><tr><td>Taxable (after discount)</td><td>${billStat.taxableAfterDiscount.toFixed(2)}</td></tr><tr><td>GST</td><td>${billGst.toFixed(2)}</td></tr><tr><td>Round Off</td><td>${billStat.roundOff.toFixed(2)}</td></tr><tr><td>Invoice Total</td><td>${billInvoiceTotal.toFixed(2)}</td></tr><tr><td>Freight</td><td>${computedFreight.toFixed(2)}</td></tr><tr><td>Loading</td><td>${(Number(billForm.loadingExpense) || 0).toFixed(2)}</td></tr><tr><td>Royalty</td><td>${computedRoyalty.toFixed(2)}</td></tr><tr><td>Other</td><td>${(Number(billForm.otherExpense) || 0).toFixed(2)}</td></tr><tr><td>Own Truck Freight</td><td>${(Number(billForm.ownTruckFreight) || 0).toFixed(2)}</td></tr><tr><td>TDS</td><td>${billStat.tds.toFixed(2)}</td></tr><tr><td><b>Supplier Payable</b></td><td><b>${billStat.supplierPayable.toFixed(2)}</b></td></tr><tr><td>Transporter Payable</td><td>${billStat.transporterPayable.toFixed(2)}</td></tr></table></body></html>`); w.document.close(); w.focus(); w.print(); };
   const saveBill = () => {
+    if (storageMutationBlocked()) return;
     if (!canDo(role, "purchase", "add")) { setBillNotice(hi ? "आपको Supplier Bill सेव करने की अनुमति नहीं है।" : "You do not have permission to save supplier bills."); return; }
     if (!billEditingId || !billDraft || billDraft.status !== "Inwarded") return;
     const required = [billForm.gstRate, billForm.freightRate || "0", billForm.transportKm || "0", billForm.royaltyRate || "0", billForm.loadingExpense, billForm.otherExpense, billForm.tdsRate || "0", billForm.ownTruckFreight || "0"];
@@ -725,6 +730,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setForm({ ...emptyForm(), ...values, vehicleNo: row.vehicleNo || "", blocks: Array.isArray(row.blocks) ? row.blocks.map(block => ({ ...block, weightTon: typeof block.weightTon === "string" ? block.weightTon : "" })) : [], weighmentMode: row.weighmentMode === "truck" ? "truck" : "individual", grossWeightTon: row.grossWeightTon ?? "", tareWeightTon: row.tareWeightTon ?? "" }); setBlockEntry(emptyBlock()); setBlockNotice(""); setNotice(""); setInwardExcluded([]); setOpen(true);
   };
   const save = (event: FormEvent<HTMLFormElement>) => {
+    if (storageMutationBlocked()) return;
     event.preventDefault();
     const rate = Number(form.rate);
     const supplier = form.supplier.trim();
@@ -777,6 +783,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setOpen(false); setEditingId(null);
   };
   const completeInward = () => {
+    if (storageMutationBlocked()) return;
     if (!canDo(role, "purchase", "approve")) {
       setNotice(hi ? "आपको Purchase Inward approve करने की अनुमति नहीं है।" : "You do not have permission to approve purchase inward.");
       return;
@@ -907,6 +914,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   };
   const openDocuments = (row: PurchaseDraft) => { setDocDraftId(row.id); setDocNotice(""); };
   const attachDocument = (file?: File) => {
+    if (storageMutationBlocked()) return;
     if (!file || !docDraftId) return;
     const isImage = file.type.startsWith("image/");
     if ((!isImage && file.type !== "application/pdf") || file.size > 1024 * 1024) { setDocNotice(hi ? "केवल 1 MB तक की image या PDF चुनें।" : "Choose an image or PDF up to 1 MB."); return; }
@@ -922,6 +930,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     reader.readAsDataURL(file);
   };
   const removeDocument = (doc: PurchaseDocument) => {
+    if (storageMutationBlocked()) return;
     if (!docDraftId || !canDo(role, "purchase", "add")) { setDocNotice(hi ? "दस्तावेज़ हटाने की अनुमति नहीं है।" : "You do not have permission to remove documents."); return; }
     if (!window.confirm(hi ? `दस्तावेज़ "${doc.name}" हटाएँ?` : `Remove document "${doc.name}"?`)) return;
     setDrafts(old => old.map(row => row.id === docDraftId ? { ...row, documents: (row.documents || []).filter(item => item.id !== doc.id) } : row));
@@ -929,6 +938,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setDocNotice(hi ? "दस्तावेज़ हट गया।" : "Document removed.");
   };
   const remove = (row: PurchaseDraft) => {
+    if (storageMutationBlocked()) return;
     if (row.status !== "Draft" || !canDo(role, "purchase", "delete")) {
       setNotice(hi ? "केवल अनुमति प्राप्त Draft हटाया जा सकता है। Inwarded खरीद सुरक्षित रखी गई है।" : "Only an authorized draft can be deleted. Inwarded purchases are protected."); return;
     }
@@ -940,6 +950,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   };
 
   const savePhase2 = (rawNext: unknown) => {
+    if (storageMutationBlocked()) return;
     if (!phase2Draft) return;
     const next = rawNext as PurchaseDraft;
     const plan = planPhase2Vouchers(phase2Draft, next);
