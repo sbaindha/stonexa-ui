@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Activity, Blocks, Check, ClipboardCheck, Factory, Play, Plus, ScanLine, Pencil, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, formatThickness, masterConfig, moduleDemo, readStoredRowsOrSeed, writeStoredRows } from "../data";
+import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost, FALLBACK_BLOCK_COSTS, ftInToFt, splitFtIn, logActivity, machineProfile, nextSlabCodeFrom, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, formatThickness, masterConfig, moduleDemo, readStoredRowsOrSeed, writeStoredRows } from "../data";
 import type { ProductionApprovalSnapshot } from "../data";
 import { createProductionApproval } from "../productionApprovals";
 import Modal from "./Modal";
