@@ -1,4 +1,4 @@
-# Stonexa ERP — Change History PR #26–#66
+# Stonexa ERP — Change History PR #26–#68
 
 Concise index of material merged work. The original PR #44 was superseded by PR #60 and is not part of the merged baseline.
 
@@ -45,11 +45,13 @@ Concise index of material merged work. The original PR #44 was superseded by PR 
 | #64 | Documentation | Updated current state, roadmap and testing report after positive stock adjustment. |
 | #65 | Accounting/inventory | Posted positive and negative stock adjustments to balanced journals atomically; preserved recorded slab cost and used it for stock valuation. |
 | #66 | Inventory movements | Made Stock Movements a read-only canonical ledger; atomically posted Block Purchase inward per block and Sales Dispatch per slab; protected moved inventory records from generic edits/deletes. |
+| #67 | Documentation | Updated current state, roadmap and testing evidence after canonical movement ledger work. |
+| #68 | Production safety | Prevented stale ProductionTask state from deleting unrelated slab/remnant inventory; preserved QC/cost/dispatched facts, held new slabs at QC Pending and required an Available source block before cutting. |
 
 ## Verification and limitations
-- PRs #26–#43 and #45–#66 are merged; the original PR #44 was superseded by PR #60.
-- PR #66 merge commit: `17fd3e44eb5e5ccc1e1116a225c9f8d82f34904f`.
-- PR #66 branch CI, Source ZIP and PR deployment passed; 308 tests, typecheck, lint and build passed.
-- Main post-merge CI and GitHub Pages deployment for PR #66 were queued when this document was prepared; verify their final outcomes in GitHub Actions.
+- PRs #26–#43 and #45–#68 are merged; the original PR #44 was superseded by PR #60.
+- PR #68 merge commit: `933f8af5b13860338fed4c0c53e85cf52bba666b`.
+- PR #68 branch CI, Source ZIP and PR deployment passed; 310 tests, typecheck, lint and build passed.
+- Main post-merge CI and GitHub Pages deployment for PR #68 were still running when this document was prepared; verify their final outcomes in GitHub Actions.
 - Print actions and styles are implemented for the listed areas. Browser Print Preview / Save as PDF visual verification across browsers and long multi-page data remains a manual check.
 - Browser-local data and workflows are not equivalent to a server-backed multi-user ERP.
