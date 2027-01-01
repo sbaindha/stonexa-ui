@@ -6,7 +6,7 @@ import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost
 import Modal from "./Modal";
 import { PageHeading } from "./ui";
 import { isBlank, isPositiveNumber, isNonNegativeNumber, isNumberBelow, flagInvalid, fieldByLabel } from "../validation";
-import { calculateMachineStageCost, type MachineCostProfile } from "../productionMachineCost";
+import { availableMachinesForStage, calculateMachineStageCost, type MachineCostProfile } from "../productionMachineCost";
 
 export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpenTask:()=>void;onOpenModule:(p:Page)=>void;language:Language;role:Role}) {
   const [notice, setNotice] = useState("");
@@ -98,10 +98,10 @@ type MachineMasterRow = { id: number; code?: string; name?: string; category?: s
 function productionMachineRows(stage: "Block Cutting" | "Polishing"): MachineMasterRow[] {
   try {
     const raw = JSON.parse(localStorage.getItem("stonexa-master-records-v1") ?? "null") as { machines?: unknown } | null;
-    const rows = Array.isArray(raw?.machines) ? raw.machines as MachineMasterRow[] : masterConfig.machines.seed as MachineMasterRow[];
-    const matching = rows.filter(r => r && r.category === stage && r.status !== "Inactive" && r.status !== "Maintenance" && typeof r.code === "string");
-    return matching.length ? matching : (masterConfig.machines.seed as MachineMasterRow[]).filter(r => r.category === stage);
-  } catch { return (masterConfig.machines.seed as MachineMasterRow[]).filter(r => r.category === stage); }
+    const seed = masterConfig.machines.seed as MachineMasterRow[];
+    const rows = Array.isArray(raw?.machines) ? raw.machines as MachineMasterRow[] : seed;
+    return availableMachinesForStage(rows, stage);
+  } catch { return availableMachinesForStage(masterConfig.machines.seed as MachineMasterRow[], stage); }
 }
 function machineCostProfile(row: MachineMasterRow): MachineCostProfile {
   const number = (v: unknown) => v === undefined || v === null || v === "" ? 0 : typeof v === "string" ? Number(v.replace(/,/g, "")) : Number.NaN;
@@ -154,6 +154,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const cuttingMachine = cuttingMachines.find(r => r.code === cuttingMachineCode) ?? cuttingMachines[0];
   const polishingMachine = polishingMachines.find(r => r.code === polishingMachineCode) ?? polishingMachines[0];
   const zeroProfile: MachineCostProfile = { powerUnitsPerHour: 0, electricityRatePerUnit: 0, depreciationPerHour: 0, maintenancePerHour: 0, consumablesPerHour: 0 };
+  const machineSelectionValid = Boolean(cuttingMachine && polishingMachine);
   const machineHoursValid = [cuttingHours, polishingHours].every(value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0);
   const safeStageCost = (hours: string, profile: MachineCostProfile) => { try { return calculateMachineStageCost({ hours: Number(hours), profile }); } catch { return { hours: 0, machineCost: 0, electricityUnits: 0, electricityCost: 0, totalCost: 0 }; } };
   const cuttingMachineCost = safeStageCost(cuttingHours, cuttingMachine ? machineCostProfile(cuttingMachine) : zeroProfile);
@@ -230,6 +231,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const startEditSlab = (s: Slab) => { const [lf, li] = splitFtIn(parseFloat(s.length) || 0); const [wf, wi] = splitFtIn(parseFloat(s.width) || 0); setLenFt(String(lf)); setLenIn(String(li)); setWidFt(String(wf)); setWidIn(String(wi)); setSaleableArea(s.saleable ?? ""); setSlabThickness(s.nominal || s.thickness); setActualThickness(s.actual ?? ""); setSlabGrade(s.grade); setEditingCode(s.code); };
   const addSlab = (e: { preventDefault: () => void }) => {
     e.preventDefault();
+    if (!machineSelectionValid) { setMessage(hi ? "कटिंग और पॉलिशिंग के लिए सक्रिय मशीन मास्टर रिकॉर्ड चुनें।" : "Configure an active Cutting and Polishing machine in Machine Master before recording production."); return; }
     if (!machineHoursValid) { setMessage(hi ? "मशीन घंटे शून्य या उससे अधिक सही संख्या में दर्ज करें।" : "Enter valid non-negative machine running hours."); return; }
     const length = ftInToFt(Number(lenFt), Number(lenIn || 0));
     const width = ftInToFt(Number(widFt), Number(widIn || 0));
@@ -308,9 +310,10 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         <div className="wf-form">
           <label>{hi ? "कटिंग मशीन" : "Cutting machine"}<select value={cuttingMachine?.code ?? ""} disabled={locked} onChange={e=>setCuttingMachineCode(e.target.value)}>{cuttingMachines.map(r=><option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>
           <label>{hi ? "कटिंग घंटे" : "Cutting hours"}<input type="number" min="0" step="0.01" value={cuttingHours} disabled={locked} onChange={e=>setCuttingHours(e.target.value)} /></label>
-          <label>{hi ? "पॉलिशिंग मशीन" : "Polishing machine"}<select value={polishingMachine?.code ?? ""} disabled={locked} onChange={e=>setPolishingMachineCode(e.target.value)}>{polishingMachines.map(r=><option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>
+          <label>{hi ? "पॉलिशिंग मशीन" : "Polishing machine"}<select value={polishingMachine?.code ?? ""} disabled={locked || !polishingMachines.length} onChange={e=>setPolishingMachineCode(e.target.value)}>{polishingMachines.map(r=><option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>
           <label>{hi ? "पॉलिशिंग घंटे" : "Polishing hours"}<input type="number" min="0" step="0.01" value={polishingHours} disabled={locked} onChange={e=>setPolishingHours(e.target.value)} /></label>
         </div>
+        {!machineSelectionValid && <div className="wf-warning" role="alert">{hi ? "उत्पादन शुरू करने से पहले Machine Master में Cutting और Polishing की कम-से-कम एक Active मशीन दर्ज करें।" : "Add at least one Active Cutting machine and one Active Polishing machine in Machine Master before starting production."}</div>}
         {!machineHoursValid && <div className="wf-warning" role="alert">{hi ? "कटिंग और पॉलिशिंग के घंटे शून्य या उससे अधिक सही संख्या में भरें।" : "Enter finite non-negative running hours for both stages."}</div>}
         <div className="wf-summary">
           <div><small>{hi ? "कटिंग मशीन लागत" : "Cutting machine-only"}</small><b>₹{cuttingMachineCost.machineCost.toLocaleString("en-IN")}</b></div>
@@ -340,7 +343,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
       </div>
       <div className="wf-summary"><div><small>{t.producedSlabs}</small><b>{slabs.length}</b></div><div><small>{hi ? "कुल क्षेत्र (sq.ft)" : "Total area (sq.ft)"}</small><b>{totalArea.toFixed(2)}</b></div><div><small>{hi ? "बचा हिस्सा" : "Leftover entries"}</small><b>{leftovers.length}</b></div><div><small>{hi ? "वेस्ट (kg)" : "Waste (kg)"}</small><b>{totalWasteKg}</b></div><div><small>{hi ? "ब्लॉक लागत" : "Block cost"}</small><b>₹{blockCost.toLocaleString("en-IN")}</b></div><div><small>{hi ? "प्रति स्लैब लागत (औसत)" : "Cost per slab (avg)"}</small><b>₹{(slabs.length ? Math.round(jobCost.total / slabs.length) : 0).toLocaleString("en-IN")}</b></div><div><small>{hi ? "लागत प्रति वर्ग फुट" : "Cost per sq.ft"}</small><b>₹{Math.round(jobCost.perSqFt).toLocaleString("en-IN")}</b></div></div>
       {message && <div className="success-message" role="status"><Check size={16}/>{message}</div>}
-      <div className="task-actions"><button className="primary-btn large" onClick={()=>{setStarted(true); setBlockStatus(blockCode, "Reserved"); logActivity(blockCode, "cutting started"); setMessage(t.started);}} disabled={started || completed}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button>{started && !completed && (paused ? <button className="secondary-btn large" onClick={()=>{setPaused(false); logActivity(blockCode, "cutting resumed"); setMessage(hi ? "कटिंग फिर शुरू हुई।" : "Cutting resumed.");}}>{hi ? "फिर शुरू करें" : "Resume"}</button> : <button className="secondary-btn large" onClick={()=>{setPaused(true); logActivity(blockCode, "cutting paused"); setMessage(hi ? "कटिंग रोकी गई।" : "Cutting paused.");}}>{hi ? "रोकें" : "Pause"}</button>)}<button className="secondary-btn large" onClick={()=>{if (!machineHoursValid) { setMessage(hi ? "मशीन घंटे सही दर्ज करें।" : "Enter valid machine running hours."); return; } setCompleted(true); setBlockStatus(blockCode, "Completed"); createApproval("Production completion", blockCode, `${slabs.length} slabs · ${totalArea.toFixed(2)} sq.ft`); logActivity(blockCode, "cutting completed"); setMessage(t.taskCompleted);}} disabled={!started || paused || completed || slabs.length===0}>{t.markComplete}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
+      <div className="task-actions"><button className="primary-btn large" onClick={()=>{setStarted(true); setBlockStatus(blockCode, "Reserved"); logActivity(blockCode, "cutting started"); setMessage(t.started);}} disabled={started || completed || !machineSelectionValid}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button>{started && !completed && (paused ? <button className="secondary-btn large" onClick={()=>{setPaused(false); logActivity(blockCode, "cutting resumed"); setMessage(hi ? "कटिंग फिर शुरू हुई।" : "Cutting resumed.");}}>{hi ? "फिर शुरू करें" : "Resume"}</button> : <button className="secondary-btn large" onClick={()=>{setPaused(true); logActivity(blockCode, "cutting paused"); setMessage(hi ? "कटिंग रोकी गई।" : "Cutting paused.");}}>{hi ? "रोकें" : "Pause"}</button>)}<button className="secondary-btn large" onClick={()=>{if (!machineSelectionValid) { setMessage(hi ? "सक्रिय कटिंग और पॉलिशिंग मशीन चुनें।" : "Select active Cutting and Polishing machines."); return; } if (!machineHoursValid) { setMessage(hi ? "मशीन घंटे सही दर्ज करें।" : "Enter valid machine running hours."); return; } setCompleted(true); setBlockStatus(blockCode, "Completed"); createApproval("Production completion", blockCode, `${slabs.length} slabs · ${totalArea.toFixed(2)} sq.ft`); logActivity(blockCode, "cutting completed"); setMessage(t.taskCompleted);}} disabled={!started || paused || completed || slabs.length===0 || !machineSelectionValid}>{t.markComplete}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
       <p className="demo-disclaimer">{t.demoDisclaimer}</p>
     </section>
   </div>;

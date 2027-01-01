@@ -32,3 +32,18 @@ export function calculateProductionMachineCosts(input: { cutting: MachineStageIn
     electricityCost: money(cutting.electricityCost + polishing.electricityCost),
     totalMachineAndElectricityCost: money(cutting.totalCost + polishing.totalCost) };
 }
+
+/** Only active, correctly configured machines for the requested production stage are selectable. */
+export function availableMachinesForStage<T extends { category?: string; status?: string; code?: string }>(
+  rows: readonly T[],
+  stage: "Block Cutting" | "Polishing",
+): T[] {
+  return rows.filter(row =>
+    row &&
+    row.category === stage &&
+    row.status !== "Inactive" &&
+    row.status !== "Maintenance" &&
+    typeof row.code === "string" &&
+    row.code.trim() !== "",
+  );
+}
