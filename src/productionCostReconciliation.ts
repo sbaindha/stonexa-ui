@@ -98,5 +98,5 @@ export function reconcileProductionCostVouchers(
     lines,
   });
   postJournalEntry(storage, entry);
-  return { journal: entry, reconciledAmount: total, remainingClearingCredit: Math.round((clearingCredit - total + Number.EPSILON) * 100) / 100 };
+  return { journal: entry, reconciledAmount: total, remainingClearingCredit: Math.round((clearingCredit - alreadyReconciled - total + Number.EPSILON) * 100) / 100 };
 }
