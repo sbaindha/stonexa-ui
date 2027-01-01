@@ -21,3 +21,9 @@
 - Purchase return IDs must be present and unique within a purchase, preventing ambiguous voucher posting and reversal references.
 - Invalid return rows are excluded from cumulative returned-weight and returned-amount checks until corrected.
 - Regression tests cover zero/negative weights, negative amounts and duplicate return IDs.
+
+
+## Atomic purchase inward (2027-01-01)
+- Purchase draft status, Block Yard stock rows and the corresponding inventory IN movement entries are now committed in one rollback-capable local-storage transaction.
+- If any write fails or an existing duplicate movement is detected, the inward is not completed and no partial purchase/Yard/Inventory update is reported as successful.
+- Regression tests cover a multi-block inward, duplicate movement rejection and rollback after a storage write failure.
