@@ -154,7 +154,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const cuttingMachine = cuttingMachines.find(r => r.code === cuttingMachineCode) ?? cuttingMachines[0];
   const polishingMachine = polishingMachines.find(r => r.code === polishingMachineCode) ?? polishingMachines[0];
   const zeroProfile: MachineCostProfile = { powerUnitsPerHour: 0, electricityRatePerUnit: 0, depreciationPerHour: 0, maintenancePerHour: 0, consumablesPerHour: 0 };
-  const machineSelectionValid = Boolean(cuttingMachine && polishingMachine);\n  const machineHoursValid = [cuttingHours, polishingHours].every(value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0);
+  const machineSelectionValid = Boolean(cuttingMachine && polishingMachine);
+  const machineHoursValid = [cuttingHours, polishingHours].every(value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0);
   const safeStageCost = (hours: string, profile: MachineCostProfile) => { try { return calculateMachineStageCost({ hours: Number(hours), profile }); } catch { return { hours: 0, machineCost: 0, electricityUnits: 0, electricityCost: 0, totalCost: 0 }; } };
   const cuttingMachineCost = safeStageCost(cuttingHours, cuttingMachine ? machineCostProfile(cuttingMachine) : zeroProfile);
   const polishingMachineCost = safeStageCost(polishingHours, polishingMachine ? machineCostProfile(polishingMachine) : zeroProfile);
@@ -230,7 +231,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const startEditSlab = (s: Slab) => { const [lf, li] = splitFtIn(parseFloat(s.length) || 0); const [wf, wi] = splitFtIn(parseFloat(s.width) || 0); setLenFt(String(lf)); setLenIn(String(li)); setWidFt(String(wf)); setWidIn(String(wi)); setSaleableArea(s.saleable ?? ""); setSlabThickness(s.nominal || s.thickness); setActualThickness(s.actual ?? ""); setSlabGrade(s.grade); setEditingCode(s.code); };
   const addSlab = (e: { preventDefault: () => void }) => {
     e.preventDefault();
-    if (!machineSelectionValid) { setMessage(hi ? "कटिंग और पॉलिशिंग के लिए सक्रिय मशीन मास्टर रिकॉर्ड चुनें।" : "Configure an active Cutting and Polishing machine in Machine Master before recording production."); return; }\n    if (!machineHoursValid) { setMessage(hi ? "मशीन घंटे शून्य या उससे अधिक सही संख्या में दर्ज करें।" : "Enter valid non-negative machine running hours."); return; }
+    if (!machineSelectionValid) { setMessage(hi ? "कटिंग और पॉलिशिंग के लिए सक्रिय मशीन मास्टर रिकॉर्ड चुनें।" : "Configure an active Cutting and Polishing machine in Machine Master before recording production."); return; }
+    if (!machineHoursValid) { setMessage(hi ? "मशीन घंटे शून्य या उससे अधिक सही संख्या में दर्ज करें।" : "Enter valid non-negative machine running hours."); return; }
     const length = ftInToFt(Number(lenFt), Number(lenIn || 0));
     const width = ftInToFt(Number(widFt), Number(widIn || 0));
     const nominal = Number(slabThickness);
@@ -311,7 +313,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
           <label>{hi ? "पॉलिशिंग मशीन" : "Polishing machine"}<select value={polishingMachine?.code ?? ""} disabled={locked || !polishingMachines.length} onChange={e=>setPolishingMachineCode(e.target.value)}>{polishingMachines.map(r=><option key={r.code} value={r.code}>{r.code} · {r.name}</option>)}</select></label>
           <label>{hi ? "पॉलिशिंग घंटे" : "Polishing hours"}<input type="number" min="0" step="0.01" value={polishingHours} disabled={locked} onChange={e=>setPolishingHours(e.target.value)} /></label>
         </div>
-        {!machineSelectionValid && <div className="wf-warning" role="alert">{hi ? "उत्पादन शुरू करने से पहले Machine Master में Cutting और Polishing की कम-से-कम एक Active मशीन दर्ज करें।" : "Add at least one Active Cutting machine and one Active Polishing machine in Machine Master before starting production."}</div>}\n        {!machineHoursValid && <div className="wf-warning" role="alert">{hi ? "कटिंग और पॉलिशिंग के घंटे शून्य या उससे अधिक सही संख्या में भरें।" : "Enter finite non-negative running hours for both stages."}</div>}
+        {!machineSelectionValid && <div className="wf-warning" role="alert">{hi ? "उत्पादन शुरू करने से पहले Machine Master में Cutting और Polishing की कम-से-कम एक Active मशीन दर्ज करें।" : "Add at least one Active Cutting machine and one Active Polishing machine in Machine Master before starting production."}</div>}
+        {!machineHoursValid && <div className="wf-warning" role="alert">{hi ? "कटिंग और पॉलिशिंग के घंटे शून्य या उससे अधिक सही संख्या में भरें।" : "Enter finite non-negative running hours for both stages."}</div>}
         <div className="wf-summary">
           <div><small>{hi ? "कटिंग मशीन लागत" : "Cutting machine-only"}</small><b>₹{cuttingMachineCost.machineCost.toLocaleString("en-IN")}</b></div>
           <div><small>{hi ? "कटिंग बिजली" : "Cutting electricity"}</small><b>₹{cuttingMachineCost.electricityCost.toLocaleString("en-IN")} · {cuttingMachineCost.electricityUnits} units</b></div>
