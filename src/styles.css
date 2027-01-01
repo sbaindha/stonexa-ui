@@ -4807,3 +4807,33 @@ button { font:inherit; }
   body.stonexa-printing-creditor-ledger .creditor-ledger-print-root .creditor-ledger-register-table thead { display: table-header-group !important; }
   body.stonexa-printing-creditor-ledger .creditor-ledger-print-root .creditor-ledger-register-table tr { break-inside: avoid !important; page-break-inside: avoid !important; }
 }
+
+
+.module-print-only { display: none; }
+
+/* Generic module register: print all filtered rows, not only the visible pagination slice. */
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  body.stonexa-printing-module-register * { visibility: hidden !important; }
+  body.stonexa-printing-module-register .module-print-root .module-print-only,
+  body.stonexa-printing-module-register .module-print-root .module-print-only * { visibility: visible !important; }
+  body.stonexa-printing-module-register .module-print-root .module-print-only {
+    display: block !important; position: absolute !important; inset: 0 auto auto 0 !important;
+    width: 100% !important; margin: 0 !important; padding: 0 !important;
+    color: #111 !important; background: #fff !important;
+  }
+  body.stonexa-printing-module-register .module-print-only h1 { margin: 0 0 4mm !important; font-size: 16pt !important; }
+  body.stonexa-printing-module-register .module-print-only p { margin: 0 0 4mm !important; font-size: 9pt !important; color: #444 !important; }
+  body.stonexa-printing-module-register .module-print-only table {
+    width: 100% !important; border-collapse: collapse !important; table-layout: auto !important;
+    font-size: 7.5pt !important;
+  }
+  body.stonexa-printing-module-register .module-print-only th,
+  body.stonexa-printing-module-register .module-print-only td {
+    border: 1px solid #999 !important; padding: 4px 5px !important;
+    color: #111 !important; text-align: left !important; vertical-align: top !important;
+    white-space: normal !important; overflow-wrap: anywhere !important;
+  }
+  body.stonexa-printing-module-register .module-print-only thead { display: table-header-group !important; }
+  body.stonexa-printing-module-register .module-print-only tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+}
