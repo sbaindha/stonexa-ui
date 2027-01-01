@@ -34,10 +34,10 @@ export type ProductionCostAllocation = {
 export function allocateProductionCost(job: ProductionApprovalSnapshot): ProductionCostAllocation {
   const blockCost = money(job.blockCost);
   const costs = job.processingCosts;
-  const processingCost = money(costs.cutting) + money(costs.labour) + money(costs.polishing) + money(costs.consumable);
+  const processingCost = money(costs.cutting) + money(costs.labour) + money(costs.polishing) + money(costs.consumable) + money(costs.electricity) + money(costs.other);
   const wastageCharge = money(costs.wastage);
   if (blockCost <= 0) throw new Error("Production requires a positive recorded source-block cost.");
-  if ([costs.cutting, costs.labour, costs.polishing, costs.consumable, costs.wastage].some(value => !Number.isFinite(value) || value < 0)) throw new Error("Production cost components must be valid non-negative amounts.");
+  if ([costs.cutting, costs.labour, costs.polishing, costs.consumable, costs.electricity ?? 0, costs.other ?? 0, costs.wastage].some(value => !Number.isFinite(value) || value < 0)) throw new Error("Production cost components must be valid non-negative amounts.");
   const slabVolumes = job.slabs.map(slab => {
     const [length, width] = dimensions(`${slab.length} × ${slab.width}`);
     const thickness = Number(slab.thickness);
@@ -182,7 +182,7 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
       { account: "Inventory - Usable Remnants", debit: round(allocation.remnantCosts.reduce((sum, value) => sum + value, 0)), credit: 0 },
       { account: "Production Loss Expense", debit: round(allocation.productionLoss + rejectedSlabCost), credit: 0 },
       { account: "Inventory - Raw Blocks", debit: 0, credit: allocation.blockCost },
-      { account: "Production Cost Clearing", debit: 0, credit: round(processing + money(job.processingCosts.wastage)) },
+      { account: "Production Cost Clearing", debit: 0, credit: round(processing + money(job.processingCosts.electricity) + money(job.processingCosts.other) + money(job.processingCosts.wastage)) },
     ],
   });
   const nextApprovals = approvals.map(item => item.id === approvalId ? { ...item, status: "Approved" } : item);
