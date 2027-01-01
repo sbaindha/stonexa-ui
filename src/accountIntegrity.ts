@@ -1,7 +1,7 @@
 export type AccountIdentity = { code: string; name: string };
 
 function normalizeAccountIdentity(value: string): string {
-  return value.trim().replace(/\\s+/g, " ").toLocaleLowerCase();
+  return value.trim().replace(/\s+/g, " ").toLocaleLowerCase();
 }
 
 /** Validate a new account master row before it is persisted. */
