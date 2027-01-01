@@ -317,6 +317,7 @@ export function applyPolishingDone(rows: string[][], slabRef: string): string[][
   });
 }
 
+export type SlabDispatchCriteria = { granite: string; thicknessMm?: number; finish?: string };
 export type SlabDispatchPlan = {
   valid: boolean;
   requestedArea: number;
@@ -324,38 +325,66 @@ export type SlabDispatchPlan = {
   dispatchedArea: number;
   remainingArea: number;
   dispatchedIds: string[];
+  dispatchedItems: Array<{ slabId: string; areaSqFt: number }>;
   rows: string[][];
 };
 
-/** Selects whole available slabs only when their combined area covers the requested dispatch. */
-export function planSlabDispatch(rows: string[][], qtySqFt: number): SlabDispatchPlan {
+/** Derives product constraints from the sales order description using actual inventory master values. */
+export function slabDispatchCriteriaForOrder(details: string, rows: string[][]): SlabDispatchCriteria | null {
+  const normalized = details.trim().toLocaleLowerCase();
+  if (!normalized) return null;
+  const graniteNames = [...new Set(rows.map(row => (row[1] ?? "").trim()).filter(Boolean))]
+    .filter(name => normalized.includes(name.toLocaleLowerCase()));
+  if (graniteNames.length !== 1) return null;
+  const thicknessMatch = normalized.match(/(\d+(?:\.\d+)?)\s*mm\b/i);
+  const thicknessMm = thicknessMatch ? Number(thicknessMatch[1]) : undefined;
+  const finishes = [...new Set(rows.map(row => (row[2] ?? "").split("·")[0].trim()).filter(Boolean))]
+    .filter(finish => normalized.includes(finish.toLocaleLowerCase()));
+  if (finishes.length > 1) return null;
+  return { granite: graniteNames[0], ...(thicknessMm !== undefined ? { thicknessMm } : {}), ...(finishes[0] ? { finish: finishes[0] } : {}) };
+}
+
+/** Selects whole available slabs only when matching product stock covers the requested dispatch. */
+export function planSlabDispatch(rows: string[][], qtySqFt: number, criteria?: SlabDispatchCriteria): SlabDispatchPlan {
   const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const areaOf = (row: string[]) => {
     const nums = (row[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
     if (nums.length < 2 || !Number.isFinite(nums[0]) || !Number.isFinite(nums[1]) || nums[0] <= 0 || nums[1] <= 0) return 0;
     return round2(nums[0] * nums[1]);
   };
+  const matchesCriteria = (row: string[]) => {
+    if (!criteria) return true;
+    if ((row[1] ?? "").trim().toLocaleLowerCase() !== criteria.granite.trim().toLocaleLowerCase()) return false;
+    if (criteria.thicknessMm !== undefined) {
+      const thickness = (row[4] ?? "").match(/(\d+(?:\.\d+)?)\s*mm\b/i);
+      if (!thickness || Math.abs(Number(thickness[1]) - criteria.thicknessMm) > 0.001) return false;
+    }
+    if (criteria.finish && (row[2] ?? "").split("·")[0].trim().toLocaleLowerCase() !== criteria.finish.trim().toLocaleLowerCase()) return false;
+    return true;
+  };
   const requestedArea = Number.isFinite(qtySqFt) && qtySqFt > 0 ? round2(qtySqFt) : 0;
-  const availableArea = round2(rows.reduce((sum, row) => sum + (row[5] === "Available" ? areaOf(row) : 0), 0));
+  const availableArea = round2(rows.reduce((sum, row) => sum + (row[5] === "Available" && matchesCriteria(row) ? areaOf(row) : 0), 0));
   if (requestedArea <= 0 || availableArea + 0.005 < requestedArea) {
-    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: round2(Math.max(0, requestedArea - availableArea)), dispatchedIds: [], rows };
+    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: round2(Math.max(0, requestedArea - availableArea)), dispatchedIds: [], dispatchedItems: [], rows };
   }
   let remaining = requestedArea;
   let dispatchedArea = 0;
   const dispatchedIds: string[] = [];
+  const dispatchedItems: Array<{ slabId: string; areaSqFt: number }> = [];
   const nextRows = rows.map(row => {
-    if (remaining <= 0.005 || row[5] !== "Available") return row;
+    if (remaining <= 0.005 || row[5] !== "Available" || !matchesCriteria(row)) return row;
     const area = areaOf(row);
     if (area <= 0) return row;
     remaining = round2(remaining - area);
     dispatchedArea = round2(dispatchedArea + area);
     dispatchedIds.push(row[0] ?? "");
+    dispatchedItems.push({ slabId: row[0] ?? "", areaSqFt: area });
     return [...row.slice(0, 5), "Dispatched", ...row.slice(6)];
   });
   if (remaining > 0.005) {
-    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: remaining, dispatchedIds: [], rows };
+    return { valid: false, requestedArea, availableArea, dispatchedArea: 0, remainingArea: remaining, dispatchedIds: [], dispatchedItems: [], rows };
   }
-  return { valid: true, requestedArea, availableArea, dispatchedArea, remainingArea: 0, dispatchedIds, rows: nextRows };
+  return { valid: true, requestedArea, availableArea, dispatchedArea, remainingArea: 0, dispatchedIds, dispatchedItems, rows: nextRows };
 }
 
 /** Compatibility helper: insufficient stock leaves every slab unchanged. */

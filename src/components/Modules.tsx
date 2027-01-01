@@ -14,7 +14,7 @@ import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
 import { journalEntryForVoucher, postJournalEntry, commitStorageTransaction, commitInventoryMovementsWithChanges } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -226,7 +226,12 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         }
             const invKey = "stonexa-module-slabInventory-v1";
         const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
-        const plan = planSlabDispatch(invRows, qty);
+        const criteria = slabDispatchCriteriaForOrder(vals[2] ?? "", invRows);
+        if (!criteria) {
+          setNotice(isHindi ? "Order Details में Inventory से मेल खाने वाला एक Granite नाम दर्ज करें।" : "Order Details must identify exactly one granite type present in inventory.");
+          return;
+        }
+        const plan = planSlabDispatch(invRows, qty, criteria);
         if (!plan.valid) {
           setNotice(isHindi
             ? `Saleable slab stock पर्याप्त नहीं है। माँगी गई मात्रा ${qty.toFixed(2)} sq.ft, उपलब्ध ${plan.availableArea.toFixed(2)} sq.ft।`
@@ -249,14 +254,14 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
             [storageKey]: JSON.stringify(nextSalesRows),
             [invKey]: JSON.stringify(plan.rows),
             [dispKey]: JSON.stringify([...dispRows, dispatchRow]),
-          }, [{
+          }, plan.dispatchedItems.map(item => ({
             sourceId: vals[0],
-            itemId: "SLAB-STOCK-AGGREGATE",
-            movement: "OUT",
-            quantity: plan.dispatchedArea,
+            itemId: item.slabId,
+            movement: "OUT" as const,
+            quantity: item.areaSqFt,
             unit: "sqft",
             reason: `Sales dispatch to ${vals[1] ?? "customer"}; requested ${qty.toFixed(2)} sq.ft`,
-          }]);
+          })));
         } catch (error) {
           setNotice((isHindi ? "Sales, Dispatch और Inventory एक साथ सेव नहीं हुए। " : "Sales, Dispatch and Inventory could not be saved together. ") + (error instanceof Error ? error.message : (isHindi ? "रिकॉर्ड की जाँच करें।" : "Review the records.")));
           return;
