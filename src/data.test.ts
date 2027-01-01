@@ -857,6 +857,7 @@ describe('payroll deep-check (v0.40)', () => {
     const row = payrollVoucherRowForPayroll(seedAcc(), ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid'], '27 Dec 2026');
     expect(row).toEqual(['PY-0065', 'Suresh Sharma', 'Salary payment', '₹28,800', 'Bank transfer', '27 Dec 2026', 'Posted']);
     expect(payrollVoucherRowForPayroll([...seedAcc(), row as string[]], ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid'], '28 Dec 2026')).toBeNull();
+    expect(payrollVoucherRowForPayroll([...seedAcc(), row as string[]], ['Suresh Sharma', 'Supervisor', '₹ 32,000', '₹ 3,200', '₹ 28,800', 'Paid'], '27 Jan 2027')?.[5]).toBe('27 Jan 2027');
   });
   it('total payroll metric sums NET PAY', () => {
     expect(metricValueFor('Total payroll (₹)', seedPay())).toBe('₹60,300');

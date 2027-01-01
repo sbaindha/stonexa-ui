@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -21,6 +21,44 @@ describe('ERP transaction primitives', () => {
     expect(postJournalEntry(s, e).ok).toBe(true); expect(postJournalEntry(s, e).duplicate).toBe(true);
     const rev = reverseJournalEntry(e); expect(rev.lines[0].debit).toBe(0); expect(rev.lines[0].credit).toBe(100); expect(readJournal(s)).toHaveLength(1);
   });
+  it("commits accounting voucher, ledger row and balanced journal atomically", () => {
+    const s = storage();
+    const entry = createJournalEntry({ sourceId: "PY-0065", sourceModule: "payroll", type: "Salary payment", date: "2027-01-01", description: "Salary payment: Suresh", lines: [{ account: "Expense - Salary", debit: 28800, credit: 0 }, { account: "Cash / Bank", debit: 0, credit: 28800 }] });
+    const result = commitJournalEntryWithChanges(s, {
+      "stonexa-module-accounting-v1": '[["PY-0065","Suresh","Salary payment","₹28,800","Bank transfer","01 Jan 2027","Posted"]]',
+      "stonexa-module-ledger-v1": '[["01 Jan 2027","Suresh (Expense)","₹28,800","—","₹28,800","Pending","PY-0065","28800"]]',
+    }, entry);
+    expect(result).toEqual({ ok: true, duplicate: false });
+    expect(JSON.parse(s.getItem("stonexa-module-accounting-v1") || "[]")).toHaveLength(1);
+    expect(JSON.parse(s.getItem("stonexa-module-ledger-v1") || "[]")).toHaveLength(1);
+    expect(readJournal(s)).toHaveLength(1);
+    const duplicate = commitJournalEntryWithChanges(s, { "stonexa-module-accounting-v1": "[]" }, entry);
+    expect(duplicate).toEqual({ ok: false, duplicate: true });
+    expect(JSON.parse(s.getItem("stonexa-module-accounting-v1") || "[]")).toHaveLength(1);
+  });
+
+  it("rolls back accounting and ledger rows if journal transaction storage fails", () => {
+    const s = storage();
+    s.setItem("stonexa-module-accounting-v1", '[["OLD","Voucher"]]');
+    s.setItem("stonexa-module-ledger-v1", '[["OLD","Ledger"]]');
+    const originalAccounting = s.getItem("stonexa-module-accounting-v1");
+    const originalLedger = s.getItem("stonexa-module-ledger-v1");
+    let writes = 0;
+    const broken = {
+      get length() { return s.length; }, clear: () => s.clear(), key: (i: number) => s.key(i),
+      getItem: (k: string) => s.getItem(k), removeItem: (k: string) => s.removeItem(k),
+      setItem: (k: string, v: string) => { writes += 1; if (writes === 2) throw new Error("quota"); s.setItem(k, v); },
+    } as Storage;
+    const entry = createJournalEntry({ sourceId: "V-2", sourceModule: "accounting", type: "Payment", date: "2027-01-01", description: "Payment", lines: [{ account: "Payable", debit: 100, credit: 0 }, { account: "Bank", debit: 0, credit: 100 }] });
+    expect(() => commitJournalEntryWithChanges(broken, {
+      "stonexa-module-accounting-v1": '[["V-2","Supplier","Payment","₹100","NEFT","01 Jan 2027","Posted"]]',
+      "stonexa-module-ledger-v1": '[["01 Jan 2027","Supplier","₹100","—","₹100","Pending","V-2","100"]]',
+    }, entry)).toThrow();
+    expect(s.getItem("stonexa-module-accounting-v1")).toBe(originalAccounting);
+    expect(s.getItem("stonexa-module-ledger-v1")).toBe(originalLedger);
+    expect(readJournal(s)).toHaveLength(0);
+  });
+
   it('records and reverses inventory movement exactly once', () => {
     const s = storage(); const move = postInventoryMovement(s, { sourceId: 'DISP-1', itemId: 'SLAB-1', movement: 'OUT', quantity: 12, unit: 'sqft', reason: 'Dispatch' });
     expect(reverseInventoryMovement(s, move).movement).toBe('IN'); expect(readInventoryMovements(s)).toHaveLength(2);

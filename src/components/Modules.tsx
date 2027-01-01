@@ -13,7 +13,7 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { journalEntryForVoucher, postJournalEntry, commitStorageTransaction, commitInventoryMovementsWithChanges } from "../erpTransactions";
+import { journalEntryForVoucher, postJournalEntry, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges } from "../erpTransactions";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
@@ -212,6 +212,87 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       }
     }
     const finalVals = page === "slabInventory" ? normalizeSlabRow(vals) : vals;
+    if (page === "accounting") {
+      const previousVoucher = editIdx === null ? undefined : localRows[editIdx];
+      if (previousVoucher?.[6] === "Posted") {
+        setNotice(isHindi ? "Posted voucher लॉक है। बदलाव के लिए पहले नियंत्रित reversal करें।" : "Posted vouchers are locked. Create a controlled reversal before changing them.");
+        return;
+      }
+      if ((vals[6] ?? "").toLocaleLowerCase() === "posted") {
+        const nextAccountingRows = editIdx === null ? [...localRows, finalVals] : localRows.map((row, index) => index === editIdx ? finalVals : row);
+        const ledgerKey = "stonexa-module-ledger-v1";
+        const ledgerRows = readStoredRowsOrSeed(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
+        const ledgerRow = ledgerRowForVoucher(ledgerRows, vals);
+        const journal = journalEntryForVoucher(vals);
+        if (!ledgerRow || !journal) {
+          setNotice(isHindi ? "Voucher का Ledger/Journal नहीं बन पाया। Voucher Posted नहीं किया गया।" : "A valid ledger row and balanced journal could not be created. The voucher was not posted.");
+          return;
+        }
+        try {
+          const result = commitJournalEntryWithChanges(window.localStorage, {
+            [storageKey]: JSON.stringify(nextAccountingRows),
+            [ledgerKey]: JSON.stringify([...ledgerRows, ledgerRow]),
+          }, journal);
+          if (!result.ok) throw new Error("Duplicate journal posting for this voucher.");
+        } catch (error) {
+          setNotice((isHindi ? "Voucher, Ledger और Journal एक साथ सेव नहीं हुए। " : "Voucher, Ledger and Journal could not be saved together. ") + (error instanceof Error ? error.message : ""));
+          return;
+        }
+        setLocalRows(nextAccountingRows);
+        const approval = paymentApprovalFor(vals);
+        const approvalSaved = approval ? createApproval(approval.type, approval.entity, approval.detail) : true;
+        logActivity(vals[0] || page, editIdx === null ? "voucher posted" : "voucher posted from pending");
+        setFormOpen(false);
+        setNotice((isHindi ? "Voucher, Ledger और Journal सफलतापूर्वक पोस्ट हुए।" : "Voucher, Ledger and Journal posted successfully.") + (!approvalSaved ? (isHindi ? " Payment approval सेव नहीं हुआ; Approvals जाँचें।" : " Payment approval could not be saved; review Approvals.") : ""));
+        showToast(isHindi ? "Voucher पोस्ट हुआ।" : "Voucher posted.");
+        return;
+      }
+    }
+    if (page === "payroll") {
+      const previousPayroll = editIdx === null ? undefined : localRows[editIdx];
+      if (previousPayroll?.[5] === "Paid") {
+        setNotice(isHindi ? "Paid payroll रिकॉर्ड लॉक है। सुधार के लिए पहले नियंत्रित reversal करें।" : "Paid payroll records are locked. Create a controlled reversal before changing them.");
+        return;
+      }
+      if ((vals[5] ?? "").toLocaleLowerCase() === "paid") {
+        const nextPayrollRows = editIdx === null ? [...localRows, finalVals] : localRows.map((row, index) => index === editIdx ? finalVals : row);
+        const accountingKey = "stonexa-module-accounting-v1";
+        const accountingRows = readStoredRowsOrSeed(accountingKey, (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
+        const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+        const voucher = payrollVoucherRowForPayroll(accountingRows, vals, today);
+        if (!voucher) {
+          setNotice(isHindi ? "इस कर्मचारी के लिए इस माह का Payroll voucher पहले से है या Net Pay अमान्य है।" : "A payroll voucher already exists for this employee this month, or Net Pay is invalid.");
+          return;
+        }
+        const ledgerKey = "stonexa-module-ledger-v1";
+        const ledgerRows = readStoredRowsOrSeed(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
+        const ledgerRow = ledgerRowForVoucher(ledgerRows, voucher);
+        const journal = journalEntryForVoucher(voucher);
+        if (!ledgerRow || !journal) {
+          setNotice(isHindi ? "Payroll का Ledger/Journal नहीं बन पाया। Payment पोस्ट नहीं हुआ।" : "A valid payroll ledger row and balanced journal could not be created. Payment was not posted.");
+          return;
+        }
+        try {
+          const result = commitJournalEntryWithChanges(window.localStorage, {
+            [storageKey]: JSON.stringify(nextPayrollRows),
+            [accountingKey]: JSON.stringify([...accountingRows, voucher]),
+            [ledgerKey]: JSON.stringify([...ledgerRows, ledgerRow]),
+          }, journal);
+          if (!result.ok) throw new Error("Duplicate payroll journal posting.");
+        } catch (error) {
+          setNotice((isHindi ? "Payroll, Voucher, Ledger और Journal एक साथ सेव नहीं हुए। " : "Payroll, Voucher, Ledger and Journal could not be saved together. ") + (error instanceof Error ? error.message : ""));
+          return;
+        }
+        setLocalRows(nextPayrollRows);
+        const approval = paymentApprovalFor(voucher);
+        const approvalSaved = approval ? createApproval(approval.type, approval.entity, approval.detail) : true;
+        logActivity(vals[0] || page, editIdx === null ? "payroll paid" : "payroll payment posted");
+        setFormOpen(false);
+        setNotice((isHindi ? "Payroll और संबंधित Voucher, Ledger, Journal पोस्ट हुए।" : "Payroll and its Voucher, Ledger and Journal were posted.") + (!approvalSaved ? (isHindi ? " Payment approval सेव नहीं हुआ; Approvals जाँचें।" : " Payment approval could not be saved; review Approvals.") : ""));
+        showToast(isHindi ? "Payroll payment पोस्ट हुआ।" : "Payroll payment posted.");
+        return;
+      }
+    }
     if (page === "sales") {
       const previousSale = editIdx === null ? undefined : localRows[editIdx];
       if (previousSale?.[4] === "Dispatched") {
@@ -366,14 +447,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         if (br) writeStoredRows("stonexa-module-supplierBills-v1", [...billRows, br]);
       }
       if (vals[4] === "Pending") createApproval("Purchase approval", vals[0] || "", `${vals[2] ?? ""} · ${vals[3] ?? ""}`);
-    } else if (page === "accounting") {
-      const pa = paymentApprovalFor(vals);
-      if (pa) createApproval(pa.type, pa.entity, pa.detail);
-      const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
-      const lr = ledgerRowForVoucher(ledRows, vals);
-      if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]);
-      const journal = journalEntryForVoucher(vals);
-      if (journal) postJournalEntry(window.localStorage, journal);
     } else if (page === "invoices" && (vals[3] === "Paid" || vals[3] === "Issued")) {
       const gstRows = readStoredRowsOrSeed("stonexa-module-gst-v1", (moduleDemo.gst?.rows ?? []).map(r => [...r]));
       writeStoredRows("stonexa-module-gst-v1", applyInvoiceToGst(gstRows, vals));
@@ -393,7 +466,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       createApproval("Stock transfer", vals[0] || "", vals[1] + " · " + (vals[2] ?? "") + " → " + (vals[3] ?? ""));
     }
     }
-    if (page === "payroll" && vals[5] === "Paid") { const accRows = readStoredRowsOrSeed("stonexa-module-accounting-v1", (moduleDemo.accounting?.rows ?? []).map(r => [...r])); const today = new Date().toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }); const vr = payrollVoucherRowForPayroll(accRows, vals, today); if (vr) { writeStoredRows("stonexa-module-accounting-v1", [...accRows, vr]); const ledRows = readStoredRowsOrSeed("stonexa-module-ledger-v1", (moduleDemo.ledger?.rows ?? []).map(r => [...r])); const lr = ledgerRowForVoucher(ledRows, vr); if (lr) writeStoredRows("stonexa-module-ledger-v1", [...ledRows, lr]); const journal = journalEntryForVoucher(vr); if (journal) postJournalEntry(window.localStorage, journal); } }
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice); showToast(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
   };

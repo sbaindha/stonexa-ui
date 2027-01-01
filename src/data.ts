@@ -462,10 +462,14 @@ export function quotationRowForEnquiry(rows: string[][], enq: string[], validTil
 export function payrollVoucherRowForPayroll(rows: string[][], pay: string[], date: string): string[] | null {
   const party = pay[0] ?? "";
   const amount = parseFloat((pay[4] ?? "").replace(/[^0-9.-]/g, "")) || 0;
-  if (!party || amount <= 0) return null;
-  if (rows.some(r => r[1] === party && r[2] === "Salary payment" && (parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === amount)) return null;
+  if (!party || amount <= 0 || !date) return null;
+  const periodKey = (value: string) => {
+    const parsed = new Date(value);
+    return Number.isNaN(parsed.getTime()) ? value.trim().toLocaleLowerCase() : `${parsed.getFullYear()}-${parsed.getMonth() + 1}`;
+  };
+  if (rows.some(r => r[1] === party && r[2] === "Salary payment" && (parseFloat((r[3] ?? "").replace(/[^0-9.-]/g, "")) || 0) === amount && periodKey(r[5] ?? "") === periodKey(date))) return null;
   const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^PY-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 64);
-  return ["PY-" + String(max + 1).padStart(4, "0"), party, "Salary payment", "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", date || "—", "Posted"];
+  return ["PY-" + String(max + 1).padStart(4, "0"), party, "Salary payment", "₹" + Math.round(amount).toLocaleString("en-IN"), "Bank transfer", date, "Posted"];
 }
 
 export function blockCostingComputed(row: string[]): { total: string; perSqFt: string } {

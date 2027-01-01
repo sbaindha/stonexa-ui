@@ -73,3 +73,11 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - QC rejection approval creation is checked and a warning is shown if the approval record cannot be saved.
 
 - Each per-slab OUT movement carries that slab's actual square-foot area and the originating sales order ID, enabling dispatch traceability and safe duplicate detection.
+
+
+## Accounting and payroll posting consistency (2027-01-01)
+- Posted manual accounting vouchers now save the voucher row, derived ledger row and balanced journal in one rollback-capable transaction. Pending vouchers are saved without posting downstream entries.
+- Posted vouchers and paid payroll rows are locked against generic edits; corrections require a controlled reversal rather than changing an already-posted source record.
+- Payroll payment now commits the payroll row, salary voucher, ledger row and balanced journal together. Storage or journal validation failures leave all four records unchanged.
+- Payroll duplicate protection is scoped to employee + amount + calendar month, allowing recurring monthly salary payments while preventing a second same-month payment with the same amount.
+- Large payment approval creation is checked after posting and the user is warned if the approval record cannot be saved.
