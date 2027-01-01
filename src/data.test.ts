@@ -1119,8 +1119,8 @@ describe("accounting-impact record guards", () => {
     try {
       const block = ["BLK-1", "Black Galaxy", "10 × 6 × 5 ft", "8 TON", "Yard A", "Available", "Supplier", "₹125000"];
       const slab = ["SLB-1", "Black Galaxy", "Mirror Gloss · Rack A1", "10 × 5 ft", "18 mm", "Available", "BLK-1", "", "Manual", "A", "Rack A1", "₹6200"];
-      expect(moduleAccountingLockReason("blockYard", block)).toBeNull();
-      expect(moduleAccountingLockReason("blockYard", ["BLK-1", ...block.slice(1)])).toBeNull();
+      expect(moduleAccountingLockReason("blockYard", block)).toBe("posted-inventory-delete");
+      expect(moduleAccountingLockReason("blockYard", block, [...block.slice(0, 3), "7 TON", ...block.slice(4)])).toBe("posted-inventory-edit");
       expect(moduleAccountingLockReason("slabInventory", slab, [...slab.slice(0, 3), "9 × 5 ft", ...slab.slice(4)])).toBeNull();
       const slabStorage = { getItem: () => JSON.stringify([{ sourceId: "QC-1", itemId: "SLB-1", movement: "ADJUST", quantity: 1, unit: "slab" }]) };
       Object.defineProperty(globalThis, "localStorage", { configurable: true, value: slabStorage });
