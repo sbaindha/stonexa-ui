@@ -58,7 +58,7 @@ export function reconcileProductionCostVouchers(
   // an old allocation to be silently counted as zero and reused across jobs.
   const allocatedAcrossJobs = new Map<string, number>();
   for (const entry of journal.filter(row => row.type === "PRODUCTION_COST_RECONCILIATION")) {
-    const marker = entry.description.match(markerPattern);
+    const marker = typeof entry.description === "string" ? entry.description.match(markerPattern) : null;
     if (!marker) {
       throw new Error("A legacy reconciliation has no voucher allocation details. Review and migrate that entry before creating another reconciliation.");
     }
@@ -110,7 +110,7 @@ export function reconcileProductionCostVouchers(
     throw new Error("Reconciliation amount cannot exceed the remaining production cost clearing credit.");
   }
 
-  const nextSequence = priorForJob.length + 1;
+  const sequenceNumbers = priorForJob.map(entry => {\n    const match = entry.sourceId.match(new RegExp("^PRODUCTION-COST-RECON:" + jobId.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const nextSequence = priorForJob.length + 1;") + ":(\\\\d+)$"));\n    return match ? Number(match[1]) : 1;\n  });\n  const nextSequence = Math.max(0, ...sequenceNumbers) + 1;
   const entry = createJournalEntry({
     sourceId: `PRODUCTION-COST-RECON:${jobId}:${nextSequence}`,
     sourceModule: "production",
@@ -122,6 +122,6 @@ export function reconcileProductionCostVouchers(
       ...[...accountTotals.entries()].map(([account, amount]) => ({ account, debit: 0, credit: amount })),
     ],
   });
-  postJournalEntry(storage, entry);
+  const posted = postJournalEntry(storage, entry);\n  if (!posted.ok) throw new Error("This production reconciliation sequence already exists. Refresh the journal and retry.");
   return { journal: entry, reconciledAmount: total, remainingClearingCredit: money(remainingClearing - total) };
 }
