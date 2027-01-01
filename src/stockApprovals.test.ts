@@ -58,7 +58,7 @@ describe("stock approval posting", () => {
     expect(JSON.parse(storage.getItem("stonexa-inventory-movements-v1")!)[0]).toMatchObject({ movement: "OUT", itemId: "SLB-0421", quantity: 1 });
 
     const positive = memoryStorage({ "stonexa-approvals-v1": approval("stockAdjustment", ["ADJ-POS", "01 Jan 2027", "SLB-NEW", "Count correction", "+1 pc", "Pending"]) });
-    expect(() => processStockApproval(positive, "APR-1", "Approved")).toThrow(/Positive stock must be created/);
+    expect(() => processStockApproval(positive, "APR-1", "Approved")).toThrow(/New inventory item requires granite/);
   });
 });
 
@@ -85,7 +85,7 @@ describe("positive stock adjustment", () => {
     });
     processStockApproval(storage, "APR-1", "Approved", "Owner");
     const slabs = JSON.parse(storage.getItem("stonexa-module-slabInventory-v1")!);
-    expect(slabs[0]).toMatchObject(["SLB-NEW-01", "Black Galaxy", "Mirror Gloss · Row-C · Rack C1", "10 × 5 ft", "18 mm", "QC Pending"]);
+    expect(slabs[0].slice(0, 6)).toEqual(["SLB-NEW-01", "Black Galaxy", "Mirror Gloss · Row-C · Rack C1", "10 × 5 ft", "18 mm", "QC Pending"]);
     expect(JSON.parse(storage.getItem("stonexa-inventory-movements-v1")!)[0]).toMatchObject({ movement: "IN", itemId: "SLB-NEW-01", quantity: 1 });
   });
 
