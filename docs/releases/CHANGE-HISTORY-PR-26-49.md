@@ -25,6 +25,7 @@ Concise index of material merged work. This is not a substitute for reviewing th
 ## Verification notes
 - PR #49 merged as `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`.
 - PR #49 branch CI, Source ZIP and PR deployment workflows completed successfully before merge.
-- Main push CI and GitHub Pages deployment were queued when this record was written; check Actions for final post-merge results.
-- PR CI success is not the same as main post-merge deployment success.
+- Main post-merge CI run `53074677096`: success.
+- Main GitHub Pages deployment run `53074677088`: success.
+- PR CI success and main post-merge deployment are recorded separately.
 - This document does not assert manual browser verification.
