@@ -125,7 +125,7 @@ function isStoredNote(value: unknown): value is SupplierAdjustmentNote {
   return typeof row.id === "string" && row.id.trim() !== "" && (row.kind === "DEBIT" || row.kind === "CREDIT") && typeof row.number === "string" && Number.isFinite(Number(row.amount)) && Number(row.amount) > 0 && (row.accountingVoucherId === undefined || typeof row.accountingVoucherId === "string");
 }
 let droppedDraftCount = 0;
-function quarantineCorrupt() { try { const raw = localStorage.getItem(KEY); if (raw && !localStorage.getItem(KEY + ".corrupt-backup")) localStorage.setItem(KEY + ".corrupt-backup", raw); } catch { /* ignore */ } droppedDraftCount = 1; }
+function quarantineCorrupt() { try { const raw = localStorage.getItem(KEY); if (raw && !localStorage.getItem(KEY + ".corrupt-backup")) localStorage.setItem(KEY + ".corrupt-backup", raw); } catch { /* ignore */ } if (droppedDraftCount === 0) droppedDraftCount = 1; }
 function readDrafts(): PurchaseDraft[] {
   droppedDraftCount = 0;
   try {
