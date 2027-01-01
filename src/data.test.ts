@@ -800,11 +800,20 @@ describe('supplier bills deep-check (v0.34)', () => {
 
 describe('invoices deep-check (v0.35)', () => {
   const seedAcc = () => (moduleDemo.accounting?.rows ?? []).map(r => [...r]);
-  it('creates next RC receipt voucher for a Paid invoice', () => {
-    expect(voucherRowForInvoice(seedAcc(), ['INV-5014', 'Royal Buildmart', '₹ 2,16,000', 'Paid', '27 Dec 2026', '08 Jan 2027'])).toEqual(['RC-0082', 'Royal Buildmart', 'Customer receipt', '₹2,16,000', 'Bank transfer', '27 Dec 2026', 'Posted']);
+  it('creates next RC receipt voucher for a Paid invoice including GST and invoice reference', () => {
+    expect(voucherRowForInvoice(seedAcc(), ['INV-5014', 'Royal Buildmart', '₹ 2,16,000', 'Paid', '27 Dec 2026', '08 Jan 2027'])).toEqual(['RC-0082', 'Royal Buildmart', 'Customer receipt', '₹2,41,920', 'Bank transfer', '27 Dec 2026', 'Posted', 'INV-5014']);
   });
-  it('dedupes same party + receipt + amount', () => {
-    expect(voucherRowForInvoice(seedAcc(), ['INV-5099', 'Shree Marbles', '₹ 2,45,000', 'Paid', '27 Dec 2026', '30 Dec 2026'])).toBeNull();
+  it('dedupes by invoice ID, not by same customer and amount', () => {
+    const invoice = ['INV-5099', 'Shree Marbles', '₹ 2,45,000', 'Paid', '27 Dec 2026', '30 Dec 2026'];
+    const receipt = voucherRowForInvoice(seedAcc(), invoice);
+    expect(receipt).not.toBeNull();
+    expect(voucherRowForInvoice([...seedAcc(), receipt as string[]], invoice)).toBeNull();
+  });
+  it('uses the invoice GST rate or a manually entered GST amount', () => {
+    const rateInvoice = ['INV-5100', 'Test', '₹ 1,00,000', 'Paid', '05 Jan 2027', '20 Jan 2027', '18', ''];
+    expect(voucherRowForInvoice(seedAcc(), rateInvoice)?.[3]).toBe('₹1,18,000');
+    const manualInvoice = ['INV-5101', 'Test', '₹ 1,00,000', 'Paid', '05 Jan 2027', '20 Jan 2027', '18', '12345'];
+    expect(voucherRowForInvoice(seedAcc(), manualInvoice)?.[3]).toBe('₹1,12,345');
   });
 });
 
@@ -828,6 +837,15 @@ describe('gst deep-check (v0.37)', () => {
     expect(out).toHaveLength(3);
     expect(out[2][2]).toBe('₹11,76,000');
     expect(out[2][3]).toBe('₹1,41,120');
+  });
+  it('aggregates GST at the invoice-specific rate or manual amount', () => {
+    const rateInvoice = ['INV-5100', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027', '18', ''];
+    const rateRows = applyInvoiceToGst(seedGst(), rateInvoice);
+    expect(rateRows[3]).toEqual(['GSTR-1', 'Jan 2027', '₹1,00,000', '₹18,000', 'Pending', '11 Feb 2027']);
+    const manualInvoice = ['INV-5101', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027', '18', '12345'];
+    const manualRows = applyInvoiceToGst(seedGst(), manualInvoice);
+    expect(manualRows[3][3]).toBe('₹12,345');
+    expect(applyInvoiceToGst(seedGst(), ['INV-5102', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027', '101', '']).toEqual(seedGst());
   });
   it('creates new period row and GST payable metric sums Pending GST', () => {
     const out = applyInvoiceToGst(seedGst(), ['INV-5099', 'Test', '₹ 1,00,000', 'Issued', '05 Jan 2027', '20 Jan 2027']);
