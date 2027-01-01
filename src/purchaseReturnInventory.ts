@@ -12,13 +12,13 @@ const delta = (movement: InventoryMovement) => movement.movement === "IN"
  * A return can never send a block below zero on-hand TON; changing a posted return
  * first reverses its old OUT movement, then checks and posts the replacement.
  */
-export function planPurchaseReturnInventoryMovements(
+export function planPurchaseReturnInventoryMovements<T extends ReturnIdentity>(
   currentMovements: InventoryMovement[],
   purchaseId: string,
-  oldReturns: ReturnIdentity[],
-  nextReturns: ReturnIdentity[],
+  oldReturns: T[],
+  nextReturns: T[],
   blockByDraftId: Map<string, string>,
-): { movements: InventoryMovement[]; returns: ReturnIdentity[] } {
+): { movements: InventoryMovement[]; returns: T[] } {
   const movements = [...currentMovements];
   const balances = new Map<string, number>();
   for (const movement of movements) balances.set(movement.itemId, (balances.get(movement.itemId) || 0) + delta(movement));
