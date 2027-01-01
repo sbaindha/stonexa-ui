@@ -13,7 +13,7 @@ import { useDebouncedValue } from "../performance";
 import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
-import { journalEntryForVoucher, postJournalEntry, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges } from "../erpTransactions";
+import { journalEntryForVoucher, postJournalEntry, commitStorageTransaction, commitInventoryMovementsWithChanges } from "../erpTransactions";
 import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, compareCell, createApproval, planSlabDispatch, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
@@ -271,10 +271,43 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         return;
       }
     }
+    if (page === "quality" && /^(Approved|Passed|Pass|Rework|Rejected)$/i.test(vals[4] ?? "")) {
+      const slabId = (vals[1] ?? "").trim();
+      const invKey = "stonexa-module-slabInventory-v1";
+      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
+      const slab = invRows.find(row => row[0] === slabId);
+      if (!slab) {
+        setNotice(isHindi ? "QC में दिया गया Slab ID Inventory में नहीं मिला। रिकॉर्ड सेव नहीं हुआ।" : "The QC slab ID was not found in inventory. The inspection was not saved.");
+        return;
+      }
+      if (slab[5] === "Dispatched") {
+        setNotice(isHindi ? "Dispatched स्लैब का QC रिकॉर्ड यहाँ अपडेट नहीं हो सकता।" : "A dispatched slab cannot be updated through this QC screen.");
+        return;
+      }
+      const nextInvRows = applyQcResult(invRows, slabId, vals[4] ?? "", vals[12] ?? "");
+      const nextQualityRows = editIdx === null ? [...localRows, finalVals] : localRows.map((row, index) => index === editIdx ? finalVals : row);
+      try {
+        commitStorageTransaction(window.localStorage, {
+          [storageKey]: JSON.stringify(nextQualityRows),
+          [invKey]: JSON.stringify(nextInvRows),
+        }, "quality.inspection-and-stock-status.save", vals[0]);
+      } catch {
+        setNotice(isHindi ? "QC रिकॉर्ड और Slab Inventory एक साथ सेव नहीं हुए। कोई बदलाव लागू नहीं हुआ।" : "The QC record and slab inventory status could not be saved together. No changes were applied.");
+        return;
+      }
+      setLocalRows(nextQualityRows);
+      logActivity(vals[0] || page, editIdx === null ? "QC inspection created" : "QC inspection updated");
+      const approvalSaved = vals[4] === "Rejected" ? createApproval("QC rejection", slabId, vals[0] || "") : true;
+      const thicknessWarning = qcThicknessIssue(vals, invRows) ? (isHindi ? " वास्तविक मोटाई सहनशीलता से बाहर है।" : " Actual thickness is outside tolerance.") : "";
+      setFormOpen(false);
+      setNotice((isHindi ? "QC रिकॉर्ड और Slab status सेव हो गया।" : "QC record and slab status saved.") + thicknessWarning + (!approvalSaved ? (isHindi ? " QC rejection approval सेव नहीं हुआ; Approvals जाँचें।" : " QC rejection approval could not be saved; review Approvals.") : ""));
+      showToast(isHindi ? "QC रिकॉर्ड सेव हो गया।" : "QC record saved.");
+      return;
+    }
     setLocalRows(old => editIdx === null ? [...old, finalVals] : old.map((r,i) => i === editIdx ? finalVals : r));
     // Cross-module side effects are create-only; editing a record must not
     // create duplicate supplier bills, vouchers, quotations or dispatches.
-    let extraNotice = "";
+    const extraNotice = "";
     if (editIdx === null) {
     // v0.5 cross-module flows (localStorage demo stores)
     const invKey = "stonexa-module-slabInventory-v1";
@@ -289,13 +322,6 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
         if (br) writeStoredRows("stonexa-module-supplierBills-v1", [...billRows, br]);
       }
       if (vals[4] === "Pending") createApproval("Purchase approval", vals[0] || "", `${vals[2] ?? ""} · ${vals[3] ?? ""}`);
-    } else if (page === "quality") {
-      const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
-      const nextInvRows = applyQcResult(invRows, vals[1] ?? "", vals[4] ?? "", vals[12] ?? "");
-      if (vals[1] && /^(Passed|Pass|Rework|Rejected)$/i.test(vals[4] ?? "")) commitInventoryMovementWithRows(window.localStorage, invKey, nextInvRows, { sourceId: vals[0] || `QC-${vals[1]}`, itemId: vals[1], movement: "ADJUST", quantity: 1, unit: "slab", reason: `QC result: ${vals[4]}` });
-      else writeStoredRows(invKey, nextInvRows);
-      if (vals[4] === "Rejected") createApproval("QC rejection", vals[1] || "", vals[0] || "");
-      if (qcThicknessIssue(vals, invRows)) extraNotice = isHindi ? " चेतावनी: वास्तविक मोटाई सहनशीलता से बाहर है।" : " Warning: actual thickness is outside tolerance.";
     } else if (page === "accounting") {
       const pa = paymentApprovalFor(vals);
       if (pa) createApproval(pa.type, pa.entity, pa.detail);

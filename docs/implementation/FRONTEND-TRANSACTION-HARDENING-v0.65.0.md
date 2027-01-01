@@ -12,7 +12,8 @@
 ### Inventory
 - Added append-only inventory movement records (`stonexa-inventory-movements-v1`) with source IDs, item IDs, quantities, units, reasons and reversal references.
 - Added one-time movement reversal helper.
-- QC outcomes record movement history alongside affected slab-stock rows through the multi-key commit helper.
+- QC outcomes update the inspection record and slab status together in one rollback-capable transaction. QC status changes do not create quantity IN/OUT/ADJUST entries because inspection changes saleability, not physical slab quantity.
+- QC rejects unknown slab IDs and dispatched slabs; the "Pass" result is normalized to Available like "Passed".
 - Sales dispatch validates that available slab area covers the requested quantity before changing stock. Insufficient stock leaves sales, dispatch and inventory records unchanged.
 - Dispatch selects whole available slabs; if their combined area exceeds the requested quantity, the user must confirm the actual dispatched area. The OUT movement records that actual area.
 - Sales row, dispatch row, slab inventory rows and aggregate stock movement are committed together. Dispatched sales records are locked against generic edits to prevent untracked stock reversals.
@@ -52,3 +53,10 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Sales, Dispatch, Slab Inventory and Inventory Movement are persisted in one rollback-capable transaction. A pending dispatch already registered for the same customer also blocks a duplicate dispatch.
 - Generic edits to an already-dispatched sale are blocked because changing it without a stock reversal would break inventory reconciliation.
 - Regression tests cover sufficient stock, insufficient stock, whole-slab area and no-op behavior for invalid quantities.
+
+
+## QC stock-status consistency (2027-01-01)
+- A QC inspection and its slab-inventory status update are committed together; storage failure leaves both unchanged.
+- QC status transitions no longer write a fake ADJUST +1 slab movement, preventing inspection/reinspection from inflating physical stock quantity.
+- Unknown slab IDs and already-dispatched slabs are rejected by the QC workflow. "Pass", "Passed" and "Approved" all set the slab to Available; "Rework" sets QC Hold; "Rejected" sets Rejected.
+- QC rejection approval creation is checked and a warning is shown if the approval record cannot be saved.
