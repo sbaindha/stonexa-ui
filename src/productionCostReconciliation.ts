@@ -110,7 +110,14 @@ export function reconcileProductionCostVouchers(
     throw new Error("Reconciliation amount cannot exceed the remaining production cost clearing credit.");
   }
 
-  const sequenceNumbers = priorForJob.map(entry => {\n    const match = entry.sourceId.match(new RegExp("^PRODUCTION-COST-RECON:" + jobId.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\  const nextSequence = priorForJob.length + 1;") + ":(\\\\d+)$"));\n    return match ? Number(match[1]) : 1;\n  });\n  const nextSequence = Math.max(0, ...sequenceNumbers) + 1;
+  const sourcePrefix = `PRODUCTION-COST-RECON:${jobId}:`;
+  const sequenceNumbers = priorForJob.map(entry => {
+    if (entry.sourceId === `PRODUCTION-COST-RECON:${jobId}`) return 1;
+    const suffix = entry.sourceId.startsWith(sourcePrefix) ? entry.sourceId.slice(sourcePrefix.length) : "";
+    const sequence = Number(suffix);
+    return Number.isInteger(sequence) && sequence > 0 ? sequence : 1;
+  });
+  const nextSequence = Math.max(0, ...sequenceNumbers) + 1;
   const entry = createJournalEntry({
     sourceId: `PRODUCTION-COST-RECON:${jobId}:${nextSequence}`,
     sourceModule: "production",
@@ -122,6 +129,7 @@ export function reconcileProductionCostVouchers(
       ...[...accountTotals.entries()].map(([account, amount]) => ({ account, debit: 0, credit: amount })),
     ],
   });
-  const posted = postJournalEntry(storage, entry);\n  if (!posted.ok) throw new Error("This production reconciliation sequence already exists. Refresh the journal and retry.");
+  const posted = postJournalEntry(storage, entry);
+  if (!posted.ok) throw new Error("This production reconciliation sequence already exists. Refresh the journal and retry.");
   return { journal: entry, reconciledAmount: total, remainingClearingCredit: money(remainingClearing - total) };
 }
