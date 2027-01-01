@@ -1,4 +1,4 @@
-# Stonexa ERP — Change History PR #26–#63
+# Stonexa ERP — Change History PR #26–#66
 
 Concise index of material merged work. The original PR #44 was superseded by PR #60 and is not part of the merged baseline.
 
@@ -42,11 +42,14 @@ Concise index of material merged work. The original PR #44 was superseded by PR 
 | #61 | Inventory approvals | Linked stock transfer and one-piece negative write-off approvals to actual inventory, movements and register status with rollback-protected local commits. |
 | #62 | Documentation | Synchronized current-state, roadmap and testing evidence after stock transfer approval work. |
 | #63 | Inventory | Added approval-based +1 new Block/Slab creation, unique-ID validation, inbound movement posting and Pending Inspection/QC Pending safeguards; retained -1 write-off. |
+| #64 | Documentation | Updated current state, roadmap and testing report after positive stock adjustment. |
+| #65 | Accounting/inventory | Posted positive and negative stock adjustments to balanced journals atomically; preserved recorded slab cost and used it for stock valuation. |
+| #66 | Inventory movements | Made Stock Movements a read-only canonical ledger; atomically posted Block Purchase inward per block and Sales Dispatch per slab; protected moved inventory records from generic edits/deletes. |
 
 ## Verification and limitations
-- PRs #26–#43 and #45–#63 are merged; the original PR #44 was superseded by PR #60.
-- PR #63 merge commit: `84d499819691ba64af5231fd74de5fa10c994e90`.
-- PR #63 branch CI, Source ZIP and PR deployment passed; typecheck, 305 tests, lint and build passed.
-- Main post-merge CI and GitHub Pages deployment for PR #63 were queued when this document was prepared; verify their final outcomes in GitHub Actions.
+- PRs #26–#43 and #45–#66 are merged; the original PR #44 was superseded by PR #60.
+- PR #66 merge commit: `17fd3e44eb5e5ccc1e1116a225c9f8d82f34904f`.
+- PR #66 branch CI, Source ZIP and PR deployment passed; 308 tests, typecheck, lint and build passed.
+- Main post-merge CI and GitHub Pages deployment for PR #66 were queued when this document was prepared; verify their final outcomes in GitHub Actions.
 - Print actions and styles are implemented for the listed areas. Browser Print Preview / Save as PDF visual verification across browsers and long multi-page data remains a manual check.
 - Browser-local data and workflows are not equivalent to a server-backed multi-user ERP.

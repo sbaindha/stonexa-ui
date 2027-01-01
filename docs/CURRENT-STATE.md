@@ -1,6 +1,6 @@
 # Stonexa ERP — Current Project State
 
-**Source reviewed:** GitHub `main`, commit `84d499819691ba64af5231fd74de5fa10c994e90`  
+**Source reviewed:** GitHub `main`, commit `17fd3e44eb5e5ccc1e1116a225c9f8d82f34904f`  
 **Package version:** `0.70.0`  
 **Scope:** Frontend repository review; not a production-readiness certification.
 
@@ -25,6 +25,9 @@
 - Stock adjustments support one-piece negative write-off of an existing block/slab and one-piece positive creation of a new Block or Slab.
 - New Blocks are created as `Pending Inspection`; new Slabs are created as `QC Pending`, so approval does not make unverified stock saleable.
 - Positive adjustment requires unique item ID, granite, dimensions, location and cost; Block also requires weight, while Slab requires thickness and finish.
+- Positive and negative stock adjustments post balanced Inventory / Stock Adjustment Gain or Inventory Write-off Expense journal entries atomically with stock and movement updates; write-off requires recorded item cost.
+- Stock Movements is a read-only view of the central posted movement log. Block Purchase inward commits Purchase, Block Yard and per-block IN movements atomically; new Sales Dispatch commits one OUT movement per selected slab.
+- Block Yard and Slab Inventory rows with posted movement history are protected from generic edit/delete without a reversal workflow.
 - Pending/approved stock request rows are protected from edits/deletes; rejected requests update their register status.
 
 ## Accounting and integrity
@@ -55,9 +58,9 @@
 11. CI does not prove real-browser, mobile responsive or physical-device behavior.
 
 ## Verification status
-- PR #61 merged as `d2d56a1b85f4d7d213b478fa1ea559b334cd761e`; PR #62 merged documentation synchronization; PR #63 merged as `84d499819691ba64af5231fd74de5fa10c994e90`.
-- PR #63 branch CI, Source ZIP and PR deployment completed successfully: typecheck, 305 tests, lint and production build passed.
-- Main post-merge CI and GitHub Pages deployment for PR #63 were queued when this document was prepared; verify final outcomes in GitHub Actions.
+- PR #63 merged as `84d499819691ba64af5231fd74de5fa10c994e90`; PR #64 synchronized documentation; PR #65 merged stock-adjustment journal posting and valuation; PR #66 merged item-level inventory movement history as `17fd3e44eb5e5ccc1e1116a225c9f8d82f34904f`.
+- PR #65 branch CI, Source ZIP and PR deployment passed; PR #66 branch CI, Source ZIP and PR deployment passed (308 tests, typecheck, lint and build).
+- Main post-merge CI and GitHub Pages deployment for PR #66 were queued when this document was prepared; verify final outcomes in GitHub Actions.
 - Historical reports retain their original test scope and limitations; see [testing](./testing/).
 
 ## Update policy
