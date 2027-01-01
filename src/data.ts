@@ -315,6 +315,8 @@ export function dispatchSlabsForQty(rows: string[][], qtySqFt: number): string[]
   let remaining = qtySqFt;
   return rows.map(r => {
     if (remaining <= 0 || r[5] !== "Available") return r;
+    const storedRate = parseFloat((r[12] ?? "").replace(/[^0-9.-]/g, ""));
+    const rate = Number.isFinite(storedRate) && storedRate > 0 ? storedRate : ratePerSqFt;
     const nums = (r[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
     const area = nums.length >= 2 ? nums[0] * nums[1] : 0;
     if (area <= 0) return r;
