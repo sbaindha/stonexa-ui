@@ -123,7 +123,7 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string, sna
     return [
       code, granite, polished ? "Polished · Rack A1" : "Cutting · WIP",
       length + " × " + width + " ft", thickness + " mm",
-      typeof slab.stock === "string" ? slab.stock : "Available",
+      slab.qc === "Rejected" || slab.grade === "Reject" ? "Rejected" : slab.qc === "Rework" ? "QC Hold" : slab.polishing !== "Done" ? "Pending Polishing" : slab.qc !== "Approved" && slab.qc !== "Passed" ? "QC Pending" : "Available",
       typeof slab.block === "string" ? slab.block : jobId,
       typeof slab.batch === "string" ? slab.batch : "BAT-2026-0048",
       polished ? "Manual" : "—", typeof slab.grade === "string" ? slab.grade : "Standard",
