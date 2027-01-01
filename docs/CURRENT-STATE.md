@@ -1,0 +1,52 @@
+# Stonexa ERP — Current Project State
+
+**Source reviewed:** GitHub `main`, commit `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`  
+**Package version:** `0.70.0`  
+**Scope:** Frontend repository review; not a production-readiness certification.
+
+## Application foundation
+- Frontend: React 18, TypeScript and Vite.
+- Tests: Vitest. Scripts for typecheck, lint and production build are defined in `package.json`.
+- Application source: `src/`; project documentation: `docs/`.
+- The reviewed transaction/accounting workflows persist records in browser localStorage. They do not provide server-side transaction guarantees or cross-device synchronization.
+
+## Implemented frontend capabilities evidenced by source and merged changes
+### Factory and business
+- Factory, production, inventory, purchase and business workspaces are present.
+- General Purchase has accounting/inventory integration, payment/advance lifecycle and reversal handling.
+- Block Purchase has calculation and supplier/transporter bill workflows documented in historical step records.
+- Sales invoice posting separates taxable revenue and output GST; receipts use the gross invoice amount.
+- Supported sales dispatch posts stock-out and COGS and validates stock/cost prerequisites.
+- Payroll voucher identity includes pay period; payroll voucher and reversal amounts preserve paise precision.
+- Unsafe edits/deletes of posted invoices, paid payroll records and dispatched sales records are guarded where no supported reversal workflow exists.
+
+### Accounting and integrity
+- Separate Accounting navigation entries exist for Accounting, Journal, Ledger, Party Ledgers, Chart of Accounts, Financial Statements and Reconciliation.
+- Central journal and inventory movement records are browser-local and append-oriented.
+- Journal validation checks minimum line count, non-negative amounts, no simultaneous debit/credit on a line and equal debit/credit totals.
+- Reversal entries retain references and swap debit/credit sides. A second reversal of the same original journal entry is rejected.
+- Document numbers are validated against expected series and record year.
+- Selected purchase, sales, payroll, expense/voucher and dispatch workflows are integrated; universal coverage of every module action is not established.
+
+## Not completed / limitations
+1. Browser-local data does not synchronize automatically across devices, browsers, users or factories.
+2. localStorage does not provide database-grade atomicity, server-side locking or reliable multi-user conflict resolution.
+3. Do not describe FastAPI/PostgreSQL backend integration as complete based on this frontend repository state.
+4. Frontend role checks are not server-side authorization and can be bypassed by a modified client.
+5. Central journal presence does not prove every module action posts correctly; create/edit/settle/cancel/return/reversal paths need workflow-specific tests.
+6. Financial summaries are management views, not certified statutory financial statements.
+7. Bank matching suggestions are advisory and do not prove settlement.
+8. Full per-slab reconciliation across reservation, production consumption, remnants, transfers and dispatch remains a verification requirement.
+9. Browser backup is not centralized, scheduled or tamper-proof server backup.
+10. Print/PDF output accuracy and visual rendering require a dedicated browser-level audit.
+11. CI does not prove real-browser, mobile responsive or physical-device behavior.
+
+## Verification status
+- PR #49 duplicate-reversal protection passed PR CI, Source ZIP and PR deployment workflows before merge.
+- PR #49 merged as `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`.
+- Main post-merge CI run `53074677096`: success.
+- Main GitHub Pages deployment run `53074677088`: success.
+- Historical reports retain their original test scope and limitations; see [testing](./testing/).
+
+## Update policy
+Update this file when architecture, persistence, module integration, security controls or release status materially changes. Add merged work to [change history](./releases/CHANGE-HISTORY-PR-26-49.md).

@@ -1,42 +1,31 @@
-# Stonexa Documentation Index
+# Stonexa ERP Documentation
 
-This index groups the project's historical and current Markdown records. Versioned reports are retained as history; their presence does not mean every described feature remains current or production-ready.
+## Current reference documents
+1. [Current project status](./CURRENT-STATE.md) — verified scope, persistence and limitations.
+2. [Architecture](./ARCHITECTURE.md) — current frontend structure and data-flow boundaries.
+3. [Page inventory](./PAGE-INVENTORY.md) — navigation groups and role visibility.
+4. [Accounting current-state](./accounting/ACCOUNTING-CURRENT-STATE.md) — journal, voucher, ledger and posting rules.
+5. [Roadmap](./ROADMAP.md) — completed, in-progress and deferred work.
+6. [Role navigation](./ROLE-NAVIGATION.md) — frontend navigation matrix.
+7. [Change history PR #26–#49](./releases/CHANGE-HISTORY-PR-26-49.md) — material changes and verification evidence.
 
-## Existing project guides
-- [Architecture](./ARCHITECTURE.md)
-- [Page inventory](./PAGE-INVENTORY.md)
-- [Development roadmap](./ROADMAP.md)
-- [Role navigation matrix](./ROLE-NAVIGATION.md)
-
-## Versioned documentation
-
-### Block Purchase steps
-- [Steps 1–12 and incremental updates](./block-purchase/steps/)
-
-### Testing and verification
-- [Testing reports](./testing/)
-
-### Audits
+## Historical documentation
+- [Block Purchase steps](./block-purchase/steps/)
 - [UI/UX audits](./audits/ui-ux/)
 - [Workflow audits](./audits/workflow/)
-
-### Implementation
-- [Frontend integrity/audit/transaction notes](./implementation/)
-
-### Accounting and purchase
-- [Accounting and reconciliation notes](./accounting/)
-- [Purchase flow fixes](./purchase/)
-
-### Architecture and security
-- [Database schema and calculation rules](./architecture/)
-- [Role and data-integrity notes](./security/)
-
-### Release and maintenance
+- [Implementation notes](./implementation/)
+- [Purchase flow notes](./purchase/)
+- [Accounting notes](./accounting/)
+- [Calculation rules and schema draft](./architecture/)
+- [Security notes](./security/)
+- [Testing reports](./testing/)
 - [Release notes](./releases/)
-- [Maintenance fixes](./maintenance/)
+- [Maintenance notes](./maintenance/)
 
-## How to read the history
-1. Start with the newest testing report for the relevant version.
-2. Read the matching implementation or audit note for scope.
-3. Check current source code and the latest CI run before treating a historical statement as current.
-4. Older v0.4x–v0.6x documents are immutable historical snapshots; they are not a single cumulative specification.
+## Maintenance rules
+- Versioned v0.4x–v0.6x reports are historical snapshots; older “pending” or “implemented” statements are not necessarily current.
+- Check latest `main` source and CI before relying on a status after subsequent code changes.
+- Update the relevant current guide and change history in the same PR as every material code change.
+- Keep automated CI, local tests, browser/manual checks and device checks clearly distinguished.
+- Never describe localStorage as server-backed, cross-device synchronized or database-transaction-safe.
+- Do not claim print/PDF visual verification without an actual browser print/PDF test.
