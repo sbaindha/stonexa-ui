@@ -41,8 +41,9 @@
 ## Source-voucher reconciliation
 - Production completion first credits Production Cost Clearing for the processing-cost absorption. Existing expense vouchers must not be posted a second time.
 - Reconciliation reclassifies an already-posted source expense: debit Production Cost Clearing and credit the exact expense account that was debited by the source voucher. This offsets the clearing credit and removes the corresponding amount from the standalone expense balance without duplicating expense.
-- The reconciliation service requires the approved production completion, an accounting journal voucher ID, the exact expense account and a positive amount. It rejects allocations above the source voucher's remaining debit or above the production clearing credit, and rejects a second reconciliation for the same job.
-- The current service is a tested accounting primitive. A worker-facing voucher selection/reconciliation screen and multi-step/partial reconciliation workflow are not yet connected; do not treat source-voucher reconciliation as operationally complete until that UI and end-to-end workflow are implemented and tested.
+- The reconciliation service requires the approved production completion, an accounting journal voucher ID, the exact expense account and a positive amount. It rejects allocations above the source voucher's remaining debit or above the production clearing credit.
+- A job can be reconciled in multiple partial postings until its clearing credit is exhausted. Source voucher/account allocations are tracked across new reconciliation postings so the same debit cannot be allocated beyond its available amount across jobs. Allocation metadata is retained in each reconciliation journal description for audit and cumulative validation.
+- The worker-facing voucher selection/reconciliation screen and end-to-end workflow are not yet connected; do not treat source-voucher reconciliation as operationally complete until that UI is implemented and tested.
 - Only allocate costs genuinely attributable to that production job. Do not allocate general factory costs or a voucher already used by another production job.
 
 ## Controls and limitations
