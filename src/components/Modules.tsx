@@ -14,7 +14,7 @@ import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
 import { journalEntryForVoucher, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges, type StockTransferSnapshot, type StockAdjustmentSnapshot } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, isDownstreamLockedRecord, isStoredRowsPayload, compareCell, createApproval, createApprovalWithChanges, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, isDownstreamLockedRecord, isStoredRowsPayload, hasStoredRowsConflict, compareCell, createApproval, createApprovalWithChanges, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -144,7 +144,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const current = localStorage.getItem(storageKey);
       const serialized = JSON.stringify(localRows);
       if (current === serialized) { if (storageBaseline !== current) setStorageBaseline(current); return; }
-      if (current !== storageBaseline) { setStorageConflict(true); return; }
+      if (hasStoredRowsConflict(current, storageBaseline, localRows)) { setStorageConflict(true); return; }
       if (!writeStoredRows(storageKey, localRows)) { setStorageWarning(true); return; }
       setStorageBaseline(serialized);
     } catch { setStorageWarning(true); }
