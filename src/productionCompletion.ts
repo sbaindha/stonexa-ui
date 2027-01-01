@@ -1,5 +1,5 @@
 import { createJournalEntry, postJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
-import { moduleDemo, slabCostInr, slabMeasurements, type ProductionCostSnapshot } from "./data";
+import { moduleDemo, slabMeasurements, type ProductionCostSnapshot } from "./data";
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const validMoney = (value: number) => Number.isFinite(value) && value >= 0;
