@@ -1,6 +1,6 @@
 # Stonexa ERP — Current Development Roadmap
 
-**Status baseline:** `main` commit `d2d56a1b85f4d7d213b478fa1ea559b334cd761e`, package `0.70.0`.
+**Status baseline:** `main` commit `84d499819691ba64af5231fd74de5fa10c994e90`, package `0.70.0`.
 
 This current status supersedes the original Step 1-only progress summary. Older versioned records remain historical snapshots.
 
@@ -13,9 +13,9 @@ This current status supersedes the original Step 1-only progress summary. Older 
 | General Purchase | Accounting/payment integration implemented | Full bill/payment/advance/return/reversal reconciliation |
 | Accounting workspace | Separate pages and central journal/ledger views implemented | Verify every source workflow, opening balances, reports and period controls |
 | Sales invoice/receipt posting | Supported flows implemented | Audit all status transitions, cancellation, refunds and credit/debit notes |
-| Sales dispatch stock/COGS | Supported dispatch flow implemented | Verify edit/cancel/reversal and per-slab allocation paths |
+| Sales dispatch stock/COGS | Supported flows implemented | Verify edit/cancel/reversal and per-slab allocation paths |
 | Stock transfer | Approval-linked location update and movement history implemented | Verify full location hierarchy, all item types and cross-device concurrency |
-| Stock adjustment | One-piece negative write-off approval implemented | Positive adjustments need complete item identity, dimensions, unit and cost; broader quantity adjustments pending |
+| Stock adjustment | +1 new Block/Slab creation and -1 write-off approvals implemented | Broader multi-item quantity adjustments, cost valuation and reconciliation |
 | Payroll | Gross/deduction/net posting, period-specific vouchers and paise precision implemented | Full payroll-period, payment, reversal and statutory deduction audit |
 | Document numbering | Series/year validation and legacy duplicate repair implemented | Cross-device uniqueness requires backend |
 | Print/PDF and exports | Print actions/layouts implemented for key registers and Master Data | Browser visual QA, multi-page/large dataset and cross-browser checks pending |
@@ -25,9 +25,9 @@ This current status supersedes the original Step 1-only progress summary. Older 
 | Multi-company/branch production controls | UI/data model elements exist | Server-enforced tenant isolation and end-to-end validation |
 
 ## Priority order
-1. Complete accounting source-to-journal mapping; test create/edit/settle/cancel/reverse paths.
-2. Perform browser-level Print/PDF visual QA against filters, totals, columns, page breaks and long multi-page registers.
-3. Reconcile inventory movement history with slab/block balances, production consumption, remnants and dispatch; expand stock adjustment to safely support new-item positive adjustments.
+1. Reconcile inventory movement history with slab/block balances, production consumption, remnants, transfers and dispatch; test item status and cost effects.
+2. Complete accounting source-to-journal mapping; test create/edit/settle/cancel/reverse paths.
+3. Perform browser-level Print/PDF visual QA against filters, totals, columns, page breaks and long multi-page registers.
 4. Update current user guides for active modules and roles.
 5. Expand browser-level and responsive/device test coverage.
 6. Plan backend/API and PostgreSQL only after frontend workflows and business rules are signed off.
