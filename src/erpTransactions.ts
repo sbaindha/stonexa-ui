@@ -70,13 +70,25 @@ export function commitStorageTransaction(storage: Storage, changes: Record<strin
   }
 }
 
-export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: boolean; duplicate: boolean } {
+export function commitJournalEntryWithChanges(
+  storage: Storage,
+  changes: Record<string, string>,
+  entry: JournalEntry,
+): { ok: boolean; duplicate: boolean } {
+  if (Object.prototype.hasOwnProperty.call(changes, JOURNAL_KEY)) throw new Error("Journal rows must be committed through the journal entry argument.");
   const rows = readArray<JournalEntry>(storage, JOURNAL_KEY);
   if (rows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type))) return { ok: false, duplicate: true };
   const check = validateJournalLines(entry.lines);
   if (!check.ok) throw new Error(check.error);
-  commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...rows, entry]) }, 'journal.post', entry.sourceId);
+  commitStorageTransaction(storage, {
+    ...changes,
+    [JOURNAL_KEY]: JSON.stringify([...rows, entry]),
+  }, Object.keys(changes).length ? "journal.post.with-records" : "journal.post", entry.sourceId);
   return { ok: true, duplicate: false };
+}
+
+export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: boolean; duplicate: boolean } {
+  return commitJournalEntryWithChanges(storage, {}, entry);
 }
 
 export function createInventoryMovementEntry(movement: Omit<InventoryMovement, "id" | "createdAt">, now = new Date().toISOString()): InventoryMovement {
