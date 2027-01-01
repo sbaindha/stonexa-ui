@@ -103,7 +103,7 @@ export const moduleDemo: Partial<Record<Page,DemoModule>> = {
   tileInventory:{metrics:["Available tiles","Reserved tiles","Total area (sq.ft)"],columns:["TILE ID","GRANITE","SIZE","THICKNESS","LOCATION","STATUS"],rows:[["TL-1001","Black Galaxy","24 × 24 in","18 mm","Tile Rack A · Bay 01","Available"],["TL-1002","Tan Brown","30 × 15 in","20 mm","Tile Rack B · Bay 02","Reserved"],["TL-1003","Absolute Black","24 × 12 in","18 mm","Tile Rack A · Bay 04","Available"]],action:"Add tiles"},
   quotations:{metrics:["Open quotations","Accepted quotations","Quotation value"],columns:["QUOTE ID","CUSTOMER","ITEM DETAILS","QTY","VALID TILL","STATUS"],rows:[["QT-0311","Shree Marbles","Black Galaxy polished slabs","420 sq.ft","10 Jan 2027","Open"],["QT-0312","Arihant Stones","Tan Brown flamed slabs","260 sq.ft","05 Jan 2027","Accepted"],["QT-0313","Royal Buildmart","Absolute Black slabs","180 sq.ft","02 Jan 2027","Sent"]],action:"New quotation"},
   invoices:{metrics:["Invoices issued","Receipts this month","Pending payments"],columns:["INVOICE ID","CUSTOMER","TAXABLE AMOUNT (₹)","STATUS","DATE","DUE DATE","GST RATE (%)","GST AMOUNT (₹)"],rows:[["INV-5011","Shree Marbles","₹ 5,04,000","Paid","27 Dec 2026","30 Dec 2026"],["INV-5012","Arihant Stones","₹ 3,12,000","Pending","27 Dec 2026","05 Jan 2027"],["INV-5013","Royal Buildmart","₹ 2,16,000","Issued","26 Dec 2026","08 Jan 2027"]],action:"New invoice"},
-  dispatch:{metrics:["Vehicles in transit","Delivered today","Pending loading"],columns:["LR NUMBER","CUSTOMER","VEHICLE","DESTINATION","STATUS","DATE"],rows:[["LR-8111","Shree Marbles","RJ-08 TX 4412","Jaipur","In Transit","27 Dec 2026"],["LR-8112","Arihant Stones","RJ-14 UB 9021","Delhi","Delivered","27 Dec 2026"],["LR-8113","Royal Buildmart","RJ-08 PA 3350","Ahmedabad","Pending","27 Dec 2026"]],action:"New dispatch"},
+  dispatch:{metrics:["Vehicles in transit","Delivered today","Pending loading"],columns:["LR NUMBER","CUSTOMER","VEHICLE","DESTINATION","STATUS","DATE","SALES ORDER"],rows:[["LR-8111","Shree Marbles","RJ-08 TX 4412","Jaipur","In Transit","27 Dec 2026"],["LR-8112","Arihant Stones","RJ-14 UB 9021","Delhi","Delivered","27 Dec 2026"],["LR-8113","Royal Buildmart","RJ-08 PA 3350","Ahmedabad","Pending","27 Dec 2026"]],action:"New dispatch"},
   enquiries:{metrics:["Open enquiries","Enquiries today","Converted orders"],columns:["ENQUIRY ID","CUSTOMER","REQUIREMENT","QTY","STATUS","DATE"],rows:[["ENQ-201","Hotel Shree Palace","Black Galaxy counter slabs","300 sq.ft","Open","27 Dec 2026"],["ENQ-202","BuildCorp Ltd","Tan Brown tiles bulk","800 sq.ft","Follow-up","27 Dec 2026"],["ENQ-203","Metro Developers","Absolute Black slabs","150 sq.ft","Converted","26 Dec 2026"]],action:"New enquiry"},
   attendance:{metrics:["Present today","On leave today","Total employees"],columns:["EMPLOYEE","DEPARTMENT","SHIFT","STATUS","DATE","CHECK-IN"],rows:[["Ramesh Kumar","Production","A","Present","27 Dec 2026","08:02 AM"],["Mohan Lal","Production","A","Present","27 Dec 2026","08:15 AM"],["Suresh Sharma","Supervision","General","On Leave","27 Dec 2026","—"]],action:"Mark attendance"},
   payroll:{metrics:["Salary paid","Pending payroll","Total payroll (₹)"],columns:["EMPLOYEE","ROLE","EARNINGS","DEDUCTIONS","NET PAY","STATUS"],rows:[["Ramesh Kumar","Operator","₹ 18,000","₹ 1,800","₹ 16,200","Paid"],["Mohan Lal","Operator","₹ 17,000","₹ 1,700","₹ 15,300","Paid"],["Suresh Sharma","Supervisor","₹ 32,000","₹ 3,200","₹ 28,800","Pending"]],action:"Generate payroll"},
@@ -403,9 +403,12 @@ export function nextDispatchLr(rows: string[][]): string {
   return "LR-" + (max + 1);
 }
 
-export function dispatchRowForSale(rows: string[][], customer: string, date: string): string[] | null {
-  if (!customer || rows.some(r => r[1] === customer && r[4] === "Pending")) return null;
-  return [nextDispatchLr(rows), customer, "—", "—", "Pending", date || "—"];
+export function dispatchRowForSale(rows: string[][], saleId: string, customer: string, date: string): string[] | null {
+  if (!saleId.trim() || !customer.trim()) return null;
+  const duplicateOrder = rows.some(row => (row[6] ?? "").trim() === saleId.trim());
+  const ambiguousLegacyPending = rows.some(row => !(row[6] ?? "").trim() && row[1] === customer && row[4] === "Pending");
+  if (duplicateOrder || ambiguousLegacyPending) return null;
+  return [nextDispatchLr(rows), customer, "—", "—", "Pending", date || "—", saleId.trim()];
 }
 
 export function billRowForPurchase(rows: string[][], po: string[]): string[] | null {
