@@ -61,3 +61,45 @@ describe("approved production completion journal", () => {
     ]);
   });
 });
+
+describe("production approval inventory handoff", () => {
+  it("publishes a production slab only when the approval handoff runs", async () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-APPROVE-1", slabs: [{ code: "SLB-2027-0001", length: "10", width: "5", thickness: "18", polishing: "Done", stock: "Available", block: "BLK-APPROVE-1", batch: "BAT-1", grade: "A" }] }));
+    expect(s.getItem("stonexa-module-slabInventory-v1")).toBeNull();
+    const { syncApprovedProductionSlabs } = await import("./productionCompletion");
+    expect(syncApprovedProductionSlabs(s, "BLK-APPROVE-1")).toBe(1);
+    const rows = JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]") as string[][];
+    expect(rows.find(row => row[0] === "SLB-2027-0001")?.[5]).toBe("Available");
+  });
+
+  it("preserves dispatched slabs and inventory from other jobs", async () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-APPROVE-2", slabs: [{ code: "SLB-2027-0002", length: "10", width: "5", thickness: "18", polishing: "Done", stock: "Available", block: "BLK-APPROVE-2", batch: "BAT-2", grade: "A" }] }));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify([["SLB-2027-0002","Old","Old","10 × 5 ft","18 mm","Dispatched"],["SLB-2026-OTHER","Other","Polished","8 × 4 ft","18 mm","Available"]]));
+    const { syncApprovedProductionSlabs } = await import("./productionCompletion");
+    syncApprovedProductionSlabs(s, "BLK-APPROVE-2");
+    const rows = JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]") as string[][];
+    expect(rows.find(row => row[0] === "SLB-2027-0002")?.[5]).toBe("Dispatched");
+    expect(rows.some(row => row[0] === "SLB-2026-OTHER")).toBe(true);
+  });
+
+  it("reopens a rejected job without deleting its recorded slabs", async () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-REWORK-1", started: true, paused: true, completed: true, slabs: [{ code: "SLB-2027-0003" }] }));
+    const { reopenRejectedProductionJob } = await import("./productionCompletion");
+    reopenRejectedProductionJob(s, "BLK-REWORK-1");
+    const job = JSON.parse(s.getItem("stonexa-production-job-v1") ?? "{}") as { completed: boolean; paused: boolean; slabs: unknown[] };
+    expect(job.completed).toBe(false);
+    expect(job.paused).toBe(false);
+    expect(job.slabs).toHaveLength(1);
+  });
+
+  it("fails closed if the saved job does not match the approval", async () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-OTHER", slabs: [] }));
+    const { syncApprovedProductionSlabs } = await import("./productionCompletion");
+    expect(() => syncApprovedProductionSlabs(s, "BLK-MISMATCH")).toThrow(/does not match/);
+    expect(s.getItem("stonexa-module-slabInventory-v1")).toBeNull();
+  });
+});
