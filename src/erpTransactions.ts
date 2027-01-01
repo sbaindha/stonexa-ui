@@ -262,6 +262,58 @@ export function commitInventoryMovementAndJournalWithRows(
   return { movement: numberedMovement, journal: numberedJournal };
 }
 
+/** Atomically appends multiple item-level inventory movements with related source records. */
+export function commitInventoryMovementsWithChanges(
+  storage: Storage,
+  movements: Array<Omit<InventoryMovement, "id" | "createdAt">>,
+  additionalChanges: Record<string, string>,
+  action: string,
+  sourceId: string,
+): InventoryMovement[] {
+  const existing = readInventoryMovements(storage);
+  const next = [...existing];
+  const created: InventoryMovement[] = [];
+  for (const movement of movements) {
+    if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error("Inventory movement requires an item and positive quantity.");
+    if (next.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error("Duplicate inventory movement for this source and item.");
+    const entry = assignDocumentNumber(storage, { ...movement, id: safeId(), createdAt: new Date().toISOString() }, inventorySeries(movement.movement), next);
+    next.push(entry); created.push(entry);
+  }
+  commitStorageTransaction(storage, { ...additionalChanges, [MOVEMENT_KEY]: JSON.stringify(next) }, action, sourceId);
+  return created;
+}
+
+/** Atomically commits item-level stock movements, inventory rows, a balanced journal and related records. */
+export function commitInventoryMovementsAndJournalWithRows(
+  storage: Storage,
+  rowsKey: string,
+  nextRows: string[][],
+  movements: Array<Omit<InventoryMovement, "id" | "createdAt">>,
+  journalEntry: JournalEntry,
+  additionalChanges: Record<string, string> = {},
+): { movements: InventoryMovement[]; journal: JournalEntry } {
+  const existing = readInventoryMovements(storage);
+  const next = [...existing];
+  const created: InventoryMovement[] = [];
+  for (const movement of movements) {
+    if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error("Inventory movement requires an item and positive quantity.");
+    if (next.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error("Duplicate inventory movement for this source and item.");
+    const entry = assignDocumentNumber(storage, { ...movement, id: safeId(), createdAt: new Date().toISOString() }, inventorySeries(movement.movement), next);
+    next.push(entry); created.push(entry);
+  }
+  const journalRows = readJournal(storage);
+  if (journalRows.some(row => row.id === journalEntry.id || (row.sourceId === journalEntry.sourceId && row.type === journalEntry.type) || Boolean(journalEntry.reverses && row.reverses === journalEntry.reverses))) throw new Error("Duplicate inventory journal posting.");
+  const check = validateJournalLines(journalEntry.lines);
+  if (!check.ok) throw new Error(check.error);
+  const numberedJournal = assignDocumentNumber(storage, journalEntry, journalSeries(journalEntry.type, journalEntry.description, journalEntry.sourceId), journalRows);
+  commitStorageTransaction(storage, {
+    [rowsKey]: JSON.stringify(nextRows),
+    [MOVEMENT_KEY]: JSON.stringify(next),
+    [JOURNAL_KEY]: JSON.stringify([...journalRows, numberedJournal]),
+    ...additionalChanges,
+  }, "inventory.multi-item-dispatch.with-accounting", journalEntry.sourceId);
+  return { movements: created, journal: numberedJournal };
+}
 export function commitInventoryMovementWithRows(storage: Storage, rowsKey: string, nextRows: string[][], movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
   if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error('Inventory movement requires an item and positive quantity.');
   const rows = readInventoryMovements(storage);

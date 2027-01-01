@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { verifyJournalBalance } from './purchaseReconciliation';
-import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, createLinkedReversalJournalEntry, postJournalEntriesWithChanges, commitInventoryMovementAndJournalWithRows, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, createLinkedReversalJournalEntry, postJournalEntriesWithChanges, commitInventoryMovementAndJournalWithRows, commitInventoryMovementsWithChanges, commitInventoryMovementsAndJournalWithRows, validateJournalLines, journalEntryForVoucher } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -106,6 +106,29 @@ describe('ERP transaction primitives', () => {
       { sourceId: 'SO-1', itemId: 'SLB-1', movement: 'OUT', quantity: 55.08, unit: 'sqft', reason: 'Sales dispatch' },
       journal,
     )).toThrow(/duplicate inventory movement/i);
+  });
+  it('atomically posts multiple item-level movements with source records', () => {
+    const s = storage();
+    const movements = commitInventoryMovementsWithChanges(s, [
+      { sourceId: 'PUR-10', itemId: 'BLK-10', movement: 'IN', quantity: 8.2, unit: 'TON', from: 'Supplier', to: 'Yard A', reason: 'Purchase inward' },
+      { sourceId: 'PUR-10', itemId: 'BLK-11', movement: 'IN', quantity: 7.6, unit: 'TON', from: 'Supplier', to: 'Yard A', reason: 'Purchase inward' },
+    ], { 'stonexa-module-blockYard-v1': JSON.stringify([['BLK-10'], ['BLK-11']]) }, 'purchase.inward', 'PUR-10');
+    expect(movements).toHaveLength(2);
+    expect(readInventoryMovements(s).map(row => row.itemId)).toEqual(['BLK-10', 'BLK-11']);
+    expect(s.getItem('stonexa-module-blockYard-v1')).toContain('BLK-11');
+  });
+
+  it('commits per-slab dispatch movements with inventory and one balanced COGS journal', () => {
+    const s = storage();
+    const journal = createJournalEntry({ sourceId: 'SO-ITEMS:DISPATCH-COGS', sourceModule: 'sales', type: 'DISPATCH_COGS', date: '2027-01-01', description: 'Slab dispatch', lines: [{ account: 'Cost of Goods Sold', debit: 12000, credit: 0 }, { account: 'Inventory', debit: 0, credit: 12000 }] });
+    const result = commitInventoryMovementsAndJournalWithRows(s, 'stonexa-module-slabInventory-v1', [['SLB-10', 'Dispatched'], ['SLB-11', 'Dispatched']], [
+      { sourceId: 'SO-ITEMS', itemId: 'SLB-10', movement: 'OUT', quantity: 1, unit: 'slab', from: 'Rack A1', to: 'Customer A', reason: 'Sales dispatch SO-ITEMS' },
+      { sourceId: 'SO-ITEMS', itemId: 'SLB-11', movement: 'OUT', quantity: 1, unit: 'slab', from: 'Rack A2', to: 'Customer A', reason: 'Sales dispatch SO-ITEMS' },
+    ], journal);
+    expect(result.movements).toHaveLength(2);
+    expect(readInventoryMovements(s).map(row => row.itemId)).toEqual(['SLB-10', 'SLB-11']);
+    expect(readJournal(s)).toHaveLength(1);
+    expect(verifyJournalBalance(readJournal(s)).balanced).toBe(true);
   });
   it('records and reverses inventory movement exactly once', () => {
     const s = storage(); const move = postInventoryMovement(s, { sourceId: 'DISP-1', itemId: 'SLAB-1', movement: 'OUT', quantity: 12, unit: 'sqft', reason: 'Dispatch' });

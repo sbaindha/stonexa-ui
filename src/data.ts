@@ -137,7 +137,7 @@ export const moduleDemo: Partial<Record<Page,DemoModule>> = {
   cuttingEntry:{metrics:["Total entries","Completed entries","Pending entries"],columns:["ENTRY ID","ORDER NO","DATE","MACHINE","START TIME","END TIME","ACTUAL BLADES","SLABS MADE","DOWNTIME","POWER (UNITS)","REMARKS","STATUS"],rows:[["CUT-E01","PO-CUT-2026-0050","26 Dec 2026","Single Blade Cutter 01","09:05 AM","01:40 PM","1","6","25 min","18 units","—","Completed"],["CUT-E02","PO-CUT-2026-0048","27 Dec 2026","Multi Blade Cutter 01","10:15 AM","—","12","4","—","—","Blade change break","Pending"],["CUT-E03","PO-CUT-2026-0049","27 Dec 2026","Single Blade Cutter 01","08:00 AM","11:20 AM","1","5","10 min","12 units","—","Completed"]],action:"New cutting entry"}
 };
 
-export type ModuleAccountingLockReason = "posted-invoice-delete" | "posted-invoice-edit" | "paid-payroll-delete" | "paid-payroll-edit" | "dispatched-sale-delete" | "dispatched-sale-edit" | "posted-voucher-delete" | "posted-voucher-edit" | "pending-stock-approval";
+export type ModuleAccountingLockReason = "posted-invoice-delete" | "posted-invoice-edit" | "paid-payroll-delete" | "paid-payroll-edit" | "dispatched-sale-delete" | "dispatched-sale-edit" | "posted-voucher-delete" | "posted-voucher-edit" | "pending-stock-approval" | "posted-inventory-delete" | "posted-inventory-edit";
 
 /** Prevents edits/deletes that would orphan a posted journal or inventory dispatch. */
 /** Builds a reversal voucher that keeps the original transaction reference and amount auditable. */
@@ -155,6 +155,15 @@ export function accountingReversalVoucherRow(rows: string[][], original: string[
 }
 
 export function moduleAccountingLockReason(page: string, row: string[], nextRow?: string[]): ModuleAccountingLockReason | null {
+  if (page === "blockYard" || page === "slabInventory") {
+    try {
+      const movements = JSON.parse(localStorage.getItem("stonexa-inventory-movements-v1") ?? "[]") as unknown;
+      if (Array.isArray(movements) && movements.some(item => item && typeof item === "object" && "itemId" in item && item.itemId === row[0])) {
+        if (!nextRow) return "posted-inventory-delete";
+        if (row.length !== nextRow.length || row.some((value, index) => value !== nextRow[index])) return "posted-inventory-edit";
+      }
+    } catch { return nextRow ? "posted-inventory-edit" : "posted-inventory-delete"; }
+  }
   if ((page === "stockTransfer" || page === "stockAdjustment") && readApprovals().some(a => a.entity === row[0] && a.payload?.page === page && ["Pending", "Approved"].includes(a.status))) return "pending-stock-approval";
   if (page === "invoices" && (["Issued", "Paid", "Cancelled"].includes(row[3] ?? ""))) {
     if (!nextRow) return "posted-invoice-delete";
