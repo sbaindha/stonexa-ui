@@ -45,6 +45,7 @@ export function allocateProductionCost(job: ProductionApprovalSnapshot): Product
     return length * width * thickness / 304.8;
   });
   const remnantVolumes = job.leftovers.map(remnant => {
+    const [length, width] = dimensions(remnant.size);
     const thickness = Number(remnant.thickness);
     if (!Number.isFinite(thickness) || thickness <= 0) throw new Error(`Remnant ${remnant.id} needs a positive thickness in mm.`);
     return length * width * thickness / 304.8;
@@ -159,7 +160,6 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
   });
   job.leftovers.forEach((remnant, index) => {
     const volume = allocation.remnantVolumes[index];
-    const [length, width] = dimensions(remnant.size);
     const cost = allocation.remnantCosts[index];
     const weight = volume * 76.46;
     blocks.push([
