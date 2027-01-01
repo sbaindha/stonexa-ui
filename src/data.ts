@@ -295,8 +295,8 @@ export function normalizeSlabRow(row: string[]): string[] {
 // Slab Inventory columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS, SOURCE BLOCK, BATCH
 export function applyQcResult(rows: string[][], slabId: string, result: string, grade?: string): string[][] {
   // Pending = not yet inspected: inventory stock stays as it is. Dispatched slabs are never rewritten by a QC edit.
-  if (result !== "Approved" && result !== "Passed" && result !== "Rejected" && result !== "Rework") return rows;
-  const status = result === "Approved" || result === "Passed" ? "Available" : result === "Rejected" ? "Rejected" : "QC Hold";
+  if (result !== "Approved" && result !== "Passed" && result !== "Pass" && result !== "Rejected" && result !== "Rework") return rows;
+  const status = result === "Approved" || result === "Passed" || result === "Pass" ? "Available" : result === "Rejected" ? "Rejected" : "QC Hold";
   return rows.map(r => {
     if (r[0] !== slabId || r[5] === "Dispatched") return r;
     const base = [...r.slice(0, 5), status, ...r.slice(6)];
