@@ -307,9 +307,14 @@ export function applyQcResult(rows: string[][], slabId: string, result: string, 
 }
 
 export function applyPolishingDone(rows: string[][], slabRef: string): string[][] {
-  const id = (slabRef.match(/SLB-[0-9]+/) ?? [])[0] ?? slabRef;
-  if (!id.startsWith("SLB-")) return rows;
-  return rows.map(r => r[0] === id ? [r[0], r[1], "Polished · Rack A1", r[3] ?? "—", r[4] ?? "—", r[5] ?? "Available", ...r.slice(6)] : r);
+  const ids = new Set((slabRef.match(/SLB-[A-Z0-9-]+/gi) ?? []).map(id => id.toLocaleUpperCase()));
+  if (!ids.size) return rows;
+  return rows.map(row => {
+    if (!ids.has((row[0] ?? "").toLocaleUpperCase())) return row;
+    const currentStatus = row[5] ?? "";
+    const status = ["Rejected", "Dispatched", "Sold"].includes(currentStatus) ? currentStatus : "QC Pending";
+    return [row[0], row[1], "Polished · Rack A1", row[3] ?? "—", row[4] ?? "—", status, ...row.slice(6)];
+  });
 }
 
 export type SlabDispatchPlan = {
