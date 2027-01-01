@@ -441,7 +441,7 @@ export function voucherRowForInvoice(rows: string[][], inv: string[]): string[] 
   if (!invoiceId || !party || !tax) return null;
   if (rows.some(row => row[7] === invoiceId)) return null;
   const max = rows.reduce((m, r) => { const n = parseInt(String(r[0] ?? "").replace(/^RC-/, ""), 10); return Number.isNaN(n) ? m : Math.max(m, n); }, 80);
-  return ["RC-" + String(max + 1).padStart(4, "0"), party, "Customer receipt", "₹" + Math.round(tax.invoiceTotal).toLocaleString("en-IN"), "Bank transfer", inv[4] ?? "—", "Posted", invoiceId];
+  return ["RC-" + String(max + 1).padStart(4, "0"), party, "Customer receipt", "₹" + tax.invoiceTotal.toLocaleString("en-IN", { maximumFractionDigits: 2 }), "Bank transfer", inv[4] ?? "—", "Posted", invoiceId];
 }
 
 export function orderRowForQuotation(rows: string[][], quote: string[], date: string): string[] | null {
@@ -460,7 +460,7 @@ export function applyInvoiceToGst(rows: string[][], inv: string[]): string[][] {
   const m = (inv[4] ?? "").match(/([A-Za-z]{3}) (\d{4})/);
   if (!m) return rows;
   const period = m[1] + " " + m[2];
-  const fmt = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
+  const fmt = (n: number) => "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
   const periodRows = rows.map((row, index) => ({ row, index })).filter(item => item.row[0] === "GSTR-1" && item.row[1] === period);
   if (periodRows.length > 1 || (periodRows.length === 1 && periodRows[0].row[4] !== "Pending")) return rows;
   if (periodRows.length === 1) {
