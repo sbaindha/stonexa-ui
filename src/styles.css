@@ -4809,6 +4809,8 @@ button { font:inherit; }
 }
 
 
+.module-print-only { display: none; }
+
 /* Generic module register: print all filtered rows, not only the visible pagination slice. */
 @media print {
   @page { size: A4 landscape; margin: 10mm; }
