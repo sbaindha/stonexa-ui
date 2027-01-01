@@ -44,3 +44,6 @@ hai; backend API wire hone par frontend structure waisa hi rahega.
 
 
 - Production approval inventory gate: unapproved Worker slabs no longer enter finished Slab Inventory. Authorised approval posts the balanced journal and then upserts the approved job's slabs; dispatched rows and other jobs are preserved. Rejected jobs reopen for correction. Automated unit coverage added; real-factory and multi-device verification remain open.
+
+
+- Finished inventory valuation now uses the approved production cost allocation per slab instead of a fixed demo ₹120/sq.ft for newly approved production. Slab allocations reconcile to the production journal total; legacy rows without a stored cost retain the fallback rate.
