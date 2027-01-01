@@ -535,7 +535,7 @@ export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
     const storedRate = parseFloat((r[12] ?? "").replace(/[^0-9.-]/g, ""));
     const rate = Number.isFinite(storedRate) && storedRate > 0 ? storedRate : ratePerSqFt;
     const nums = (r[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
-    return sum + (nums.length >= 2 ? nums[0] * nums[1] * ratePerSqFt : 0);
+    return sum + (nums.length >= 2 ? nums[0] * nums[1] * rate : 0);
   }, 0);
   return Math.round((total + Number.EPSILON) * 100) / 100;
 }
