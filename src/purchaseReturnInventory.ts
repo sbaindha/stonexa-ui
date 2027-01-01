@@ -54,8 +54,8 @@ export function planPurchaseReturnInventoryMovements(
     const quantity = Number(ret.weightTon);
     if (!itemId || !Number.isFinite(quantity) || quantity <= 0) throw new Error("Invalid block or weight for purchase return inventory movement.");
     const original = originalFor(ret, itemId);
-    if (original && (original.itemId !== itemId || original.movement !== "OUT")) throw new Error("Purchase return inventory movement does not match its block.");
-    if (original && !reversed(original) && Math.abs(original.quantity - quantity) < 0.000001) {
+    if (original && original.movement !== "OUT") throw new Error("Purchase return inventory reference is not an OUT movement.");
+    if (original && !reversed(original) && original.itemId === itemId && Math.abs(original.quantity - quantity) < 0.000001) {
       return { ...ret, inventoryMovementId: original.id };
     }
     if (original) reverse(original);
