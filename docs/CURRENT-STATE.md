@@ -44,7 +44,8 @@
 ## Verification status
 - PR #49 duplicate-reversal protection passed PR CI, Source ZIP and PR deployment workflows before merge.
 - PR #49 merged as `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`.
-- Main post-merge CI and GitHub Pages deployment were queued when this document was authored. Check Actions before marking deployment complete.
+- Main post-merge CI run `53074677096`: success.
+- Main GitHub Pages deployment run `53074677088`: success.
 - Historical reports retain their original test scope and limitations; see [testing](./testing/).
 
 ## Update policy
