@@ -25,6 +25,7 @@ This index groups the project's historical and current Markdown records. Version
 
 ### Accounting and purchase
 - [Accounting and reconciliation notes](./accounting/), including [production cost voucher reconciliation](./accounting/PRODUCTION-COST-RECONCILIATION.md)
+- [Production machine hourly costing](./production/PRODUCTION-MACHINE-COSTING.md)
 - [Purchase flow fixes](./purchase/)
 
 ### Architecture and security
