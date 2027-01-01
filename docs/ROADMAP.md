@@ -1,40 +1,43 @@
-# GraniteFlow ERP — Development Roadmap
+# Stonexa ERP — Current Development Roadmap
 
-## Steps
+**Status baseline:** `main` commit `aa07fc7789408f83efb40f2d7d43cf2cebf7b7b9`, package `0.70.0`.
 
-1. **Project Foundation** — Architecture, repository, folder structure,
-   environment setup. ✅ (is step me: `backend/` FastAPI skeleton,
-   `database/` schema draft, ye `docs/`; maujooda frontend structure retained)
-2. **Database Foundation** — Company, Branch, Users, Roles, Permissions
-   (PostgreSQL + Alembic, JWT auth).
-3. **Master Management** — Party, Items, Granite Varieties, Machines, Units.
-4. **Purchase & Block Inventory** — Supplier, block purchase, inward, yard.
-5. **Production Management** — Single Blade, Multi Blade, slab generation,
-   polishing.
-6. **Finished Goods Inventory** — Individual slab tracking, stock management.
-7. **Costing Management** — Block cost, slab cost, production expenses.
-8. **Sales & Dispatch** — Orders, invoices, payments, delivery.
-9. **Accounting & GST** — Ledger, cash, bank, financial reports.
-10. **Final ERP** — Dashboard, reports, security, testing, deployment.
+This current status supersedes the original Step 1-only progress summary. Older versioned records remain historical snapshots.
 
-## Technology stack
+## Delivery status
+| Area | Status | Remaining work / verification |
+|---|---|---|
+| Frontend foundation and navigation | Implemented | Keep inventory and role matrix synchronized with source |
+| Factory masters and operations UI | Frontend implemented | End-to-end operational workflow/persistence audit |
+| Block Purchase | Frontend workflow implemented and documented | Reconcile calculation, bill, payment, GST and inventory edge cases |
+| General Purchase | Accounting/payment integration implemented | Full bill/payment/advance/return/reversal reconciliation |
+| Accounting workspace | Separate pages and central journal/ledger views implemented | Verify every source workflow, opening balances, reports and period controls |
+| Sales invoice/receipt posting | Supported flows implemented | Audit all status transitions, cancellation, refunds and credit/debit notes |
+| Sales dispatch stock/COGS | Supported dispatch flow implemented | Verify edit/cancel/reversal and per-slab allocation paths |
+| Payroll | Period-specific vouchers and paise precision implemented | Full payroll-period, payment, reversal and statutory deduction audit |
+| Document numbering | Series/year validation implemented | Cross-device uniqueness requires backend |
+| Print/PDF and exports | Some functions exist | Dedicated output accuracy and browser PDF audit pending |
+| Security | Frontend checks and role restrictions exist | Server-side authorization and security review pending |
+| Automated tests | Vitest and GitHub CI workflows exist | Expand integration coverage and record main CI evidence |
+| Backend/database | Deferred | API, PostgreSQL, migrations, server transactions and authentication |
+| Multi-company/branch production controls | UI/data model elements exist | Server-enforced tenant isolation and end-to-end validation |
 
-| Component | Technology |
-|---|---|
-| Frontend | React + TypeScript (existing app in `../src`, retained as-is) |
-| Backend | Python + FastAPI (`../backend`) |
-| Database | PostgreSQL (design draft in `../database/schema.sql`) |
-| Cache | Redis (deployment step) |
-| Background jobs | Celery (deployment step) |
-| Authentication | JWT + refresh token (Step 2) |
-| Deployment | Docker + Cloudflare (final step) |
+## Priority order
+1. Complete accounting source-to-journal mapping; test create/edit/settle/cancel/reverse paths.
+2. Audit Print/PDF and CSV/export against filters, totals, columns and page layout.
+3. Reconcile inventory movement history with slab/block balances, production consumption, transfers, remnants and dispatch.
+4. Update current user guides for active modules and roles.
+5. Expand browser-level and responsive/device test coverage.
+6. Plan backend/API and PostgreSQL only after frontend workflows and business rules are signed off.
 
-UI library note: maujooda app apne custom CSS design system par already
-kaam karta hai (components Dashboard/Worker/Masters/Modules/Login). Tailwind
-+ shadcn/ui migration bina wajah nahi hoga — design system pehle se consistent
-hai; backend API wire hone par frontend structure waisa hi rahega.
+## Historical plan
+The original Step 1–10 sequence (database foundation, masters, purchase, production, inventory, costing, sales, accounting and final ERP) remains a high-level historical plan. Old “future” labels do not describe current frontend status. Backend/database steps remain deferred.
 
-## Progress
-
-- UI/UX demo (v0.1–v0.17): saari screens localStorage demo data ke saath ready.
-- Step 1 Foundation: backend skeleton + DB design draft + docs.
+## Definition of done
+- Latest `main` source is the baseline.
+- Business rule and affected workflow are identified.
+- Regression tests are added, or the reason they cannot be automated is recorded.
+- CI passes; failures are fixed before merge.
+- Relevant current documentation is updated in the same PR.
+- Merge and main-branch CI/deployment are verified separately.
+- Manual/browser checks are labelled pending unless actually performed.
