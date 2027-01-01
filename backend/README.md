@@ -7,8 +7,8 @@ FastAPI foundation with health endpoints, PostgreSQL-ready SQLAlchemy session se
 ```powershell
 cd backend
 python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+.venv\\Scripts\\Activate.ps1
+pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 uvicorn app.main:app --reload --port 8000
 ```
@@ -16,6 +16,18 @@ uvicorn app.main:app --reload --port 8000
 - Health: http://localhost:8000/health
 - API v1 health: http://localhost:8000/api/v1/health
 - Interactive docs: http://localhost:8000/docs
+
+## Tests
+
+From the repository root:
+
+```powershell
+python -m pip install -r backend/requirements-dev.txt
+$env:PYTHONPATH = (Resolve-Path backend).Path
+python -m pytest backend/tests -q
+```
+
+GitHub Actions CI runs backend tests alongside frontend typecheck, unit tests, lint and production build.
 
 ## Security helper usage
 
@@ -25,4 +37,4 @@ Set a unique `SECRET_KEY` of at least 32 characters and explicit `CORS_ORIGINS` 
 
 ## Database
 
-The SQLAlchemy engine uses `pool_pre_ping`; SQLite connections get `check_same_thread=False` for local tests. PostgreSQL remains the intended deployment database. Alembic migrations and business models are not yet supplied, so this release does not create application tables or connect the frontend to the API.
+The SQLAlchemy engine uses `pool_pre_ping`; SQLite connections get `check_same_thread=False` for local tests. PostgreSQL remains the intended deployment database. Alembic migrations and business models are not yet supplied, so this release does not create application tables or connect the frontend to the API. Do not use the current localStorage accounting workflow as a multi-user production ledger.
