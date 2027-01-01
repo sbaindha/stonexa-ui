@@ -73,7 +73,7 @@ describe('ERP transaction primitives', () => {
     const s = storage();
     const snapshot = { transferId: "TRF-12", itemId: "BLK-12", from: "Yard A", to: "Yard B", date: "01 Jan 2027", user: "Owner" };
     const transferRows = [["TRF-12", "BLK-12", "Yard A", "Yard B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
-    const blockRows = [["BLK-12", "Black Galaxy", "10.0", "Available", "Yard A"]];
+    const blockRows = [["BLK-12", "Black Galaxy", "10.0", "Available", "Yard A · Bay 02"]];
     const approvals = [{ id: "APR-12", type: "Stock transfer", entity: "TRF-12", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
     s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transferRows));
     s.setItem("stonexa-module-blockYard-v1", JSON.stringify(blockRows));
