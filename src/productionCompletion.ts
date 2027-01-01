@@ -104,15 +104,19 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string, sna
     }
     return { slab, code, length, width, thickness, area };
   });
+  if (snapshot.slabCount !== sourceSlabs.length) {
+    throw new Error("Approved slab count does not match the saved production job. Review the job before posting inventory.");
+  }
   const calculatedArea = round2(sourceSlabs.reduce((sum, item) => sum + item.area, 0));
   if (Math.abs(calculatedArea - round2(snapshot.totalArea)) > 0.01) {
     throw new Error("Approved production area does not match the saved slab dimensions. Review the job before posting inventory.");
   }
-  const unitRate = snapshot.totalCost / calculatedArea;
+  const approvedTotalCost = round2(snapshot.totalCost);
+  const unitRate = approvedTotalCost / calculatedArea;
   let allocated = 0;
   const mapped = sourceSlabs.map((item, index) => {
     const { slab, code, length, width, thickness, area } = item;
-    const slabCost = index === sourceSlabs.length - 1 ? round2(snapshot.totalCost - allocated) : round2(area * unitRate);
+    const slabCost = index === sourceSlabs.length - 1 ? round2(approvedTotalCost - allocated) : round2(area * unitRate);
     allocated = round2(allocated + slabCost);
     const measurements = slabMeasurements(length, width, thickness);
     const polished = slab.polishing === "Done";
@@ -128,7 +132,7 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string, sna
       measurements.volumeCft.toFixed(2), Math.round(measurements.weightKg) + " kg",
     ];
   });
-  if (Math.abs(allocated - round2(snapshot.totalCost)) > 0.01) {
+  if (Math.abs(allocated - approvedTotalCost) > 0.01) {
     throw new Error("Finished slab allocation does not reconcile to the approved production total.");
   }
   const next = [...rows];
