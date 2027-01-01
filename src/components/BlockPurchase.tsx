@@ -730,8 +730,8 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     setForm({ ...emptyForm(), ...values, vehicleNo: row.vehicleNo || "", blocks: Array.isArray(row.blocks) ? row.blocks.map(block => ({ ...block, weightTon: typeof block.weightTon === "string" ? block.weightTon : "" })) : [], weighmentMode: row.weighmentMode === "truck" ? "truck" : "individual", grossWeightTon: row.grossWeightTon ?? "", tareWeightTon: row.tareWeightTon ?? "" }); setBlockEntry(emptyBlock()); setBlockNotice(""); setNotice(""); setInwardExcluded([]); setOpen(true);
   };
   const save = (event: FormEvent<HTMLFormElement>) => {
-    if (storageMutationBlocked()) return;
     event.preventDefault();
+    if (storageMutationBlocked()) return;
     const rate = Number(form.rate);
     const supplier = form.supplier.trim();
     const granite = form.granite.trim();
