@@ -254,14 +254,14 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
             [storageKey]: JSON.stringify(nextSalesRows),
             [invKey]: JSON.stringify(plan.rows),
             [dispKey]: JSON.stringify([...dispRows, dispatchRow]),
-          }, [{
+          }, plan.dispatchedItems.map(item => ({
             sourceId: vals[0],
-            itemId: "SLAB-STOCK-AGGREGATE",
-            movement: "OUT",
-            quantity: plan.dispatchedArea,
+            itemId: item.slabId,
+            movement: "OUT" as const,
+            quantity: item.areaSqFt,
             unit: "sqft",
             reason: `Sales dispatch to ${vals[1] ?? "customer"}; requested ${qty.toFixed(2)} sq.ft`,
-          }]);
+          })));
         } catch (error) {
           setNotice((isHindi ? "Sales, Dispatch और Inventory एक साथ सेव नहीं हुए। " : "Sales, Dispatch and Inventory could not be saved together. ") + (error instanceof Error ? error.message : (isHindi ? "रिकॉर्ड की जाँच करें।" : "Review the records.")));
           return;
