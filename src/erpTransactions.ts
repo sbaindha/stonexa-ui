@@ -99,6 +99,37 @@ export function reverseInventoryMovementEntry(movement: InventoryMovement, now =
   };
 }
 
+/**
+ * Atomically commits related business rows and a batch of inventory movements.
+ * A duplicate source/item/movement key aborts the whole batch instead of leaving
+ * the business record and stock ledger out of sync.
+ */
+export function commitInventoryMovementsWithChanges(
+  storage: Storage,
+  changes: Record<string, string>,
+  movements: Array<Omit<InventoryMovement, "id" | "createdAt">>,
+): InventoryMovement[] {
+  const changeKeys = Object.keys(changes);
+  if (!changeKeys.length || changeKeys.includes(MOVEMENT_KEY) || !Array.isArray(movements) || movements.length === 0) {
+    throw new Error("Inventory batch requires related changes and at least one movement.");
+  }
+  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const seen = new Set<string>();
+  const entries = movements.map(movement => {
+    const key = `${movement.sourceId}\u0000${movement.itemId}\u0000${movement.movement}`;
+    if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement) || seen.has(key)) {
+      throw new Error("Duplicate inventory movement for this source and item.");
+    }
+    seen.add(key);
+    return createInventoryMovementEntry(movement);
+  });
+  commitStorageTransaction(storage, {
+    ...changes,
+    [MOVEMENT_KEY]: JSON.stringify([...rows, ...entries]),
+  }, "inventory.move.batch", entries.map(entry => entry.sourceId).join(","));
+  return entries;
+}
+
 export function postInventoryMovement(storage: Storage, movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
   if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error('Duplicate inventory movement for this source and item.');
