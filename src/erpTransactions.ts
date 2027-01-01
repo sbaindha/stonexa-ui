@@ -93,16 +93,6 @@ export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: b
   return commitJournalEntryWithChanges(storage, {}, entry);
 }
 
-export function createInventoryMovementEntry(movement: Omit<InventoryMovement, "id" | "createdAt">, now = new Date().toISOString()): InventoryMovement {
-  if (![movement.sourceId, movement.itemId, movement.reason, movement.unit].every(value => typeof value === "string" && value.trim())) {
-    throw new Error("Inventory movement requires a source ID, item ID, unit and reason.");
-  }
-  if (!["IN", "OUT", "ADJUST"].includes(movement.movement) || !Number.isFinite(movement.quantity) || movement.quantity === 0 || (movement.movement !== "ADJUST" && movement.quantity < 0)) {
-    throw new Error("IN/OUT movements require a positive quantity; ADJUST requires a non-zero signed quantity.");
-  }
-  return { ...movement, id: safeId(), createdAt: now };
-}
-
 export function reverseInventoryMovementEntry(movement: InventoryMovement, now = new Date().toISOString()): InventoryMovement {
   return {
     ...movement,
@@ -220,6 +210,16 @@ export function postInventoryMovement(storage: Storage, movement: Omit<Inventory
   const entry = createInventoryMovementEntry(movement);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move', movement.sourceId);
   return entry;
+}
+
+export function reverseInventoryMovement(storage: Storage, movement: InventoryMovement): InventoryMovement {
+  const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  const original = rows.find(row => row.id === movement.id);
+  if (!original) throw new Error("Inventory movement to reverse was not found in the stored ledger.");
+  if (rows.some(row => row.reverses === original.id)) throw new Error("Inventory movement has already been reversed.");
+  const inverse = reverseInventoryMovementEntry(original);
+  commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, inverse]) }, "inventory.reverse", original.sourceId);
+  return inverse;
 }
 
 export function createInventoryMovementEntry(movement: Omit<InventoryMovement, "id" | "createdAt">, now = new Date().toISOString()): InventoryMovement {
