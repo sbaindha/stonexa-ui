@@ -100,7 +100,7 @@ describe("production approval inventory handoff", () => {
     const s = storage();
     s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-OTHER", slabs: [] }));
     const { syncApprovedProductionSlabs } = await import("./productionCompletion");
-    expect(() => syncApprovedProductionSlabs(s, "BLK-MISMATCH")).toThrow(/does not match/);
+    expect(() => syncApprovedProductionSlabs(s, "BLK-MISMATCH", snapshot)).toThrow(/does not match/);
     expect(s.getItem("stonexa-module-slabInventory-v1")).toBeNull();
   });
 });
