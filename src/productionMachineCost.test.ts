@@ -1,8 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { calculateMachineStageCost, calculateProductionMachineCosts, type MachineCostProfile } from "./productionMachineCost";
+import { availableMachinesForStage, calculateMachineStageCost, calculateProductionMachineCosts, type MachineCostProfile } from "./productionMachineCost";
 
 const cutting: MachineCostProfile = { powerUnitsPerHour: 30, electricityRatePerUnit: 8, depreciationPerHour: 200, maintenancePerHour: 50, consumablesPerHour: 100 };
 const polishing: MachineCostProfile = { powerUnitsPerHour: 18, electricityRatePerUnit: 8, depreciationPerHour: 120, maintenancePerHour: 30, consumablesPerHour: 80 };
+
+describe("production machine availability", () => {
+  const rows = [
+    { code: "CUT-1", category: "Block Cutting", status: "Active" },
+    { code: "CUT-2", category: "Block Cutting", status: "Inactive" },
+    { code: "POL-1", category: "Polishing", status: "Active" },
+    { code: "CUT-3", category: "Block Cutting", status: "Maintenance" },
+    { code: "", category: "Block Cutting", status: "Active" },
+  ];
+  it("returns only active coded machines for the requested stage", () => {
+    expect(availableMachinesForStage(rows, "Block Cutting").map(row => row.code)).toEqual(["CUT-1"]);
+    expect(availableMachinesForStage(rows, "Polishing").map(row => row.code)).toEqual(["POL-1"]);
+  });
+  it("does not silently substitute demo machines when every configured machine is unavailable", () => {
+    expect(availableMachinesForStage(rows.filter(row => row.category === "Block Cutting" && row.status !== "Active"), "Block Cutting")).toEqual([]);
+  });
+});
 
 describe("production machine hourly costing", () => {
   it("separates machine-only cost from electricity", () => {
