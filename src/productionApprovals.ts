@@ -34,10 +34,10 @@ export type ProductionCostAllocation = {
 export function allocateProductionCost(job: ProductionApprovalSnapshot): ProductionCostAllocation {
   const blockCost = money(job.blockCost);
   const costs = job.processingCosts;
-  const processingCost = money(costs.cutting) + money(costs.labour) + money(costs.polishing) + money(costs.consumable);
+  const processingCost = money(costs.cutting) + money(costs.labour) + money(costs.polishing) + money(costs.consumable) + money(costs.electricity) + money(costs.other);
   const wastageCharge = money(costs.wastage);
   if (blockCost <= 0) throw new Error("Production requires a positive recorded source-block cost.");
-  if ([costs.cutting, costs.labour, costs.polishing, costs.consumable, costs.wastage].some(value => !Number.isFinite(value) || value < 0)) throw new Error("Production cost components must be valid non-negative amounts.");
+  if ([costs.cutting, costs.labour, costs.polishing, costs.consumable, costs.electricity ?? 0, costs.other ?? 0, costs.wastage].some(value => !Number.isFinite(value) || value < 0)) throw new Error("Production cost components must be valid non-negative amounts.");
   const slabVolumes = job.slabs.map(slab => {
     const [length, width] = dimensions(`${slab.length} × ${slab.width}`);
     const thickness = Number(slab.thickness);

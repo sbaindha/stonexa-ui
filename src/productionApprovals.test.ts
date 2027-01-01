@@ -22,7 +22,7 @@ const job: ProductionApprovalSnapshot = {
   waste: [{ qty: "76.46", reason: "Trimming" }],
   blockCost: 1000,
   densityKgPerCft: 76.46,
-  processingCosts: { cutting: 50, labour: 30, polishing: 20, consumable: 10, wastage: 25 },
+  processingCosts: { cutting: 50, labour: 30, polishing: 20, consumable: 10, electricity: 15, other: 5, wastage: 25 },
   submittedAt: "2027-01-01T00:00:00.000Z",
 };
 const baseStorage = () => storage({
@@ -48,6 +48,7 @@ describe("production approval and volume cost allocation", () => {
     expect(result.wasteVolume).toBeCloseTo(1, 6);
     expect(result.slabCosts[0] + result.remnantCosts[0] + result.productionLoss).toBeCloseTo(result.totalCost, 2);
     expect(result.productionLoss).toBeGreaterThan(25);
+    expect(result.processingCost).toBe(130);
   });
 
   it("requires an explicit positive granite density", () => {
@@ -79,6 +80,7 @@ describe("production approval and volume cost allocation", () => {
     const debit = journal[0].lines.reduce((sum: number, line: { debit: number }) => sum + line.debit, 0);
     const credit = journal[0].lines.reduce((sum: number, line: { credit: number }) => sum + line.credit, 0);
     expect(debit).toBeCloseTo(credit, 2);
+    expect(journal[0].lines.find((line: { account: string }) => line.account === "Production Cost Clearing")?.credit).toBeCloseTo(155, 2);
     expect(journal[0].lines.find((line: { account: string }) => line.account === "Production Loss Expense")?.debit).toBeGreaterThan(25);
   });
 
