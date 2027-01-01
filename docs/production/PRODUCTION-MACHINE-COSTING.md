@@ -1,0 +1,19 @@
+# Production Machine Hourly Costing
+
+## Machine Master setup
+Create separate Machine Master records for each physical cutting and polishing machine. Set Process stage to exactly `Block Cutting` or `Polishing`, keep the machine Active, and enter measured power consumption (units/hour), electricity tariff (₹/unit), depreciation allocation (₹/hour), maintenance allocation (₹/hour), and consumables (₹/hour). Use actual factory records; seeded values are demonstration placeholders and must be replaced.
+
+## Worker production entry
+The Production Task selects one active machine from each stage and captures actual running hours independently. Values are retained with the local production job record. Zero hours produce zero cost. Invalid, negative, NaN or infinite inputs are rejected by the calculation helper; the Worker UI guards invalid hour values without throwing during render.
+
+## Calculation
+For each stage:
+- Machine-only cost = running hours × (depreciation/hour + maintenance/hour + consumables/hour)
+- Electricity units = running hours × power units/hour
+- Electricity cost = electricity units × tariff/unit
+- Stage total = machine-only cost + electricity cost
+
+Cutting and polishing are calculated independently. Labour remains a separate production cost. The Worker job-cost total replaces legacy area-based cutting, polishing and consumable estimates with actual machine-only costs and adds electricity once. It retains block cost, labour and waste cost. Do not post the same electricity again through an expense voucher.
+
+## Persistence and limitations
+This is a frontend/local-browser workflow. Machine Master and Worker values use the existing browser-local persistence model; they are not multi-user or server-synchronised. Production approval/accounting allocation and multi-device concurrency still require separate verification. No backend files or APIs are changed by this work.
