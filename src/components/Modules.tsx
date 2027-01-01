@@ -180,6 +180,9 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     e.preventDefault();
     if (!canDo(role, page, editIdx === null ? "add" : "edit")) { setNotice(isHindi ? "इस कार्रवाई की अनुमति नहीं है।" : "You do not have permission to perform this action."); return; }
     const vals = formValues.map(v => sanitizeText(v));
+    if (page === "stockTransfer" && (isBlank(vals[1] ?? "") || isBlank(vals[2] ?? "") || isBlank(vals[3] ?? "") || vals[2] === vals[3])) { setNotice(isHindi ? "आइटम, From और अलग To लोकेशन भरना जरूरी है।" : "Select an item, a source location and a different destination."); return; }
+    if (page === "stockAdjustment") { const change = Number((vals[4] ?? "").replace(/[^0-9.+-]/g, "")); if (!Number.isFinite(change) || change !== -1) { setNotice(isHindi ? "अभी केवल मौजूदा एक slab/block का -1 pc write-off approval उपलब्ध है। Positive adjustment के लिए पहले पूरा नया item record बनाना जरूरी है।" : "Only a -1 pc write-off for one existing slab/block can be approved. A positive adjustment requires creating the complete new item record first."); return; } vals[5] = "Pending"; }
+    if (page === "stockTransfer") { vals[6] = "Pending"; vals[7] = "—"; }
     if (page === "blockCosting") { const computed = blockCostingComputed(vals); vals[8] = computed.total; vals[10] = computed.perSqFt; }
     if (page === "costReconciliation") { vals[4] = costReconciliationVariance(vals); }
     if (page === "costing") { const computed = costingComputed(vals); vals[5] = computed.production; vals[8] = computed.profit; }
@@ -307,9 +310,9 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       const invRows = readStoredRowsOrSeed(invKey, (moduleDemo.slabInventory?.rows ?? []).map(r => [...r]));
       writeStoredRows(invKey, applyPolishingDone(invRows, vals[1] ?? ""));
     } else if (page === "stockAdjustment") {
-      createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""));
+      createApproval("Stock adjustment", vals[0] || "", vals[2] + " · " + (vals[4] ?? ""), { page: "stockAdjustment", row: [...vals] });
     } else if (page === "stockTransfer") {
-      createApproval("Stock transfer", vals[0] || "", vals[1] + " · " + (vals[2] ?? "") + " → " + (vals[3] ?? ""));
+      createApproval("Stock transfer", vals[0] || "", vals[1] + " · " + (vals[2] ?? "") + " → " + (vals[3] ?? ""), { page: "stockTransfer", row: [...vals] });
     }
     }
     if (page === "sales" && vals[4] === "Dispatched" && dispatchPlan) {
