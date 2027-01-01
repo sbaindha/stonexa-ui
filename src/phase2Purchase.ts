@@ -347,7 +347,6 @@ export function planPhase2Vouchers(oldDraft: Phase2PurchaseDraft, nextDraft: Pha
   }
   const oldReturns = new Map((oldDraft.purchaseReturns || []).map(ret => [ret.id || "", ret]));
   const newReturns = nextDraft.purchaseReturns || [];
-  const newReturnIds = new Set(newReturns.map(ret => ret.id || ""));
   for (const ret of oldDraft.purchaseReturns || []) {
     if (!ret.id || !ret.accountingVoucherId) continue;
     const previousSpec = returnVoucherSpec(ret, supplier, pid);
@@ -367,7 +366,6 @@ export function planPhase2Vouchers(oldDraft: Phase2PurchaseDraft, nextDraft: Pha
   }
   const oldNotes = new Map((oldDraft.supplierNotes || []).map(note => [note.id || "", note]));
   const newNotes = nextDraft.supplierNotes || [];
-  const newNoteIds = new Set(newNotes.map(note => note.id || ""));
   for (const note of oldDraft.supplierNotes || []) {
     if (!note.id || !note.accountingVoucherId) continue;
     const previousSpec = noteVoucherSpec(note, supplier, pid);
