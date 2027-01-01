@@ -55,6 +55,12 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Regression tests cover sufficient stock, insufficient stock, whole-slab area and no-op behavior for invalid quantities.
 
 
+## Polishing completion and QC handoff (2027-01-01)
+- Polishing completion now updates the polishing record and all referenced slab-inventory rows in one rollback-capable transaction.
+- Completed slabs move to QC Pending instead of remaining in Pending Polishing or becoming immediately saleable.
+- Batch references update every explicit SLB ID. Dispatched, Sold and Rejected slabs are protected from polishing completion.
+- Completed polishing records are locked against generic edits so a stock-state reversal cannot occur without a controlled process.
+
 ## QC stock-status consistency (2027-01-01)
 - A QC inspection and its slab-inventory status update are committed together; storage failure leaves both unchanged.
 - QC status transitions no longer write a fake ADJUST +1 slab movement, preventing inspection/reinspection from inflating physical stock quantity.
