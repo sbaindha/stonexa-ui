@@ -28,10 +28,10 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
   const movements = readInventoryMovements(storage);
   if (movements.some(move => move.sourceId === approval.entity && move.itemId === itemId)) throw new Error("This stock approval has already created a movement.");
   const changes: Record<string, string> = {};
-  let from = "";
+  let from: string;
   let to = "";
   let movement: "ADJUST" | "OUT" = "ADJUST";
-  let reason = "";
+  let reason: string;
   if (page === "stockTransfer") {
     from = (row[2] ?? "").trim(); to = (row[3] ?? "").trim();
     if (!from || !to || from === to) throw new Error("Transfer requires different From and To locations.");
