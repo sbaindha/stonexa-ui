@@ -153,3 +153,26 @@ export function commitInventoryMovementWithRows(storage: Storage, rowsKey: strin
   commitStorageTransaction(storage, { [rowsKey]: JSON.stringify(nextRows), [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move.with-stock', movement.sourceId);
   return entry;
 }
+
+
+/**
+ * Find a unique, signed bank-statement match against an actual bank-account
+ * journal line. Positive statement credits match book debits; negative
+ * statement debits match book credits. A journal entry can be matched once.
+ */
+export function findBankStatementMatch(
+  journal: JournalEntry[],
+  statementAmount: number,
+  alreadyMatchedJournalIds: string[] = [],
+): string | null {
+  if (!Number.isFinite(statementAmount) || statementAmount === 0) return null;
+  const used = new Set(alreadyMatchedJournalIds);
+  const candidates = new Set<string>();
+  for (const entry of journal) {
+    if (used.has(entry.id)) continue;
+    if (entry.lines.some(line =>
+      /bank/i.test(line.account) && Math.abs((line.debit - line.credit) - statementAmount) < 0.01
+    )) candidates.add(entry.id);
+  }
+  return candidates.size === 1 ? [...candidates][0] : null;
+}
