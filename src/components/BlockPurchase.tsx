@@ -1043,6 +1043,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const previouslyReturnedPerms = new Set((phase2Draft.purchaseReturns || []).map(ret => blockByDraftId.get(ret.blockId || "")).filter((id): id is string => !!id));
     let nextInventoryMovements: InventoryMovement[];
     try {
+      const currentMovements = readInventoryMovements(window.localStorage);
       const plannedReturns = planPurchaseReturnInventoryMovements(
         currentMovements,
         next.id,
