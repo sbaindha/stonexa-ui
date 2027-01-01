@@ -180,6 +180,12 @@ describe("v0.7 UI pages", () => {
   });
 });
 
+describe("sales invoice amount labeling", () => {
+  it("clearly identifies the invoice input as taxable value before GST", () => {
+    expect(moduleDemo.invoices?.columns[2]).toBe("TAXABLE AMOUNT (₹)");
+  });
+});
+
 describe("copy parity", () => {
   it("en and hi have identical keys", () => {
     expect(Object.keys(copy.hi).sort()).toEqual(Object.keys(copy.en).sort());
