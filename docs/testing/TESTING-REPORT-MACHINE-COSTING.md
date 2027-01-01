@@ -1,25 +1,25 @@
-# Stonexa ERP — Machine Costing Test Report
+# Stonexa ERP — Machine Costing and Source Voucher Reconciliation Test Report
 
-**Scope:** Separate cutting and polishing machine cost calculation and Machine Master rate fields.
+**Scope:** Separate cutting and polishing machine costing, persisted machine usage evidence, and accounting reclassification of already-posted source expense vouchers.
 
 ## Implemented
-- Machine Master now captures power units/hour, electricity tariff/unit, depreciation/hour, maintenance/hour and consumables/hour.
-- Legacy seeded cost/hour remains reference-only and is not used by the calculator.
-- Pure calculator returns separate cutting and polishing machine cost, power units and electricity.
+- Machine Master captures power units/hour, electricity tariff/unit, depreciation/hour, maintenance/hour and consumables/hour.
+- Worker captures cutting and polishing machine hours separately; machine IDs, hours and power units persist in the production approval snapshot.
 - Labour is deliberately excluded from machine-only cost to prevent double counting.
-- Invalid negative/non-finite rates and swapped machine stages are rejected.
+- The reconciliation service reclassifies source expense debits to Production Cost Clearing by debiting clearing and crediting the exact expense account.
+- Reconciliation validates the approved production journal, accounting source voucher, source account balance, clearing-credit ceiling and duplicate job reconciliation.
 
 ## Automated test coverage
-- Stage-level hourly calculation.
-- Separate cutting and polishing totals.
-- Combined electricity and power-unit totals.
-- Stage mismatch validation.
-- Negative and invalid input validation.
+- Stage-level hourly calculation, separate cutting/polishing totals, electricity and power units.
+- Machine stage mismatch and invalid rate validation.
+- Machine IDs, running hours and stage-wise power units in the approval payload.
+- Source voucher expense reclassification without modifying the original voucher.
+- Rejecting an allocation above the source expense debit.
+- Rejecting a reconciliation above Production Cost Clearing credit.
+- Rejecting duplicate reconciliation for the same production job.
 
 ## Remaining work
-- Machine running-hour inputs are now present in the Worker production workflow and persist with the local production job.
-- When both stage hours are entered, machine-only cutting/polishing cost and electricity/power units are calculated from configured Machine Master rates and included in the approval cost snapshot.
-- Link machine, electricity, consumable and labour costs to source expense/payment vouchers and reconcile Production Cost Clearing.
-- Automated approval-payload test verifies machine IDs, running hours and stage-wise power units are retained.
-- Run browser-level Worker → Supervisor approval → ledger walkthrough; this has not yet been manually performed.
-- Configure zero-default rates from verified factory records; demo values must not be treated as actual.
+- Connect a worker/supervisor-facing voucher selection and reconciliation screen to the service.
+- Support safe partial reconciliation and prevent one source voucher/account balance from being allocated across multiple jobs beyond its remaining debit.
+- Run browser-level Worker → Supervisor approval → voucher reconciliation → ledger walkthrough; this has not yet been manually performed.
+- Configure zero-default machine rates from verified factory records; demo values must not be treated as actual.
