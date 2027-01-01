@@ -182,7 +182,7 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
       { account: "Inventory - Usable Remnants", debit: round(allocation.remnantCosts.reduce((sum, value) => sum + value, 0)), credit: 0 },
       { account: "Production Loss Expense", debit: round(allocation.productionLoss + rejectedSlabCost), credit: 0 },
       { account: "Inventory - Raw Blocks", debit: 0, credit: allocation.blockCost },
-      { account: "Production Cost Clearing", debit: 0, credit: round(processing + money(job.processingCosts.electricity) + money(job.processingCosts.other) + money(job.processingCosts.wastage)) },
+      { account: "Production Cost Clearing", debit: 0, credit: round(processing + money(job.processingCosts.wastage)) },
     ],
   });
   const nextApprovals = approvals.map(item => item.id === approvalId ? { ...item, status: "Approved" } : item);
