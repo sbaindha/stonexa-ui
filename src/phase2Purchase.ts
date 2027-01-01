@@ -345,29 +345,43 @@ export function planPhase2Vouchers(oldDraft: Phase2PurchaseDraft, nextDraft: Pha
       if (!bill[spec.voucherField]) posts.push({ ...spec, action: "post", refKey: `bill:${billKey}` });
     }
   }
+  const oldReturns = new Map((oldDraft.purchaseReturns || []).map(ret => [ret.id || "", ret]));
   const newReturns = nextDraft.purchaseReturns || [];
-  const newReturnIds = new Set(newReturns.map(r => r.id || ""));
   for (const ret of oldDraft.purchaseReturns || []) {
-    if (!ret.id || newReturnIds.has(ret.id) || !ret.accountingVoucherId) continue;
-    const spec = returnVoucherSpec(ret, supplier, pid);
-    if (spec) reverses.push({ ...spec, action: "reverse", refKey: `return:${ret.id}`, existingVoucherId: ret.accountingVoucherId });
+    if (!ret.id || !ret.accountingVoucherId) continue;
+    const previousSpec = returnVoucherSpec(ret, supplier, pid);
+    const replacement = newReturns.find(item => item.id === ret.id);
+    const replacementSpec = replacement ? returnVoucherSpec(replacement, supplier, pid) : null;
+    if (!replacement || !previousSpec || !replacementSpec || JSON.stringify(previousSpec) !== JSON.stringify(replacementSpec)) {
+      if (previousSpec) reverses.push({ ...previousSpec, action: "reverse", refKey: `return:${ret.id}`, existingVoucherId: ret.accountingVoucherId });
+    }
   }
   for (const ret of newReturns) {
-    if (!ret.id || ret.accountingVoucherId) continue;
+    if (!ret.id) continue;
     const spec = returnVoucherSpec(ret, supplier, pid);
-    if (spec) posts.push({ ...spec, action: "post", refKey: `return:${ret.id}` });
+    const previous = oldReturns.get(ret.id);
+    const previousSpec = previous ? returnVoucherSpec(previous, supplier, pid) : null;
+    const unchangedPosted = Boolean(previous?.accountingVoucherId && previousSpec && spec && JSON.stringify(previousSpec) === JSON.stringify(spec));
+    if (spec && !unchangedPosted) posts.push({ ...spec, action: "post", refKey: `return:${ret.id}` });
   }
+  const oldNotes = new Map((oldDraft.supplierNotes || []).map(note => [note.id || "", note]));
   const newNotes = nextDraft.supplierNotes || [];
-  const newNoteIds = new Set(newNotes.map(n => n.id || ""));
   for (const note of oldDraft.supplierNotes || []) {
-    if (!note.id || newNoteIds.has(note.id) || !note.accountingVoucherId) continue;
-    const spec = noteVoucherSpec(note, supplier, pid);
-    if (spec) reverses.push({ ...spec, action: "reverse", refKey: `note:${note.id}`, existingVoucherId: note.accountingVoucherId });
+    if (!note.id || !note.accountingVoucherId) continue;
+    const previousSpec = noteVoucherSpec(note, supplier, pid);
+    const replacement = newNotes.find(item => item.id === note.id);
+    const replacementSpec = replacement ? noteVoucherSpec(replacement, supplier, pid) : null;
+    if (!replacement || !previousSpec || !replacementSpec || JSON.stringify(previousSpec) !== JSON.stringify(replacementSpec)) {
+      if (previousSpec) reverses.push({ ...previousSpec, action: "reverse", refKey: `note:${note.id}`, existingVoucherId: note.accountingVoucherId });
+    }
   }
   for (const note of newNotes) {
-    if (!note.id || note.accountingVoucherId) continue;
+    if (!note.id) continue;
     const spec = noteVoucherSpec(note, supplier, pid);
-    if (spec) posts.push({ ...spec, action: "post", refKey: `note:${note.id}` });
+    const previous = oldNotes.get(note.id);
+    const previousSpec = previous ? noteVoucherSpec(previous, supplier, pid) : null;
+    const unchangedPosted = Boolean(previous?.accountingVoucherId && previousSpec && spec && JSON.stringify(previousSpec) === JSON.stringify(spec));
+    if (spec && !unchangedPosted) posts.push({ ...spec, action: "post", refKey: `note:${note.id}` });
   }
   return [...reverses, ...posts];
 }
