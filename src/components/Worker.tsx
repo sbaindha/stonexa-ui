@@ -256,8 +256,11 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   };
   const submitProduction = () => {
     try {
+      if ((cuttingHours.trim() === "") !== (polishingHours.trim() === "")) throw new Error(hi ? "कटिंग और पॉलिशिंग दोनों के मशीन घंटे दर्ज करें, या दोनों खाली छोड़ें।" : "Enter both cutting and polishing machine hours, or leave both blank.");
+      if (cuttingHours.trim() !== "" && (!Number.isFinite(Number(cuttingHours)) || Number(cuttingHours) < 0 || !Number.isFinite(Number(polishingHours)) || Number(polishingHours) < 0)) throw new Error(hi ? "मशीन घंटे शून्य या उससे अधिक होने चाहिए।" : "Machine hours must be valid non-negative numbers.");
+      if (cuttingHours.trim() !== "" && (!cuttingMachineRow || !polishingMachineRow || Number(cuttingMachineRow.powerUnitsPerHour ?? 0) <= 0 || Number(polishingMachineRow.powerUnitsPerHour ?? 0) <= 0)) throw new Error(hi ? "Machine Master में दोनों मशीनों की बिजली खपत (यूनिट/घंटा) कॉन्फ़िगर करें।" : "Configure power consumption (units/hour) for both machines in Machine Master.");
       const costKeys = Object.keys(EMPTY_PRODUCTION_COSTS) as (keyof ProductionCostInputs)[];
-      const missingCost = costKeys.find(key => actualCosts[key].trim() === "" || !Number.isFinite(Number(actualCosts[key])) || Number(actualCosts[key]) < 0);
+      const missingCost = costKeys.find(key => effectiveActualCosts[key].trim() === "" || !Number.isFinite(Number(effectiveActualCosts[key])) || Number(effectiveActualCosts[key]) < 0);
       if (missingCost) throw new Error(hi ? "Approval से पहले सभी वास्तविक Production Cost heads भरें (शून्य भी दर्ज करें)।" : "Enter every actual production cost head before approval (enter 0 where not applicable).");
       const snapshot: ProductionApprovalSnapshot = {
         jobId: "JOB-2026-0048", batch: "BAT-2026-0048", blockCode, granite: blockGranite, machine, operator,
