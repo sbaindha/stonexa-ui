@@ -53,7 +53,9 @@ export function allocateProductionCost(job: ProductionApprovalSnapshot): Product
   // Same granite density constant used by slabMeasurements in data.ts.
   const wasteKg = job.waste.reduce((sum, item) => sum + Number(item.qty), 0);
   if (!Number.isFinite(wasteKg) || wasteKg < 0) throw new Error("Waste quantity is invalid.");
-  const wasteVolume = wasteKg / 76.46;
+  const density = Number(job.densityKgPerCft);
+  if (!Number.isFinite(density) || density <= 0) throw new Error(`A verified positive granite density is required for ${job.granite}. Set it in Granite Master.`);
+  const wasteVolume = wasteKg / density;
   const totalVolume = [...slabVolumes, ...remnantVolumes].reduce((sum, value) => sum + value, 0) + wasteVolume;
   if (totalVolume <= 0) throw new Error("Production needs measurable slab, remnant or waste output.");
   if (!job.slabs.length) throw new Error("At least one slab is required to complete this cutting job.");
@@ -151,7 +153,7 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
       `${slab.length} × ${slab.width} ft`, `${slab.thickness} mm`, rejected ? "Rejected" : "QC Pending",
       job.blockCode, job.batch, slab.polishing === "Done" ? "Manual" : "—", slab.grade,
       "QC Pending", `₹${cost.toFixed(2)}`, `₹${rate.toFixed(2)}`, volume.toFixed(4),
-      (volume * 76.46).toFixed(2) + " kg",
+      (volume * job.densityKgPerCft).toFixed(2) + " kg",
     ]);
     movements.push(createInventoryMovementEntry({
       sourceId: job.jobId, itemId: slab.code, movement: "IN", quantity: 1, unit: "pc",
@@ -161,7 +163,7 @@ export function processProductionApproval(storage: Storage, approvalId: string, 
   job.leftovers.forEach((remnant, index) => {
     const volume = allocation.remnantVolumes[index];
     const cost = allocation.remnantCosts[index];
-    const weight = volume * 76.46;
+    const weight = volume * job.densityKgPerCft;
     blocks.push([
       remnant.id, job.granite, remnant.size + ` × ${remnant.thickness} mm`, weight.toFixed(2) + " kg",
       "Yard B · Remnant", "Available", job.blockCode, `₹${cost.toFixed(2)}`,
