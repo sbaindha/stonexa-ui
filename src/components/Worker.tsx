@@ -6,7 +6,7 @@ import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, computeJobCost
 import Modal from "./Modal";
 import { PageHeading } from "./ui";
 import { isBlank, isPositiveNumber, isNonNegativeNumber, isNumberBelow, flagInvalid, fieldByLabel } from "../validation";
-import { calculateMachineStageCost, type MachineCostProfile } from "../productionMachineCost";
+import { availableMachinesForStage, calculateMachineStageCost, type MachineCostProfile } from "../productionMachineCost";
 
 export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpenTask:()=>void;onOpenModule:(p:Page)=>void;language:Language;role:Role}) {
   const [notice, setNotice] = useState("");
@@ -98,10 +98,10 @@ type MachineMasterRow = { id: number; code?: string; name?: string; category?: s
 function productionMachineRows(stage: "Block Cutting" | "Polishing"): MachineMasterRow[] {
   try {
     const raw = JSON.parse(localStorage.getItem("stonexa-master-records-v1") ?? "null") as { machines?: unknown } | null;
-    const rows = Array.isArray(raw?.machines) ? raw.machines as MachineMasterRow[] : masterConfig.machines.seed as MachineMasterRow[];
-    const matching = rows.filter(r => r && r.category === stage && r.status !== "Inactive" && r.status !== "Maintenance" && typeof r.code === "string");
-    return matching.length ? matching : (masterConfig.machines.seed as MachineMasterRow[]).filter(r => r.category === stage);
-  } catch { return (masterConfig.machines.seed as MachineMasterRow[]).filter(r => r.category === stage); }
+    const seed = masterConfig.machines.seed as MachineMasterRow[];
+    const rows = Array.isArray(raw?.machines) ? raw.machines as MachineMasterRow[] : seed;
+    return availableMachinesForStage(rows, stage);
+  } catch { return availableMachinesForStage(masterConfig.machines.seed as MachineMasterRow[], stage); }
 }
 function machineCostProfile(row: MachineMasterRow): MachineCostProfile {
   const number = (v: unknown) => v === undefined || v === null || v === "" ? 0 : typeof v === "string" ? Number(v.replace(/,/g, "")) : Number.NaN;
