@@ -8,5 +8,9 @@
 - Explicit advance-to-invoice adjustment records and allocation history are not yet implemented; existing advances are currently included in supplier paid totals.
 - End-to-end accounting reconciliation across purchase bills, payment vouchers, supplier ledger and posted journal needs further validation.
 
+## GST and landed-cost clarification
+- `supplierBillAmounts().landedTotal` represents inventory landed cost: taxable purchase value plus non-GST expenses. GST remains separate and is not capitalized into block landed cost.
+- `invoiceTotal` continues to include GST, and `supplierOutstanding()` continues to use invoice total plus separately payable expenses less payments. This keeps tax treatment separate from inventory valuation without understating supplier payable.
+
 ## Validation
-- Source-level change reviewed. Automated typecheck, tests and production build have not been run in this environment.
+- Added regression coverage for GST exclusion from landed cost and separate supplier payable calculation. CI runs typecheck, tests, lint and production build.

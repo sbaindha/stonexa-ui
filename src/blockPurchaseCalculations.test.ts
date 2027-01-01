@@ -55,7 +55,14 @@ describe("Block Purchase calculations", () => {
   });
   it("calculates GST and separate additional expenses", () => {
     expect(supplierBillAmounts({ taxableAmount: 100000, gstRate: 18, freight: 2000, loadingExpense: 500, royalty: 1000, otherExpense: 250 }))
-      .toEqual({ taxable: 100000, gst: 18000, invoiceTotal: 118000, expenses: 3750, landedTotal: 121750 });
+      .toEqual({ taxable: 100000, gst: 18000, invoiceTotal: 118000, expenses: 3750, landedTotal: 103750 });
+  });
+
+  it("keeps recoverable GST separate from inventory landed cost and supplier payable", () => {
+    const bill = supplierBillAmounts({ taxableAmount: 100000, gstRate: 18, freight: 2000 });
+    expect(bill.landedTotal).toBe(102000);
+    expect(bill.invoiceTotal).toBe(118000);
+    expect(supplierOutstanding(bill.invoiceTotal, bill.expenses, 0)).toBe(120000);
   });
   it("does not include invalid expense values in bill totals", () => {
     expect(supplierBillAmounts({ taxableAmount: 1000, gstRate: 0, freight: -20, royalty: Number.NaN }).landedTotal).toBe(1000);
