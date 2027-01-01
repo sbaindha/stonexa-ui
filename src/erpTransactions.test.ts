@@ -56,6 +56,19 @@ describe('ERP transaction primitives', () => {
     expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Pending");
   });
 
+  it("blocks transfer of dispatched or rejected slabs", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-13", itemId: "SLB-13", from: "Rack A1", to: "Warehouse B", date: "01 Jan 2027", user: "Owner" };
+    const transferRows = [["TRF-13", "SLB-13", "Rack A1", "Warehouse B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const slabRows = [["SLB-13", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Dispatched", "—", "—", "—", "—", "Rack A1"]];
+    const approvals = [{ id: "APR-13", type: "Stock transfer", entity: "TRF-13", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transferRows));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify(slabRows));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    expect(() => decideStockTransfer(s, snapshot, approvals, "Approved")).toThrow(/terminal stock state/i);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
   it("updates Block Yard location when a block transfer is approved", () => {
     const s = storage();
     const snapshot = { transferId: "TRF-12", itemId: "BLK-12", from: "Yard A", to: "Yard B", date: "01 Jan 2027", user: "Owner" };
