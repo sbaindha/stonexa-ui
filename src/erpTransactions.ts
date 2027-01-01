@@ -80,7 +80,7 @@ export function postJournalEntry(storage: Storage, entry: JournalEntry): { ok: b
 }
 
 export function createInventoryMovementEntry(movement: Omit<InventoryMovement, "id" | "createdAt">, now = new Date().toISOString()): InventoryMovement {
-  if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error("Inventory movement requires an item and positive quantity.");
+  if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity === 0 || (movement.movement !== "ADJUST" && movement.quantity < 0)) throw new Error("IN/OUT movements require a positive quantity; ADJUST requires a non-zero signed quantity.");
   return { ...movement, id: safeId(), createdAt: now };
 }
 
