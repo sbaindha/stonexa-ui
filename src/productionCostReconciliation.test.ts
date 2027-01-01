@@ -65,7 +65,7 @@ describe("production source voucher reconciliation", () => {
     const s = storage(); job(s, "JOB-6"); const source = expense(s, "EXP-6");
     const corrupt = createJournalEntry({ sourceId: "PRODUCTION-COST-RECON:OTHER:1", sourceModule: "production",
       type: "PRODUCTION_COST_RECONCILIATION", date,
-      description: 'Corrupted [ALLOCATIONS:[{"voucherJournalId":"EXP-6","account":"Cutting Machine Expense","amount":-50}]',
+      description: 'Corrupted [ALLOCATIONS:[{"voucherJournalId":"EXP-6","account":"Cutting Machine Expense","amount":-50}]]',
       lines: [{ account: "Production Cost Clearing", debit: 10, credit: 0 }, { account: "Cutting Machine Expense", debit: 0, credit: 10 }] });
     postJournalEntry(s, corrupt);
     expect(() => reconcileProductionCostVouchers(s, "JOB-6", [{ voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 10 }])).toThrow(/corrupted/);
