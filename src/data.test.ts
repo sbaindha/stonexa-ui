@@ -1113,6 +1113,18 @@ describe("accounting-impact record guards", () => {
     expect(moduleAccountingLockReason("accounting", posted, [...posted.slice(0, 3), "₹35,000", ...posted.slice(4)])).toBe("posted-voucher-edit");
     expect(moduleAccountingLockReason("accounting", reversed)).toBe("posted-voucher-delete");
   });
+  it("protects block and slab records once an inventory movement is posted", () => {
+    const key = "stonexa-inventory-movements-v1";
+    const previous = localStorage.getItem(key);
+    localStorage.setItem(key, JSON.stringify([{ sourceId: "PUR-1", itemId: "BLK-1", movement: "IN", quantity: 8, unit: "TON" }]));
+    const block = ["BLK-1", "Black Galaxy", "10 × 6 × 5 ft", "8 TON", "Yard A", "Available", "Supplier", "₹125000"];
+    const slab = ["SLB-1", "Black Galaxy", "Mirror Gloss · Rack A1", "10 × 5 ft", "18 mm", "Available", "BLK-1", "", "Manual", "A", "Rack A1", "₹6200"];
+    expect(moduleAccountingLockReason("blockYard", block)).toBe("posted-inventory-delete");
+    expect(moduleAccountingLockReason("blockYard", block, [...block.slice(0, 3), "7 TON", ...block.slice(4)])).toBe("posted-inventory-edit");
+    expect(moduleAccountingLockReason("slabInventory", slab, slab)).toBeNull();
+    expect(moduleAccountingLockReason("slabInventory", slab, [...slab.slice(0, 3), "9 × 5 ft", ...slab.slice(4)])).toBe("posted-inventory-edit");
+    if (previous === null) localStorage.removeItem(key); else localStorage.setItem(key, previous);
+  });
   it("protects paid payroll and dispatched sales from un-reversed edits/deletes", () => {
     const paidPayroll = ["Ramesh", "Operator", "₹18,000", "₹1,800", "₹16,200", "Paid", "Dec 2026"];
     const dispatchedSale = ["SO-1", "ABC Stones", "Granite slabs", "50 sq.ft", "Dispatched", "31 Dec 2026"];
