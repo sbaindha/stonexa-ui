@@ -30,7 +30,7 @@ export function supplierBillAmounts(bill: SupplierBillAmounts) {
     .reduce<number>((sum, amount) => sum + (typeof amount === "number" && Number.isFinite(amount) && amount > 0 ? amount : 0), 0);
   const gst = taxable * gstRate / 100;
   const invoiceTotal = taxable + gst;
-  return { taxable, gst, invoiceTotal, expenses, landedTotal: invoiceTotal + expenses };
+  return { taxable, gst, invoiceTotal, expenses, landedTotal: taxable + expenses };
 }
 
 export function supplierOutstanding(invoiceTotal: number, expenses: number, paid: number): number {
