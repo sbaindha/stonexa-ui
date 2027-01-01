@@ -19,7 +19,7 @@ const readRows = (storage: Storage, key: string): string[][] => {
   return parsed as string[][];
 };
 const dimensions = (value: string): [number, number] => {
-  const nums = value.match(/\\d+(?:\\.\\d+)?/g)?.map(Number) ?? [];
+  const nums = value.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
   if (nums.length < 2 || nums[0] <= 0 || nums[1] <= 0) throw new Error(`Invalid dimensions: ${value}. Enter length × width in feet.`);
   return [nums[0], nums[1]];
 };
