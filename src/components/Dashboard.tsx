@@ -6,6 +6,7 @@ import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, ca
 import { PageHeading, StatCard, GraniteSwatch } from "./ui";
 import { phase2Summary } from "../phase2Purchase";
 import { processStockApproval } from "../stockApprovals";
+import { processProductionApproval } from "../productionApprovals";
 
 function ApprovalPanel({role, language}:{role:Role; language:Language}) {
   const isHindi = language === "hi";
@@ -13,7 +14,7 @@ function ApprovalPanel({role, language}:{role:Role; language:Language}) {
   if (!canDo(role, "dashboard", "approve")) return null;
   const pending = readApprovals().filter(a => a.status === "Pending");
   return <section id="today-approvals" className="panel mb-16"><div className="panel-heading"><div><h2>{isHindi ? "लंबित अनुमोदन" : "Pending approvals"}</h2><p>{pending.length} {isHindi ? "बाकी" : "pending"}</p></div></div>
-    {pending.length === 0 ? <p className="muted-note">{isHindi ? "कोई लंबित अनुमोदन नहीं है।" : "No pending approvals."}</p> : pending.map(a => <div className="wf-row" key={a.id}><b>{a.entity}</b><span>{a.type} · {a.detail}</span><button type="button" className="wf-mini" onClick={()=>{try { if (a.payload) processStockApproval(window.localStorage, a.id, "Approved", "Owner"); else setApprovalStatus(a.id, "Approved"); logActivity(a.entity, `approval approved: ${a.type}`); setTick(t => t + 1); } catch (error) { window.alert(error instanceof Error ? error.message : "Approval could not be posted."); }}}>{isHindi ? "अनुमोदित करें" : "Approve"}</button><button type="button" className="wf-mini" onClick={()=>{try { if (a.payload) processStockApproval(window.localStorage, a.id, "Rejected", "Owner"); else setApprovalStatus(a.id, "Rejected"); logActivity(a.entity, `approval rejected: ${a.type}`); setTick(t => t + 1); } catch (error) { window.alert(error instanceof Error ? error.message : "Rejection could not be saved."); }}}>{isHindi ? "अस्वीकार करें" : "Reject"}</button></div>)}
+    {pending.length === 0 ? <p className="muted-note">{isHindi ? "कोई लंबित अनुमोदन नहीं है।" : "No pending approvals."}</p> : pending.map(a => <div className="wf-row" key={a.id}><b>{a.entity}</b><span>{a.type} · {a.detail}</span><button type="button" className="wf-mini" onClick={()=>{try { if (a.payload?.page === "production") processProductionApproval(window.localStorage, a.id, "Approved", "Owner"); else if (a.payload) processStockApproval(window.localStorage, a.id, "Approved", "Owner"); else setApprovalStatus(a.id, "Approved"); logActivity(a.entity, `approval approved: ${a.type}`); setTick(t => t + 1); } catch (error) { window.alert(error instanceof Error ? error.message : "Approval could not be posted."); }}}>{isHindi ? "अनुमोदित करें" : "Approve"}</button><button type="button" className="wf-mini" onClick={()=>{try { if (a.payload?.page === "production") processProductionApproval(window.localStorage, a.id, "Rejected", "Owner"); else if (a.payload) processStockApproval(window.localStorage, a.id, "Rejected", "Owner"); else setApprovalStatus(a.id, "Rejected"); logActivity(a.entity, `approval rejected: ${a.type}`); setTick(t => t + 1); } catch (error) { window.alert(error instanceof Error ? error.message : "Rejection could not be saved."); }}}>{isHindi ? "अस्वीकार करें" : "Reject"}</button></div>)}
   </section>;
 }
 
