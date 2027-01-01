@@ -22,6 +22,16 @@
 - Waste share plus the existing per-kg waste charge is posted to Production Loss Expense.
 - All amounts are rounded to paise; the final output allocation absorbs rounding residue so allocated amounts reconcile to the cost pool.
 
+## Separate cutting and polishing machine costing
+
+- Cutting and polishing are separate machine stages. Each machine is maintained as its own Machine Master record; a cutting machine cannot be selected as the polishing machine.
+- Machine Master captures measured power consumption (units/hour), electricity tariff (₹/unit), hourly depreciation, hourly maintenance and hourly consumables (blade/abrasive) rates.
+- For each stage, record actual running hours. Power units = running hours × units/hour; electricity = power units × tariff.
+- Machine-only cost = running hours × (depreciation/hour + maintenance/hour + consumables/hour). Labour is excluded and remains a separate actual cost head.
+- Cutting and polishing machine costs are calculated separately and then added to their respective production cost heads. Electricity remains separately identifiable to avoid including it twice in machine-only cost.
+- Legacy seeded cost/hour values are reference/demo values only; they are not used by the actual machine-cost calculator. New master rates default to zero and must be configured from factory records before use.
+- Until actual running hours and measured rates are captured for a machine/job, do not present a calculated machine cost as actual. Use a clearly labelled estimate and reconcile it to source expense/payment vouchers.
+
 ## Accounting entry
 - Debit Inventory - Finished Slabs for the allocated Slab costs excluding rejected Slabs.
 - Debit Inventory - Usable Remnants for allocated Remnant costs.
@@ -29,7 +39,7 @@
 - Credit Inventory - Raw Blocks for source Block book cost.
 - Credit Production Cost Clearing for actual cutting/machine, labour, polishing, consumables, electricity, other overheads and waste processing/disposal charges.
 
-The Production Cost Clearing credit represents the production cost absorption amount. Actual Worker-entered cost amounts are required before submission. Demo per-area rates are displayed as placeholders only and are not posted as actual costs. Machine hours and power units are not yet separately metered; entered amounts must be supported by factory records and reconciled to the source ledgers. Current Worker cost estimates still use configured demo per-area rates; they must be replaced/reconciled with measured machine hours, electricity, consumables and actual labour before production financials are treated as actual costs.
+The Production Cost Clearing credit represents the production cost absorption amount. Actual Worker-entered cost amounts are required before submission. Demo per-area rates are displayed as placeholders only and are not posted as actual costs. Machine Master rate fields and Worker job-level cutting/polishing hour capture are available. When both stage hours are entered, machine-only costs, electricity and power units are calculated from configured rates and included in the production approval snapshot. Source-voucher reconciliation remains pending. Entered amounts must be supported by factory records and reconciled to the source ledgers. Current Worker cost estimates still use configured demo per-area rates; they must be replaced/reconciled with measured machine hours, electricity, consumables and actual labour before production financials are treated as actual costs.
 
 ## Controls and limitations
 - A source Block must exist, be Reserved and have a positive recorded cost. If its stored book cost differs from the job snapshot, approval is blocked pending reconciliation.

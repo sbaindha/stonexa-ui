@@ -8,6 +8,7 @@ import { createProductionApproval } from "../productionApprovals";
 import Modal from "./Modal";
 import { PageHeading } from "./ui";
 import { isBlank, isPositiveNumber, isNonNegativeNumber, isNumberBelow, flagInvalid, fieldByLabel } from "../validation";
+import { calculateProductionMachineCosts, type MachineCostConfig } from "../machineCosting";
 
 export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpenTask:()=>void;onOpenModule:(p:Page)=>void;language:Language;role:Role}) {
   const [notice, setNotice] = useState("");
@@ -101,9 +102,9 @@ const EMPTY_PRODUCTION_COSTS: ProductionCostInputs = { cutting: "", labour: "", 
 export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language:Language}) {
   const hi = language === "hi";
   const [saved] = useState(() => {
-    const empty = { slabs: [] as Slab[], leftovers: [] as Leftover[], waste: [] as WasteEntry[], started: false, paused: false, completed: false, machine: "multi", blockCode: "BLK-2026-0012", operator: "", productionCosts: EMPTY_PRODUCTION_COSTS };
+    const empty = { slabs: [] as Slab[], leftovers: [] as Leftover[], waste: [] as WasteEntry[], started: false, paused: false, completed: false, machine: "multi", blockCode: "BLK-2026-0012", operator: "", cuttingHours: "", polishingHours: "", productionCosts: EMPTY_PRODUCTION_COSTS };
     try {
-      const raw = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "null") as { slabs?: unknown; leftovers?: unknown; waste?: unknown; started?: unknown; paused?: unknown; completed?: unknown; machine?: unknown; blockCode?: unknown; operator?: unknown; productionCosts?: unknown } | null;
+      const raw = JSON.parse(localStorage.getItem("stonexa-production-job-v1") ?? "null") as { slabs?: unknown; leftovers?: unknown; waste?: unknown; started?: unknown; paused?: unknown; completed?: unknown; machine?: unknown; blockCode?: unknown; operator?: unknown; productionCosts?: unknown; cuttingHours?: unknown; polishingHours?: unknown } | null;
       if (!raw || typeof raw !== "object") return empty;
       const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
       return {
@@ -122,6 +123,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         blockCode: typeof raw.blockCode === "string" && /^BLK-/.test(raw.blockCode) ? raw.blockCode : "BLK-2026-0012",
         operator: typeof raw.operator === "string" && raw.operator ? raw.operator : "",
         productionCosts: raw.productionCosts && typeof raw.productionCosts === "object" ? Object.fromEntries(Object.keys(EMPTY_PRODUCTION_COSTS).map(key => [key, typeof (raw.productionCosts as Record<string, unknown>)[key] === "string" ? (raw.productionCosts as Record<string, string>)[key] : ""])) as ProductionCostInputs : EMPTY_PRODUCTION_COSTS,
+        cuttingHours: typeof raw.cuttingHours === "string" ? raw.cuttingHours : "",
+        polishingHours: typeof raw.polishingHours === "string" ? raw.polishingHours : "",
       };
     } catch { return empty; }
   });
@@ -136,6 +139,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const [leftovers,setLeftovers] = useState<Leftover[]>(saved.leftovers);
   const [waste,setWaste] = useState<WasteEntry[]>(saved.waste);
   const [actualCosts,setActualCosts] = useState<ProductionCostInputs>(saved.productionCosts);
+  const [cuttingHours,setCuttingHours] = useState(saved.cuttingHours);
+  const [polishingHours,setPolishingHours] = useState(saved.polishingHours);
   const [lenFt,setLenFt] = useState(""); const [lenIn,setLenIn] = useState("");
   const [widFt,setWidFt] = useState(""); const [widIn,setWidIn] = useState("");
   const [saleableArea,setSaleableArea] = useState("");
@@ -157,8 +162,8 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   });
   const [purchaseRows] = useState(() => readStoredRowsOrSeed("stonexa-module-purchase-v1", (moduleDemo.purchase?.rows ?? []).map(r => [...r])));
   useEffect(()=>{
-    try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode, operator, productionCosts: actualCosts })); } catch { /* storage unavailable */ }
-  },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,operator,actualCosts]);
+    try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode, operator, productionCosts: actualCosts, cuttingHours, polishingHours })); } catch { /* storage unavailable */ }
+  },[slabs,leftovers,waste,started,paused,completed,machine,blockCode,operator,actualCosts,cuttingHours,polishingHours]);
   const locked = !started || paused || completed;
   const blockPurchaseDrafts = (() => { try { return JSON.parse(localStorage.getItem("stonexa-block-purchase-drafts-v1") ?? "[]") as unknown; } catch { return []; } })();
   const blockCost = blockCostFromBlockPurchaseDrafts(blockPurchaseDrafts, blockCode) || blockCostFromPurchase(purchaseRows, blockCode) || FALLBACK_BLOCK_COSTS[blockCode] || 0;
@@ -251,15 +256,18 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   };
   const submitProduction = () => {
     try {
+      if ((cuttingHours.trim() === "") !== (polishingHours.trim() === "")) throw new Error(hi ? "कटिंग और पॉलिशिंग दोनों के मशीन घंटे दर्ज करें, या दोनों खाली छोड़ें।" : "Enter both cutting and polishing machine hours, or leave both blank.");
+      if (cuttingHours.trim() !== "" && (!Number.isFinite(Number(cuttingHours)) || Number(cuttingHours) < 0 || !Number.isFinite(Number(polishingHours)) || Number(polishingHours) < 0)) throw new Error(hi ? "मशीन घंटे शून्य या उससे अधिक होने चाहिए।" : "Machine hours must be valid non-negative numbers.");
+      if (cuttingHours.trim() !== "" && (!cuttingMachineRow || !polishingMachineRow || Number(cuttingMachineRow.powerUnitsPerHour ?? 0) <= 0 || Number(polishingMachineRow.powerUnitsPerHour ?? 0) <= 0)) throw new Error(hi ? "Machine Master में दोनों मशीनों की बिजली खपत (यूनिट/घंटा) कॉन्फ़िगर करें।" : "Configure power consumption (units/hour) for both machines in Machine Master.");
       const costKeys = Object.keys(EMPTY_PRODUCTION_COSTS) as (keyof ProductionCostInputs)[];
-      const missingCost = costKeys.find(key => actualCosts[key].trim() === "" || !Number.isFinite(Number(actualCosts[key])) || Number(actualCosts[key]) < 0);
+      const missingCost = costKeys.find(key => effectiveActualCosts[key].trim() === "" || !Number.isFinite(Number(effectiveActualCosts[key])) || Number(effectiveActualCosts[key]) < 0);
       if (missingCost) throw new Error(hi ? "Approval से पहले सभी वास्तविक Production Cost heads भरें (शून्य भी दर्ज करें)।" : "Enter every actual production cost head before approval (enter 0 where not applicable).");
       const snapshot: ProductionApprovalSnapshot = {
         jobId: "JOB-2026-0048", batch: "BAT-2026-0048", blockCode, granite: blockGranite, machine, operator,
         slabs: slabs.map(s => ({ code: s.code, length: s.length, width: s.width, thickness: s.thickness, grade: s.grade, polishing: s.polishing, qc: s.qc, saleable: s.saleable })),
         leftovers: leftovers.map(l => ({ ...l })), waste: waste.map(w => ({ ...w })), blockCost,
         densityKgPerCft: graniteDensity,
-        processingCosts: { cutting: Number(actualCosts.cutting), labour: Number(actualCosts.labour), polishing: Number(actualCosts.polishing), consumable: Number(actualCosts.consumable), electricity: Number(actualCosts.electricity), other: Number(actualCosts.other), wastage: Number(actualCosts.wastage) },
+        processingCosts: { cutting: Number(effectiveActualCosts.cutting), labour: Number(effectiveActualCosts.labour), polishing: Number(effectiveActualCosts.polishing), consumable: Number(effectiveActualCosts.consumable), electricity: Number(effectiveActualCosts.electricity), other: Number(effectiveActualCosts.other), wastage: Number(effectiveActualCosts.wastage) },
         submittedAt: new Date().toISOString(),
       };
       if (!(snapshot.densityKgPerCft > 0)) throw new Error(hi ? `${blockGranite} के लिए Granite Master में verified Density (kg/cft) दर्ज करें।` : `Enter a verified Density (kg/cft) for ${blockGranite} in Granite Master before submitting production.`);
@@ -277,6 +285,26 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     { label: hi ? "वेस्ट" : "Waste", state: waste.length ? "done" : "" },
   ];
   const delBtn = (label: string, onClick: () => void) => <button type="button" className="wf-del" onClick={onClick} aria-label={`${hi ? "हटाएं" : "Delete"}: ${label}`}><Trash2 size={14}/></button>;
+  const machineRows = (() => { try { const raw = JSON.parse(localStorage.getItem("stonexa-master-records-v1") ?? "{}") as { machines?: unknown }; return Array.isArray(raw.machines) ? raw.machines.filter((r): r is Record<string, unknown> => !!r && typeof r === "object") : masterConfig.machines.seed; } catch { return masterConfig.machines.seed; } })();
+  const toMachineConfig = (row: Record<string, unknown>, category: "Cutting" | "Polishing"): MachineCostConfig => ({
+    code: String(row.code ?? ""), name: String(row.name ?? ""), category,
+    powerUnitsPerHour: Number(row.powerUnitsPerHour ?? 0), electricityRatePerUnit: Number(row.electricityRatePerUnit ?? 0),
+    depreciationPerHour: Number(row.depreciationPerHour ?? 0), maintenancePerHour: Number(row.maintenancePerHour ?? 0),
+    consumablesPerHour: Number(row.consumablesPerHour ?? 0), labourIncluded: false,
+  });
+  const cuttingMachineRow = machineRows.find(row => String(row.category ?? "").toLowerCase().includes("cutting") && String(row.type ?? "").toLowerCase().startsWith(machine === "single" ? "single" : "multi")) ?? machineRows.find(row => String(row.category ?? "").toLowerCase().includes("cutting"));
+  const polishingMachineRow = machineRows.find(row => String(row.category ?? "").toLowerCase().includes("polishing"));
+  const machineHoursEntered = cuttingHours.trim() !== "" && polishingHours.trim() !== "";
+  const machineCostResult = machineHoursEntered && cuttingMachineRow && polishingMachineRow
+    ? calculateProductionMachineCosts({ config: toMachineConfig(cuttingMachineRow, "Cutting"), hours: Number(cuttingHours) }, { config: toMachineConfig(polishingMachineRow, "Polishing"), hours: Number(polishingHours) })
+    : null;
+  const effectiveActualCosts: ProductionCostInputs = machineCostResult ? {
+    ...actualCosts,
+    cutting: machineCostResult.cutting.machineCost.toFixed(2),
+    polishing: machineCostResult.polishing.machineCost.toFixed(2),
+    electricity: machineCostResult.totalElectricity.toFixed(2),
+    consumable: "0",
+  } : actualCosts;
   const actualCostFields: { key: keyof ProductionCostInputs; en: string; hi: string; estimate: number }[] = [
     { key: "cutting", en: "Cutting / machine", hi: "कटिंग / मशीन", estimate: jobCost.cutting },
     { key: "labour", en: "Labour", hi: "श्रम", estimate: jobCost.labour },
@@ -286,7 +314,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
     { key: "other", en: "Other overhead", hi: "अन्य खर्च", estimate: 0 },
     { key: "wastage", en: "Waste processing / disposal", hi: "वेस्ट प्रोसेसिंग / निस्तारण", estimate: jobCost.wastage },
   ];
-  const actualCostTotal = actualCostFields.reduce((sum, field) => sum + (Number(actualCosts[field.key]) || 0), 0);
+  const actualCostTotal = actualCostFields.reduce((sum, field) => sum + (Number(effectiveActualCosts[field.key]) || 0), 0);
   return <div className="task-detail-page">
     <button className="back-link" onClick={onBack}>← {t.back}</button>
     <PageHeading icon={<Factory size={14}/>} eyebrow="PRODUCTION / CUTTING" title={t.taskTitle} subtitle={t.taskSub}><span className={`status-pill ${completed || (started && !paused) ? "running" : "pending"}`}>{completed ? t.completed : paused ? (hi ? "रुका हुआ" : "Paused") : started ? t.running : t.pendingStatus}</span></PageHeading>
@@ -310,7 +338,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
         <form className="wf-form" onSubmit={addWaste}><label>{hi ? "मात्रा (kg)" : "Qty (kg)"}<input type="number" min="0.01" step="any" value={wasteQty} disabled={locked} placeholder="25" onChange={e=>setWasteQty(e.target.value)} required/></label><label>{hi ? "कारण" : "Reason"}<select value={wasteReason} disabled={locked} onChange={e=>setWasteReason(e.target.value)}><option value="Trimming">{hi ? "कटाई अपशिष्ट" : "Trimming"}</option><option value="Damage">{hi ? "क्षति" : "Damage"}</option><option value="Off-size">{hi ? "छोटा टुकड़ा" : "Off-size"}</option></select></label><button type="submit" className="secondary-btn" disabled={locked}><Plus size={14}/>{hi ? "जोड़ें" : "Add"}</button></form>
         {waste.length > 0 && <div className="wf-list">{waste.map((w,i)=><div className="wf-row" key={i}><b>{w.qty} kg</b><span>{w.reason}</span>{delBtn(w.qty, ()=>setWaste(old=>old.filter((_,k)=>k!==i)))}</div>)}</div>}
       </div>
-      <div className="wf-section"><h3>{hi ? "वास्तविक उत्पादन लागत (₹)" : "Actual Production Costs (₹)"}</h3><p className="wf-hint">{hi ? "अनुमानित राशि केवल संकेत है। Supervisor approval से पहले वास्तविक खर्च दर्ज करें; लागू न होने पर 0 लिखें।" : "Placeholders are estimates only. Enter actual incurred amounts before supervisor approval; enter 0 when not applicable."}</p><div className="wf-form">{actualCostFields.map(field=><label key={field.key}>{hi ? field.hi : field.en}<input type="number" min="0" step="0.01" inputMode="decimal" value={actualCosts[field.key]} disabled={locked} placeholder={(hi ? "अनुमान: " : "Estimate: ") + field.estimate.toFixed(2)} onChange={e=>setActualCosts(old=>({...old,[field.key]:e.target.value}))} required/></label>)}</div><div className="wf-hint">{hi ? "दर्ज वास्तविक processing cost" : "Entered actual processing cost"}: <b>₹{actualCostTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div></div>
+      <div className="wf-section"><h3>{hi ? "मशीन रनिंग आवर्स" : "Machine Running Hours"}</h3><p className="wf-hint">{hi ? "कटिंग और पॉलिशिंग के घंटे अलग दर्ज करें। मशीन मास्टर की दरों से बिजली, मूल्यह्रास, मेंटेनेंस और consumables की गणना होगी।" : "Enter cutting and polishing hours separately. Machine Master rates calculate electricity, depreciation, maintenance and consumables."}</p><div className="wf-form"><label>{hi ? "कटिंग मशीन घंटे" : "Cutting machine hours"}<input type="number" min="0" step="0.01" value={cuttingHours} disabled={locked} onChange={e=>setCuttingHours(e.target.value)} placeholder="e.g. 5.5"/></label><label>{hi ? "पॉलिशिंग मशीन घंटे" : "Polishing machine hours"}<input type="number" min="0" step="0.01" value={polishingHours} disabled={locked} onChange={e=>setPolishingHours(e.target.value)} placeholder="e.g. 4"/></label></div>{machineCostResult && <div className="wf-hint">{hi ? "मशीन गणना" : "Machine calculation"}: {hi ? "कटिंग" : "Cutting"} ₹{machineCostResult.cutting.machineCost.toFixed(2)} · {hi ? "पॉलिशिंग" : "Polishing"} ₹{machineCostResult.polishing.machineCost.toFixed(2)} · {hi ? "बिजली" : "Electricity"} ₹{machineCostResult.totalElectricity.toFixed(2)} · {hi ? "यूनिट" : "Units"} {machineCostResult.totalPowerUnits.toFixed(2)}</div>}</div><div className="wf-section"><h3>{hi ? "वास्तविक उत्पादन लागत (₹)" : "Actual Production Costs (₹)"}</h3><p className="wf-hint">{hi ? "अनुमानित राशि केवल संकेत है। Supervisor approval से पहले वास्तविक खर्च दर्ज करें; लागू न होने पर 0 लिखें।" : "Placeholders are estimates only. Enter actual incurred amounts before supervisor approval; enter 0 when not applicable."}</p><div className="wf-form">{actualCostFields.map(field=><label key={field.key}>{hi ? field.hi : field.en}<input type="number" min="0" step="0.01" inputMode="decimal" value={machineCostResult && ["cutting","polishing","electricity","consumable"].includes(field.key) ? effectiveActualCosts[field.key] : actualCosts[field.key]} disabled={locked || (!!machineCostResult && ["cutting","polishing","electricity","consumable"].includes(field.key))} placeholder={(hi ? "अनुमान: " : "Estimate: ") + field.estimate.toFixed(2)} onChange={e=>setActualCosts(old=>({...old,[field.key]:e.target.value}))} required/></label>)}</div><div className="wf-hint">{hi ? "दर्ज वास्तविक processing cost" : "Entered actual processing cost"}: <b>₹{actualCostTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b></div></div>
       <div className="wf-summary"><div><small>{t.producedSlabs}</small><b>{slabs.length}</b></div><div><small>{hi ? "कुल क्षेत्र (sq.ft)" : "Total area (sq.ft)"}</small><b>{totalArea.toFixed(2)}</b></div><div><small>{hi ? "बचा हिस्सा" : "Leftover entries"}</small><b>{leftovers.length}</b></div><div><small>{hi ? "वेस्ट (kg)" : "Waste (kg)"}</small><b>{totalWasteKg}</b></div><div><small>{hi ? "ब्लॉक लागत" : "Block cost"}</small><b>₹{blockCost.toLocaleString("en-IN")}</b></div><div><small>{hi ? "अनुमानित प्रति स्लैब लागत" : "Estimated cost per slab"}</small><b>₹{(slabs.length ? Math.round(jobCost.total / slabs.length) : 0).toLocaleString("en-IN")}</b></div><div><small>{hi ? "अनुमानित लागत / वर्ग फुट" : "Estimated cost / sq.ft"}</small><b>₹{Math.round(jobCost.perSqFt).toLocaleString("en-IN")}</b></div></div>
       {message && <div className="success-message" role="status"><Check size={16}/>{message}</div>}
       <div className="task-actions"><button className="primary-btn large" onClick={startProduction} disabled={started || completed}><Play size={17}/>{completed ? t.completed : started ? t.running : t.start}</button>{started && !completed && (paused ? <button className="secondary-btn large" onClick={()=>{setPaused(false); logActivity(blockCode, "cutting resumed"); setMessage(hi ? "कटिंग फिर शुरू हुई।" : "Cutting resumed.");}}>{hi ? "फिर शुरू करें" : "Resume"}</button> : <button className="secondary-btn large" onClick={()=>{setPaused(true); logActivity(blockCode, "cutting paused"); setMessage(hi ? "कटिंग रोकी गई।" : "Cutting paused.");}}>{hi ? "रोकें" : "Pause"}</button>)}<button className="secondary-btn large" onClick={submitProduction} disabled={!started || paused || completed || slabs.length===0}>{hi ? "अनुमोदन के लिए भेजें" : "Submit for approval"}</button><button className="secondary-btn large" onClick={()=>setMessage(started ? t.progressSaved : t.startFirst)}>{t.save}</button></div>
