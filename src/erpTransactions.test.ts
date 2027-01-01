@@ -126,6 +126,25 @@ describe('ERP transaction primitives', () => {
     expect(readInventoryMovements(s).map(row => [row.movement, row.quantity])).toEqual([["ADJUST", 1]]);
   });
 
+  it("rejects a stock adjustment without changing inventory", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-12", itemId: "SLB-12", reason: "Damage", quantityChange: -1, unit: "pc" as const, date: "01 Jan 2027" };
+    const adjustments = [["ADJ-12", "01 Jan 2027", "SLB-12", "Damage", "-1 pc", "Pending"]];
+    const approvals = [{ id: "APR-12", type: "Stock adjustment", entity: "ADJ-12", detail: "Damage", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryAdjustment: snapshot }];
+    s.setItem("stonexa-module-stockAdjustment-v1", JSON.stringify(adjustments));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    decideStockAdjustment(s, snapshot, approvals, "Rejected");
+    expect(JSON.parse(s.getItem("stonexa-module-stockAdjustment-v1") || "[]")[0][5]).toBe("Rejected");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Rejected");
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
+  it("rejects stock adjustment quantities other than exactly one piece", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-14", itemId: "SLB-14", reason: "Count", quantityChange: -2, unit: "pc" as const, date: "01 Jan 2027" };
+    expect(() => decideStockAdjustment(s, snapshot, [], "Approved")).toThrow(/exactly 1 pc/i);
+  });
+
   it("fails closed when a positive adjustment does not restore an Adjusted Out item", () => {
     const s = storage();
     const snapshot = { adjustmentId: "ADJ-11", itemId: "SLB-11", reason: "Count correction", quantityChange: 1, unit: "pc" as const, date: "01 Jan 2027" };
