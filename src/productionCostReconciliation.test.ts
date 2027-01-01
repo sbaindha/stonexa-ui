@@ -75,9 +75,35 @@ describe("production source voucher reconciliation", () => {
     expect(() => reconcileProductionCostVouchers(s, "JOB-3", [
       { voucherJournalId: source.id, account: "Labour Expense", amount: 25 },
     ])).toThrow(/cannot exceed/);
-    reconcileProductionCostVouchers(s, "JOB-3", [{ voucherJournalId: source.id, account: "Labour Expense", amount: 20 }]);
+    const first = reconcileProductionCostVouchers(s, "JOB-3", [{ voucherJournalId: source.id, account: "Labour Expense", amount: 10 }]);
+    expect(first.remainingClearingCredit).toBe(10);
+    const second = reconcileProductionCostVouchers(s, "JOB-3", [{ voucherJournalId: source.id, account: "Labour Expense", amount: 10 }]);
+    expect(second.remainingClearingCredit).toBe(0);
     expect(() => reconcileProductionCostVouchers(s, "JOB-3", [
-      { voucherJournalId: source.id, account: "Labour Expense", amount: 5 },
-    ])).toThrow(/already been reconciled/);
+      { voucherJournalId: source.id, account: "Labour Expense", amount: 1 },
+    ])).toThrow(/no remaining credit/);
+  });
+
+  it("prevents the same source voucher debit from being allocated to a second production job", () => {
+    const s = storage();
+    for (const jobId of ["JOB-A", "JOB-B"]) post(s, {
+      sourceId: `${jobId}:PRODUCTION-COMPLETION`, sourceModule: "production", type: "PRODUCTION_COMPLETION", date,
+      description: `Production completion ${jobId}`, lines: [
+        { account: "Inventory - Finished Slabs", debit: 100, credit: 0 },
+        { account: "Inventory - Raw Blocks", debit: 0, credit: 50 },
+        { account: "Production Cost Clearing", debit: 0, credit: 50 },
+      ],
+    });
+    const source = createJournalEntry({ sourceId: "EXP-SHARED", sourceModule: "accounting", type: "EXPENSE", date,
+      description: "Shared labour bill", lines: [{ account: "Labour Expense", debit: 30, credit: 0 }, { account: "Cash / Bank", debit: 0, credit: 30 }] });
+    postJournalEntry(s, source);
+    reconcileProductionCostVouchers(s, "JOB-A", [{ voucherJournalId: source.id, account: "Labour Expense", amount: 20 }]);
+    expect(() => reconcileProductionCostVouchers(s, "JOB-B", [
+      { voucherJournalId: source.id, account: "Labour Expense", amount: 15 },
+    ])).toThrow(/remaining debit/);
+    const allowed = reconcileProductionCostVouchers(s, "JOB-B", [
+      { voucherJournalId: source.id, account: "Labour Expense", amount: 10 },
+    ]);
+    expect(allowed.reconciledAmount).toBe(10);
   });
 });
