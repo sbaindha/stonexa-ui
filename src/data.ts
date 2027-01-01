@@ -529,10 +529,13 @@ export function computeYield(producedArea: number, leftoverArea: number, wasteKg
 }
 
 export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
-  return Math.round(rows.filter(r => r[5] === "Available").reduce((sum, r) => {
-    const nums = (r[3] ?? "").match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
-    return sum + (nums.length >= 2 ? nums[0] * nums[1] : 0);
-  }, 0) * ratePerSqFt);
+  const total = rows.filter(r => r[5] === "Available").reduce((sum, r) => {
+    const storedCost = parseFloat((r[11] ?? "").replace(/[^0-9.-]/g, ""));
+    if (r[11] && Number.isFinite(storedCost) && storedCost >= 0) return sum + storedCost;
+    const nums = (r[3] ?? "").match(/\\d+(?:\\.\\d+)?/g)?.map(Number) ?? [];
+    return sum + (nums.length >= 2 ? nums[0] * nums[1] * ratePerSqFt : 0);
+  }, 0);
+  return Math.round((total + Number.EPSILON) * 100) / 100;
 }
 
 // ---- v0.6 approvals + granular permissions ----
