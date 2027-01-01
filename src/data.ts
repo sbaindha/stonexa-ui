@@ -379,6 +379,28 @@ export function applyPolishingDone(rows: string[][], slabRef: string): string[][
   return rows.map(r => r[0] === id ? [r[0], r[1], "Polished · Rack A1", r[3] ?? "—", r[4] ?? "—", r[5] ?? "Available", ...r.slice(6)] : r);
 }
 
+/** Merge production outputs without deleting unrelated inventory or overwriting posted QC/cost facts. */
+export function mergeProductionSlabInventoryRows(existingRows: string[][], producedRows: string[][]): string[][] {
+  const rows = existingRows.map(row => [...row]);
+  for (const produced of producedRows) {
+    const index = rows.findIndex(row => row[0] === produced[0]);
+    if (index < 0) { rows.push([...produced]); continue; }
+    if (rows[index][5] === "Dispatched") continue;
+    const merged = [...produced];
+    if (rows[index][5] !== "QC Pending" && produced[5] === "QC Pending") merged[5] = rows[index][5];
+    const storedCost = parseFloat((rows[index][11] ?? "").replace(/[^0-9.]/g, ""));
+    if (storedCost > 0) { merged[11] = rows[index][11]; merged[12] = rows[index][12] ?? merged[12]; }
+    rows[index] = merged;
+  }
+  return rows;
+}
+
+/** Add only new production remnants; never delete or overwrite existing yard items. */
+export function mergeProductionRemnantRows(existingRows: string[][], producedRows: string[][]): string[][] {
+  const rows = existingRows.map(row => [...row]);
+  for (const produced of producedRows) if (!rows.some(row => row[0] === produced[0])) rows.push([...produced]);
+  return rows;
+}
 export function dispatchSlabsForQty(rows: string[][], qtySqFt: number): string[][] {
   let remaining = qtySqFt;
   return rows.map(r => {
