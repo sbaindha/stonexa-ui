@@ -1,4 +1,4 @@
-# Stonexa ERP — Change History PR #26–#61
+# Stonexa ERP — Change History PR #26–#63
 
 Concise index of material merged work. The original PR #44 was superseded by PR #60 and is not part of the merged baseline.
 
@@ -22,7 +22,7 @@ Concise index of material merged work. The original PR #44 was superseded by PR 
 | #41 | Payroll reversal | Added safe reversal of paid payroll with gross, deductions and net-pay accounting. |
 | #42 | Sales receipts | Captured actual payment date, mode and reference for paid invoices and receipt reversals. |
 | #43 | Document numbering | Corrected historical document years and repaired duplicate numbers within series/year. |
-| #44 | Sales invoice UX | **Open PR, not merged:** clarifies that entered invoice amount is taxable amount before GST. |
+| #44 | Sales invoice UX | Superseded by PR #60; not merged separately. |
 | #45 | Sales GST | Fixed GST aggregation when a pending invoice is first issued, avoiding missed or repeated aggregation. |
 | #46 | Payroll precision | Preserved paise in payroll voucher/reversal amounts and tightened journal mapping tolerance. |
 | #47 | Expense reversal | Preserved paise in expense reversal vouchers. |
@@ -40,11 +40,13 @@ Concise index of material merged work. The original PR #44 was superseded by PR 
 | #59 | Documentation | Synchronized current-state, roadmap and consolidated change history after print/PDF work. |
 | #60 | Sales invoice UX | Clarified that invoice input is taxable value before GST; superseded stale PR #44 with a current-main implementation. |
 | #61 | Inventory approvals | Linked stock transfer and one-piece negative write-off approvals to actual inventory, movements and register status with rollback-protected local commits. |
+| #62 | Documentation | Synchronized current-state, roadmap and testing evidence after stock transfer approval work. |
+| #63 | Inventory | Added approval-based +1 new Block/Slab creation, unique-ID validation, inbound movement posting and Pending Inspection/QC Pending safeguards; retained -1 write-off. |
 
 ## Verification and limitations
-- PRs #26–#43, #45–#61 are merged; the original PR #44 was superseded by PR #60.
-- PR #61 merge commit: `d2d56a1b85f4d7d213b478fa1ea559b334cd761e`.
-- PR #61 branch CI, Source ZIP and PR deployment completed successfully before merge; 302 tests, typecheck, lint and build passed.
-- Main post-merge CI and GitHub Pages deployment for PR #61 were still running when this document was prepared; verify their final results in GitHub Actions.
+- PRs #26–#43 and #45–#63 are merged; the original PR #44 was superseded by PR #60.
+- PR #63 merge commit: `84d499819691ba64af5231fd74de5fa10c994e90`.
+- PR #63 branch CI, Source ZIP and PR deployment passed; typecheck, 305 tests, lint and build passed.
+- Main post-merge CI and GitHub Pages deployment for PR #63 were queued when this document was prepared; verify their final outcomes in GitHub Actions.
 - Print actions and styles are implemented for the listed areas. Browser Print Preview / Save as PDF visual verification across browsers and long multi-page data remains a manual check.
 - Browser-local data and workflows are not equivalent to a server-backed multi-user ERP.
