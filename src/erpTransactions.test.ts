@@ -34,6 +34,34 @@ describe('ERP transaction primitives', () => {
     expect(reversal.lines).toEqual([{ account: 'Inventory', debit: 0, credit: 100 }, { account: 'Accounts Payable - Supplier A', debit: 100, credit: 0 }]);
     expect(verifyJournalBalance([original, reversal]).integrityIssues).toEqual([]);
   });
+  it('rejects a second journal reversal of the same original entry, even with a different voucher reference', () => {
+    const s = storage();
+    const original = createJournalEntry({
+      sourceId: 'BILL-ORIGINAL-1', sourceModule: 'purchase', type: 'SUPPLIER_BILL',
+      date: '2026-12-29', description: 'Supplier bill',
+      lines: [{ account: 'Inventory', debit: 500, credit: 0 }, { account: 'Accounts Payable', debit: 0, credit: 500 }],
+    });
+    expect(postJournalEntry(s, original)).toMatchObject({ ok: true, duplicate: false });
+    const firstReversal = createLinkedReversalJournalEntry(original, 'RV-2026-0001', 'First reversal');
+    expect(postJournalEntry(s, firstReversal)).toMatchObject({ ok: true, duplicate: false });
+    const secondReversal = createLinkedReversalJournalEntry(original, 'RV-2026-0002', 'Second reversal');
+    expect(postJournalEntry(s, secondReversal)).toMatchObject({ ok: false, duplicate: true });
+    expect(readJournal(s)).toHaveLength(2);
+  });
+
+  it('rejects duplicate reversals in atomic multi-entry journal posting', () => {
+    const s = storage();
+    const original = createJournalEntry({
+      sourceId: 'BILL-ORIGINAL-2', sourceModule: 'purchase', type: 'SUPPLIER_BILL',
+      date: '2026-12-29', description: 'Supplier bill',
+      lines: [{ account: 'Inventory', debit: 250, credit: 0 }, { account: 'Accounts Payable', debit: 0, credit: 250 }],
+    });
+    const first = createLinkedReversalJournalEntry(original, 'RV-2026-0011', 'First reversal');
+    const second = createLinkedReversalJournalEntry(original, 'RV-2026-0012', 'Second reversal');
+    expect(() => postJournalEntriesWithChanges(s, [original, first, second], {}, 'test.batch', original.sourceId)).toThrow(/duplicate journal posting/i);
+    expect(readJournal(s)).toHaveLength(0);
+  });
+
   it('atomically posts invoice and receipt journals with their module registers', () => {
     const s = storage();
     const invoice = createJournalEntry({
