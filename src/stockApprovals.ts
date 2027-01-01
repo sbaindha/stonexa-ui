@@ -17,7 +17,7 @@ export function processStockApproval(storage: Storage, approvalId: string, statu
   const approvals = JSON.parse(storage.getItem(APPROVAL_KEY) ?? "[]") as Approval[];
   const approval = approvals.find(row => row.id === approvalId);
   if (!approval || approval.status !== "Pending") throw new Error("This approval is no longer pending.");
-  if (!approval.payload) throw new Error("This approval has no stock transaction payload.");
+  if (!approval.payload || approval.payload.page === "production") throw new Error("This approval does not contain a stock transfer or adjustment payload.");
   if (status === "Rejected") {
     const key = approval.payload.page === "stockTransfer" ? "stonexa-module-stockTransfer-v1" : "stonexa-module-stockAdjustment-v1";
     const rows = readRows(storage, key, []);
