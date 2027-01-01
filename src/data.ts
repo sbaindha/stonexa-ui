@@ -195,6 +195,10 @@ export function isStoredRowsPayload(value: unknown): value is string[][] {
   return Array.isArray(value) && value.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"));
 }
 
+export function hasStoredRowsConflict(currentRaw: string | null, baselineRaw: string | null, localRows: string[][]): boolean {
+  return currentRaw !== JSON.stringify(localRows) && currentRaw !== baselineRaw;
+}
+
 export function readStoredRows(key: string): string[][] {
   try {
     const raw = localStorage.getItem(key);

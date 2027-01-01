@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, isDownstreamLockedRecord, isStoredRowsPayload, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, isDownstreamLockedRecord, isStoredRowsPayload, hasStoredRowsConflict, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -170,6 +170,11 @@ describe("v0.6 costing + permissions", () => {
     expect(stockValuation(rows, 100)).toBe(5000);
     expect(stockValuation([["SLB-COST", "G", "F", "10 × 5 ft", "18 mm", "Available", "BLK-1", "B1", "Manual", "A", "Rack A1", "₹1,234.56", "₹24.6912"]])).toBe(1234.56);
     expect(stockValuation([["SLB-COST", "G", "F", "10 × 5 ft", "18 mm", "Available", "BLK-1", "B1", "Manual", "A", "Rack A1", "not-set", "₹80"]])).toBe(4000);
+  });
+  it("detects cross-tab changes without flagging our own committed state", () => {
+    expect(hasStoredRowsConflict(null, null, [["LOCAL"]])).toBe(false);
+    expect(hasStoredRowsConflict('[["REMOTE"]]', '[["LOCAL"]]', [["LOCAL"]])).toBe(true);
+    expect(hasStoredRowsConflict('[["REMOTE"]]', '[["LOCAL"]]', [["REMOTE"]])).toBe(false);
   });
   it("accepts only well-formed string-row storage payloads", () => {
     expect(isStoredRowsPayload([])).toBe(true);

@@ -14,7 +14,7 @@ import { CreditorLedger } from "./CreditorLedger";
 import { AuditTrail } from "./AuditTrail";
 import { BackupPanel } from "./BackupPanel";
 import { journalEntryForVoucher, commitJournalEntryWithChanges, commitStorageTransaction, commitInventoryMovementsWithChanges, type StockTransferSnapshot, type StockAdjustmentSnapshot } from "../erpTransactions";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, isDownstreamLockedRecord, isStoredRowsPayload, compareCell, createApproval, createApprovalWithChanges, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, normalizeSlabRow, canDo, isDownstreamLockedRecord, isStoredRowsPayload, hasStoredRowsConflict, compareCell, createApproval, createApprovalWithChanges, planSlabDispatch, slabDispatchCriteriaForOrder, dispatchRowForSale, paymentApprovalFor, billRowForPurchase, ledgerRowForVoucher, voucherRowForInvoice, invoiceTaxAmounts, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, downloadCsv, logActivity, metricValueFor, moduleDemo, readActivity, readStoredRowsOrSeed, stockValuation, upsertRowById, writeStoredRows, yardRowFromPurchase, yardRowPreservingStatus } from "../data";
 
 export const descriptions: Partial<Record<Page,[string,string]>> = {
     purchase:["Create purchase orders, receive granite blocks and track supplier bills.","परचेज ऑर्डर, ग्रेनाइट ब्लॉक की आवक और सप्लायर बिल देखें।"],
@@ -134,7 +134,28 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
       return !isStoredRowsPayload(parsed);
     } catch { return true; }
   });
-  useEffect(()=>{ if (storageWarning) return; setStorageWarning(!writeStoredRows(storageKey, localRows)); },[localRows,storageKey,storageWarning]);
+  const [storageBaseline, setStorageBaseline] = useState<string | null>(() => {
+    try { return localStorage.getItem(storageKey); } catch { return null; }
+  });
+  const [storageConflict, setStorageConflict] = useState(false);
+  useEffect(() => {
+    if (storageWarning || storageConflict) return;
+    try {
+      const current = localStorage.getItem(storageKey);
+      const serialized = JSON.stringify(localRows);
+      if (current === serialized) { if (storageBaseline !== current) setStorageBaseline(current); return; }
+      if (hasStoredRowsConflict(current, storageBaseline, localRows)) { setStorageConflict(true); return; }
+      if (!writeStoredRows(storageKey, localRows)) { setStorageWarning(true); return; }
+      setStorageBaseline(serialized);
+    } catch { setStorageWarning(true); }
+  }, [localRows, storageKey, storageWarning, storageConflict, storageBaseline]);
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === storageKey && event.newValue !== JSON.stringify(localRows)) setStorageConflict(true);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [storageKey, localRows]);
   const columns = demo?.columns || ["ID","NAME","DETAILS","STATUS"];
   const [statusFilter,setStatusFilter] = useState(savedFilters.s);
   const [viewIdx,setViewIdx] = useState<number|null>(null);
@@ -178,7 +199,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const openEdit = (idx:number) => { if (!canDo(role, page, "edit")) return; setEditIdx(idx); setFormValues(columns.map((_,j) => localRows[idx]?.[j] ?? "")); setFormOpen(true); };
   const saveForm = (e:FormEvent) => {
     e.preventDefault();
-    if (storageWarning) { setNotice(isHindi ? "Stored data सुरक्षित रूप से पढ़ा/सेव नहीं हो पाया। पहले backup recover करें; कोई बदलाव सेव नहीं किया गया।" : "Stored data could not be read or saved safely. Recover the backup before editing; no changes were saved."); return; }
+    if (storageWarning || storageConflict) { setNotice(isHindi ? "Storage recovery या दूसरे tab का conflict बाकी है। पहले latest data reload करें; कोई बदलाव सेव नहीं किया गया।" : "Storage recovery or a change from another tab is pending. Reload the latest data before editing; no changes were saved."); return; }
     if (!canDo(role, page, editIdx === null ? "add" : "edit")) { setNotice(isHindi ? "इस कार्रवाई की अनुमति नहीं है।" : "You do not have permission to perform this action."); return; }
     const vals = formValues.map(v => sanitizeText(v));
     if (page === "blockCosting") { const computed = blockCostingComputed(vals); vals[8] = computed.total; vals[10] = computed.perSqFt; }
@@ -624,7 +645,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
     logActivity(vals[0] || page, editIdx === null ? "created" : "edited");
     setFormOpen(false); setNotice((isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.") + extraNotice); showToast(isHindi ? "रिकॉर्ड सेव हो गया।" : "Record saved.");
   };
-  const removeRow = (idx:number) => { if (storageWarning) { setNotice(isHindi ? "Storage backup/recovery लंबित है। अभी record delete नहीं कर सकते।" : "Storage backup recovery is pending. Records cannot be deleted yet."); setConfirmRow(null); return; } if (!canDo(role, page, "delete")) { setNotice(isHindi ? "इस रिकॉर्ड को हटाने की अनुमति नहीं है।" : "This record cannot be deleted with the current permissions."); setConfirmRow(null); return; } const target = localRows[idx] ?? []; if (isDownstreamLockedRecord(page, target)) { setNotice(isHindi ? "यह रिकॉर्ड Stock/Accounting पर असर डाल चुका है; इसे सीधे delete नहीं कर सकते। Reversal/return प्रक्रिया अपनाएँ।" : "This record already affects stock or accounting and cannot be deleted directly. Use a reversal/return process."); setConfirmRow(null); return; } logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setPageNum(current => Math.max(1, Math.min(current, Math.ceil(Math.max(0, indexed.length - 1) / pageSize) || 1))); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); showToast(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
+  const removeRow = (idx:number) => { if (storageWarning || storageConflict) { setNotice(isHindi ? "Storage recovery या दूसरे tab का conflict बाकी है। अभी record delete नहीं कर सकते।" : "Storage recovery or a change from another tab is pending. Records cannot be deleted yet."); setConfirmRow(null); return; } if (!canDo(role, page, "delete")) { setNotice(isHindi ? "इस रिकॉर्ड को हटाने की अनुमति नहीं है।" : "This record cannot be deleted with the current permissions."); setConfirmRow(null); return; } const target = localRows[idx] ?? []; if (isDownstreamLockedRecord(page, target)) { setNotice(isHindi ? "यह रिकॉर्ड Stock/Accounting पर असर डाल चुका है; इसे सीधे delete नहीं कर सकते। Reversal/return प्रक्रिया अपनाएँ।" : "This record already affects stock or accounting and cannot be deleted directly. Use a reversal/return process."); setConfirmRow(null); return; } logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setPageNum(current => Math.max(1, Math.min(current, Math.ceil(Math.max(0, indexed.length - 1) / pageSize) || 1))); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); showToast(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
   
   if (page === "purchase") return <BlockPurchaseWorkspace language={language} role={role} />;
   if (page === "ledger" || page === "supplierBills") return <CreditorLedger language={language} />;
@@ -633,12 +654,32 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   
   const statIcon = (label: string) => { const s = label.toLowerCase(); if (s.includes("pending")) return <Clock size={17}/>; if (/(paid|completed|received|approved)/.test(s)) return <CheckCircle2 size={17}/>; if (/(available|stock|blocks|slabs)/.test(s)) return <Boxes size={17}/>; if (/(orders|jobs|batches)/.test(s)) return <ClipboardList size={17}/>; return <Activity size={17}/>; };
   const YardMap = () => { const locIdx = columns.findIndex(c => /YARD/i.test(c)); if (locIdx < 0 || statusColIdx < 0) return null; const groups = new Map<string, string[][]>(); rows.forEach(r => { const k = String(r[locIdx] ?? "—"); groups.set(k, [...(groups.get(k) ?? []), r]); }); return <div className="yard-map">{[...groups.entries()].map(([loc, rs]) => <div key={loc} className="yard-bay"><b>{loc}</b><div className="yard-chips">{rs.map(r => <span key={String(r[0])} className={`yard-chip ${/available/i.test(String(r[statusColIdx] ?? "")) ? "is-available" : /reserved/i.test(String(r[statusColIdx] ?? "")) ? "is-reserved" : ""}`}>{String(r[0] ?? "")}</span>)}</div></div>)}</div>; };
+  const reloadLatest = () => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      let rows: string[][];
+      if (raw === null) rows = (demo?.rows || []).map(row => [...row]);
+      else {
+        const parsed: unknown = JSON.parse(raw);
+        if (!isStoredRowsPayload(parsed)) { setStorageWarning(true); return; }
+        rows = parsed;
+      }
+      setLocalRows(rows);
+      setStorageBaseline(raw);
+      setStorageWarning(false);
+      setStorageConflict(false);
+      setNotice(isHindi ? "Latest data reload हुआ। इस tab के unsaved बदलाव हट गए।" : "Latest data reloaded. Unsaved changes in this tab were discarded.");
+    } catch {
+      setStorageWarning(true);
+      setNotice(isHindi ? "Latest data पढ़ा नहीं जा सका। Backup सुरक्षित रखा गया है।" : "Latest data could not be read. The backup has been preserved.");
+    }
+  };
   return <div className="module-workspace" key={page}>
     <PageHeading icon={<Factory size={14}/>} eyebrow={isHindi ? "वर्कस्पेस" : "Workspace"} title={title} subtitle={isHindi ? desc[1] : desc[0]}><button className="primary-btn" onClick={openAdd} disabled={!canDo(role, page, "add")}>＋ {isHindi ? "नया जोड़ें" : (demo?.action || "Add new")}</button></PageHeading>
     <div className="module-stat-grid">{metrics.map((label, i) => <StatCard key={`${page}-${label}`} label={isHindi ? (metricHi[label] || label) : label} icon={statIcon(label)} tone={(["blue", "green", "amber"] as const)[i] ?? "blue"} value={demo ? metricValue(label) : "—"} />)}</div>
     {((page as string) === "purchase" || page === "blockYard") && <section className="module-workflow-guide" aria-label={isHindi ? "कार्य प्रक्रिया" : "Workflow guide"}><div className="module-workflow-guide-head"><div><span className="module-guide-kicker">{isHindi ? "कार्य प्रक्रिया" : "WORKFLOW GUIDE"}</span><h2>{(page as string) === "purchase" ? (isHindi ? "खरीद से ब्लॉक आवक तक" : "Purchase to block inward") : (isHindi ? "ब्लॉक यार्ड नियंत्रण" : "Block yard control")}</h2></div><span className="module-guide-note">{isHindi ? "UI मार्गदर्शन" : "UI guidance"}</span></div><ol>{((page as string) === "purchase" ? (isHindi ? ["PO नंबर और सप्लायर दर्ज करें","ग्रेनाइट प्रकार, मात्रा और लैंडेड लागत भरें","Received होने पर ब्लॉक यार्ड में आवक जाँचें"] : ["Enter PO number and supplier","Add granite type, quantity and landed cost","When marked Received, verify the inward block in Block Yard"]) : (isHindi ? ["हर ब्लॉक का अलग Block ID रखें","माप, वजन और Yard Location अपडेट करें","कटिंग के बाद बचा उपयोगी हिस्सा Remnant के रूप में ट्रैक करें"] : ["Keep a unique Block ID for every block","Maintain dimensions, weight and yard location","Track usable leftover pieces as remnants after cutting"])).map((step,i)=><li key={step}><span>{i+1}</span>{step}</li>)}</ol><p>{(page as string) === "purchase" ? (isHindi ? "केवल Received खरीद से ब्लॉक यार्ड रिकॉर्ड बनता है; In Transit और Pending रिकॉर्ड अभी आवक नहीं हैं।" : "Only purchases marked Received create a Block Yard record; In Transit and Pending are not inward stock.") : (isHindi ? "ब्लॉक की स्थिति बदलने से पहले उसका वर्तमान स्थान और उत्पादन आवंटन जाँचें।" : "Check the current location and production allocation before changing a block's status.")}</p></section>}
     {page === "settings" && <BackupPanel language={language} />}
-    {storageWarning && <div className="module-notice" role="alert">{isHindi ? "Local storage में डेटा सुरक्षित रूप से पढ़ा/सेव नहीं हो पाया। Automatic overwrite रोका गया है। पहले .corrupt-backup डेटा recover करें या storage ठीक करके page reload करें।" : "Local data could not be read or saved safely. Automatic overwrite is paused. Recover the .corrupt-backup data or repair browser storage, then reload this page."}</div>}
+    {storageWarning && <div className="module-notice" role="alert">{isHindi ? "Local storage में डेटा सुरक्षित रूप से पढ़ा/सेव नहीं हो पाया। Automatic overwrite रोका गया है। पहले .corrupt-backup डेटा recover करें या storage ठीक करके page reload करें।" : "Local data could not be read or saved safely. Automatic overwrite is paused. Recover the .corrupt-backup data or repair browser storage, then reload this page."}</div>}{storageConflict && <div className="module-notice" role="alert">{isHindi ? "दूसरे tab में यह data बदल गया है। अपने बदलाव सुरक्षित रखने के लिए पहले export करें; latest data लोड करने पर इस tab के unsaved बदलाव हटेंगे।" : "This module changed in another tab. Export any local work first; reloading the latest data will discard unsaved changes in this tab."} <button type="button" className="wf-mini" onClick={reloadLatest}>{isHindi ? "Latest data reload करें" : "Reload latest data"}</button></div>}
     {notice && <div className="module-notice" role="status">{notice}</div>}
     <section className="panel module-records"><div className="module-records-head"><div><h2>{isHindi?"रिकॉर्ड":"Records"}</h2><p>{isHindi?`${rows.length} रिकॉर्ड दिखाए जा रहे हैं`:`Showing ${rows.length} records`}</p></div><label className="module-search"><Search size={16}/><input value={query} aria-label={isHindi?"रिकॉर्ड खोजें":"Search records"} onChange={e=>{setQuery(e.target.value); setPageNum(1);}} placeholder={isHindi?"रिकॉर्ड खोजें...":"Search records..."}/></label>{statusColIdx >= 0 && statusOptions.length > 1 && <select className="filter-select" aria-label={isHindi?"स्थिति से छाँटें":"Filter by status"} value={statusFilter} onChange={e=>{setStatusFilter(e.target.value); setPageNum(1);}}><option value="">{isHindi?"सभी स्थितियाँ":"All statuses"}</option>{statusOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>}{dateColIdx >= 0 && dateOptions.length > 1 && <select className="filter-select" aria-label={isHindi?"महीने से छाँटें":"Filter by month"} value={dateFilter} onChange={e=>{setDateFilter(e.target.value); setPageNum(1);}}><option value="">{isHindi?"सभी महीने":"All months"}</option>{dateOptions.map(o=><option key={o} value={o}>{o}</option>)}</select>}<button type="button" className="secondary-btn" onClick={()=>downloadCsv(`stonexa-${page}.csv`, columns, rows)} aria-label={isHindi?"फ़िल्टर किए गए रिकॉर्ड CSV में निर्यात करें":"Export filtered records to CSV"}>{isHindi?"CSV निर्यात":"Export CSV"}</button>{(query || statusFilter || dateFilter) && <button type="button" className="text-link clear-filters-btn" onClick={()=>{setQuery("");setStatusFilter("");setDateFilter("");setPageNum(1);}}>{isHindi?"फ़िल्टर साफ़ करें":"Clear filters"}</button>}</div>
       {page === "productionBatches" && <KanbanBoard columns={[{id:"Pending",title:isHindi?"बाकी":"Pending"},{id:"Running",title:isHindi?"चल रहा":"Running"},{id:"QC",title:"QC"},{id:"Done",title:isHindi?"पूर्ण":"Done"}]} items={rows.map(r => ({ id: String(r[0] ?? ""), title: String(r[0] ?? ""), sub: `${r[2] ?? ""} · ${r[3] ?? ""}`, column: r[statusColIdx] === "Completed" ? "Done" : r[statusColIdx] === "Running" ? "Running" : "Pending" }))}/>}

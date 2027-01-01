@@ -112,3 +112,10 @@ The Finance & Inventory workspace now catches browser-storage failures when addi
 - Legacy transfer approvals without a snapshot fail closed. Pending/approved/rejected transfer records cannot be hard-deleted.
 - Stock adjustments are restricted to one existing slab/block ID and exactly +1 pc or -1 pc per request. Approval of -1 pc changes an Available item to Adjusted Out; +1 pc restores only an item previously marked Adjusted Out. Both paths post a signed ADJUST movement and update the adjustment row, inventory row and approval atomically.
 - Legacy stock-adjustment approvals without an item-level snapshot fail closed; unsupported quantities or items not present in inventory cannot be approved.
+
+
+## Multi-tab module conflict protection (2027-01-01)
+- Module pages now compare the current localStorage value with the last observed baseline before persisting local edits.
+- A storage event or baseline mismatch from another browser tab pauses local writes and blocks add/edit/delete operations rather than overwriting the other tab's changes.
+- The user can explicitly reload the latest saved module data; the UI warns that this discards unsaved changes in the current tab.
+- Transactional flows that already committed the same data are recognized as local commits and do not create false conflicts.
