@@ -184,20 +184,7 @@ export function ProductionTask({t,onBack,language}:{t:T;onBack:()=>void;language
   const [purchaseRows] = useState(() => readStoredRowsOrSeed("stonexa-module-purchase-v1", (moduleDemo.purchase?.rows ?? []).map(r => [...r])));
   useEffect(()=>{
     try { localStorage.setItem("stonexa-production-job-v1", JSON.stringify({ slabs, leftovers, waste, started, paused, completed, machine, blockCode, operator, cuttingMachineCode, polishingMachineCode, cuttingHours, polishingHours })); } catch { /* storage unavailable */ }
-    // Cross-module flow: mirror produced slabs into Slab Inventory storage (columns: SLAB ID, GRANITE, FINISH / LOCATION, DIMENSIONS, THICKNESS, STATUS)
-    try {
-      const key = "stonexa-module-slabInventory-v1";
-      const raw = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
-      let rows: string[][] = Array.isArray(raw) && raw.every(r => Array.isArray(r) && r.every(c => typeof c === "string")) ? raw as string[][] : [];
-      const codes = new Set(slabs.map(s => s.code));
-      rows = rows.filter(r => !(r[0]?.startsWith("SLB-2026-") && !codes.has(r[0])));
-      for (const s of slabs) {
-        const row = [s.code, blockOptions.find(b => b.code === s.block)?.granite ?? BLOCKS.find(b => b.code === s.block)?.granite ?? "Black Galaxy", s.polishing === "Done" ? "Polished · Rack A1" : "Cutting · WIP", `${s.length} × ${s.width} ft`, `${s.thickness} mm`, s.stock, s.block, s.batch, s.polishing === "Done" ? "Manual" : "—", s.grade, s.polishing === "Done" ? "Row-A · Rack A1" : "Cutting · WIP", "₹" + slabCostInr(parseFloat(slabArea(s)) || 0).toLocaleString("en-IN"), "₹120", slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).volumeCft.toFixed(2), Math.round(slabMeasurements(parseFloat(s.length) || 0, parseFloat(s.width) || 0, parseFloat(s.thickness) || 0).weightKg) + " kg"];
-        const idx = rows.findIndex(r => r[0] === s.code);
-        if (idx >= 0) { if (rows[idx][5] !== "Dispatched") rows[idx] = row; } else rows.push(row);
-      }
-      localStorage.setItem(key, JSON.stringify(rows));
-    } catch { /* storage unavailable */ }
+    // Finished slab inventory is written only after production approval.
     // Leftover flow: usable remnants return to Block Yard stock
     try {
       const ykey = "stonexa-module-blockYard-v1";
