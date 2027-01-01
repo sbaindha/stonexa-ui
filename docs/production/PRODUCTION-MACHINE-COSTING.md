@@ -1,28 +1,19 @@
 # Production Machine Hourly Costing
 
-## Separate machine records and process stages
+## Machine Master setup
+Create separate Machine Master records for each physical cutting and polishing machine. Set Process stage to exactly `Block Cutting` or `Polishing`, keep the machine Active, and enter measured power consumption (units/hour), electricity tariff (₹/unit), depreciation allocation (₹/hour), maintenance allocation (₹/hour), and consumables (₹/hour). Use actual factory records; seeded values are demonstration placeholders and must be replaced.
 
-Cutting and polishing are different production stages and must use their own machine-master records and actual running hours. Do not infer polishing cost from cutting output area or reuse the cutting machine rate.
+## Worker production entry
+The Production Task selects one active machine from each stage and captures actual running hours independently. Values are retained with the local production job record. Zero hours produce zero cost. Invalid, negative, NaN or infinite inputs are rejected by the calculation helper; the Worker UI guards invalid hour values without throwing during render.
 
-## Hourly cost components
-
-Configure each machine from factory records:
-- Power consumption (units/kWh per running hour)
-- Electricity tariff (₹ per unit)
-- Depreciation (₹ per running hour)
-- Maintenance allocation (₹ per running hour)
-- Consumables (₹ per running hour)
-
+## Calculation
 For each stage:
 - Machine-only cost = running hours × (depreciation/hour + maintenance/hour + consumables/hour)
 - Electricity units = running hours × power units/hour
 - Electricity cost = electricity units × tariff/unit
 - Stage total = machine-only cost + electricity cost
 
-Labour is recorded separately. Do not include labour or electricity in the machine-only subtotal, and do not add electricity a second time if it has already been included in an expense voucher.
+Cutting and polishing are calculated independently. Labour remains a separate production cost. The Worker job-cost total replaces legacy area-based cutting, polishing and consumable estimates with actual machine-only costs and adds electricity once. It retains block cost, labour and waste cost. Do not post the same electricity again through an expense voucher.
 
-## Implementation status
-
-The pure calculation helper in src/productionMachineCost.ts provides validated calculations for cutting and polishing independently. Inputs must be finite, non-negative numbers. Monetary and unit totals are rounded to two decimal places.
-
-This is the calculation foundation. Worker-facing machine selection, hour capture, machine-master component fields and end-to-end production allocation still need to be connected before this is a complete operational costing workflow. Demo machine rates must not be presented as actual factory costs.
+## Persistence and limitations
+This is a frontend/local-browser workflow. Machine Master and Worker values use the existing browser-local persistence model; they are not multi-user or server-synchronised. Production approval/accounting allocation and multi-device concurrency still require separate verification. No backend files or APIs are changed by this work.
