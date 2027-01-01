@@ -5,9 +5,11 @@
 2. [Architecture](./ARCHITECTURE.md) — current frontend structure and data-flow boundaries.
 3. [Page inventory](./PAGE-INVENTORY.md) — navigation groups and role visibility.
 4. [Accounting current-state](./accounting/ACCOUNTING-CURRENT-STATE.md) — journal, voucher, ledger and posting rules.
-5. [Roadmap](./ROADMAP.md) — completed, in-progress and deferred work.
-6. [Role navigation](./ROLE-NAVIGATION.md) — frontend navigation matrix.
-7. [Change history PR #26–#68](./releases/CHANGE-HISTORY-PR-26-49.md) — material changes and verification evidence.
+5. [Production costing rules](./production/PRODUCTION-COSTING-RULES.md) — volume allocation, waste treatment and approval posting.
+6. [Roadmap](./ROADMAP.md) — completed, in-progress and deferred work.
+7. [Role navigation](./ROLE-NAVIGATION.md) — frontend navigation matrix.
+8. [Change history PR #26–#70](./releases/CHANGE-HISTORY-PR-26-49.md) — material changes and verification evidence.
+9. [Testing report v0.75.0](./testing/TESTING-REPORT-v0.75.0.md) — production approval and costing verification.
 
 ## Historical documentation
 - [Block Purchase steps](./block-purchase/steps/)
