@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert, Scale, IndianRupee, Wallet, Layers, TrendingUp, Receipt } from "lucide-react";
 import type { Language, Role } from "../types";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById } from "../data";
-import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createInventoryMovementEntry, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, reverseInventoryMovementEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
+import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
@@ -13,6 +13,7 @@ import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
 import { calculateAdvanceBalances, hasDuplicateAdvanceAdjustment, isValidAdvanceAdjustment } from "../advanceAdjustments";
 import { isValidStoredPurchaseReturn, type GstTreatment, type Phase2VoucherAction, type PurchaseReturn, type PurchaseTrip, type SupplierAdjustmentNote } from "../phase2Purchase";
+import { planPurchaseReturnInventoryMovements } from "../purchaseReturnInventory";
 import { billStatutoryAmounts, billVoucherSignature, billVoucherSpecs, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations } from "../phase2Purchase";
 import { PurchasePhase2Panel } from "./PurchasePhase2Panel";
 
@@ -1042,34 +1043,15 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const previouslyReturnedPerms = new Set((phase2Draft.purchaseReturns || []).map(ret => blockByDraftId.get(ret.blockId || "")).filter((id): id is string => !!id));
     let nextInventoryMovements: InventoryMovement[];
     try {
-      const currentMovements = readInventoryMovements(window.localStorage);
-      nextInventoryMovements = [...currentMovements];
-      const nextReturnIds = new Set((stamped.purchaseReturns || []).map(ret => ret.id));
-      for (const oldReturn of phase2Draft.purchaseReturns || []) {
-        if (nextReturnIds.has(oldReturn.id)) continue;
-        const original = currentMovements.find(item => item.id === oldReturn.inventoryMovementId)
-          || currentMovements.find(item => item.sourceId === (phase2Draft.id + ":PURCHASE-RETURN:" + oldReturn.id) && item.movement === "OUT");
-        if (original && !nextInventoryMovements.some(item => item.reverses === original.id)) {
-          nextInventoryMovements.push(reverseInventoryMovementEntry(original));
-        }
-      }
-      for (const ret of stamped.purchaseReturns || []) {
-        const permanentId = blockByDraftId.get(ret.blockId || "");
-        const existing = ret.inventoryMovementId ? currentMovements.find(item => item.id === ret.inventoryMovementId) : undefined;
-        if (existing) continue;
-        if (!permanentId || !Number.isFinite(Number(ret.weightTon)) || Number(ret.weightTon) <= 0) throw new Error("Invalid block or weight for purchase return inventory movement.");
-        const sourceId = next.id + ":PURCHASE-RETURN:" + ret.id;
-        const alreadyPosted = currentMovements.find(item => item.sourceId === sourceId && item.itemId === permanentId && item.movement === "OUT");
-        if (alreadyPosted) ret.inventoryMovementId = alreadyPosted.id;
-        else {
-          const movement = createInventoryMovementEntry({
-            sourceId, itemId: permanentId, movement: "OUT", quantity: Number(ret.weightTon), unit: "TON",
-            from: "Yard A · Bay 01", reason: "Purchase return " + ret.id,
-          });
-          nextInventoryMovements.push(movement);
-          ret.inventoryMovementId = movement.id;
-        }
-      }
+      const plannedReturns = planPurchaseReturnInventoryMovements(
+        currentMovements,
+        next.id,
+        phase2Draft.purchaseReturns || [],
+        stamped.purchaseReturns || [],
+        blockByDraftId,
+      );
+      stamped.purchaseReturns = plannedReturns.returns;
+      nextInventoryMovements = plannedReturns.movements;
     } catch {
       const restoreFailed = rollback();
       failNotice(restoreFailed);
