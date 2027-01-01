@@ -155,18 +155,25 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
   }
   warnings.push(...tripAllocations(draft).warnings);
   const blocks = draft.blocks || [];
+  const returns = draft.purchaseReturns || [];
+  if (hasDuplicateIds(returns.map(ret => ret.id || ""))) warnings.push("Duplicate or missing purchase return ID");
   const returnedTon = new Map<string, number>();
   const returnedAmount = new Map<string, number>();
-  for (const ret of draft.purchaseReturns || []) {
+  for (const ret of returns) {
     if (!validDate(ret.date)) warnings.push(`Invalid return date: ${ret.id}`);
     if (validDate(ret.date) && draft.date && ret.date < draft.date) warnings.push(`Return date before purchase date: ${ret.id}`);
     if (!ret.reason?.trim()) warnings.push(`Missing return reason: ${ret.id}`);
-    if (money(ret.amount) <= 0) warnings.push(`Invalid return amount: ${ret.id}`);
+    const returnWeight = Number(ret.weightTon);
+    const returnAmount = Number(ret.amount);
+    const validWeight = Number.isFinite(returnWeight) && returnWeight > 0;
+    const validAmount = Number.isFinite(returnAmount) && returnAmount > 0;
+    if (!validWeight) warnings.push(`Invalid return weight: ${ret.id}`);
+    if (!validAmount) warnings.push(`Invalid return amount: ${ret.id}`);
     const purchased = money(blocks.find(b => b.id === ret.blockId)?.weightTon);
     if (!ret.blockId || purchased <= 0) warnings.push(`Unknown block for return: ${ret.blockId || ""}`);
-    else {
-      returnedTon.set(ret.blockId, round2((returnedTon.get(ret.blockId) || 0) + money(ret.weightTon)));
-      returnedAmount.set(ret.blockId, round2((returnedAmount.get(ret.blockId) || 0) + money(ret.amount)));
+    else if (validWeight && validAmount) {
+      returnedTon.set(ret.blockId, round2((returnedTon.get(ret.blockId) || 0) + returnWeight));
+      returnedAmount.set(ret.blockId, round2((returnedAmount.get(ret.blockId) || 0) + returnAmount));
     }
   }
   for (const [blockId, ton] of returnedTon) {
