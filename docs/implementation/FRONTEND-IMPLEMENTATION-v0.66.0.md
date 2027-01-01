@@ -26,3 +26,10 @@
 - New opening balances must be finite and non-negative; blank, invalid and negative values are rejected.
 - Currency formatting preserves debit/credit signs, including negative balances and signed bank statement lines, rather than displaying absolute values that can hide the direction of a balance.
 - Multi-tab account conflict resolution now catches browser-storage and malformed-remote-data failures and reports them without pretending the resolution succeeded.
+
+
+## Invoice and GST currency precision (2027-01-01)
+
+- Customer receipt vouchers created from paid invoices retain the exact two-decimal invoice total; paise are no longer rounded away when the receipt is generated.
+- GSTR-1 period aggregation retains paise in taxable value and GST totals, including manual GST amounts.
+- Regression tests cover receipt totals and GST aggregation where the invoice tax calculation produces fractional rupees.
