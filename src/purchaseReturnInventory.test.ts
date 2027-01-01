@@ -45,6 +45,21 @@ describe("purchase return inventory safety", () => {
     expect(balance(result.movements, "BLK-1")).toBe(5);
   });
 
+  it("reverses a legacy return movement when its block is changed", () => {
+    const oldBlockIn = move("IN-OLD", "BLK-1", "IN", 5);
+    const newBlockIn = move("IN-NEW", "BLK-2", "IN", 4);
+    const oldOut = move("BP-1:PURCHASE-RETURN:RET-1", "BLK-1", "OUT", 2);
+    const oldReturn = { id: "RET-1", blockId: "TEMP-1", weightTon: "2" };
+    const changedReturn = { ...oldReturn, blockId: "TEMP-2", weightTon: "1" };
+    const result = planPurchaseReturnInventoryMovements(
+      [oldBlockIn, newBlockIn, oldOut], "BP-1", [oldReturn], [changedReturn],
+      new Map([["TEMP-1", "BLK-1"], ["TEMP-2", "BLK-2"]]),
+    );
+    expect(result.movements.some(row => row.reverses === oldOut.id)).toBe(true);
+    expect(balance(result.movements, "BLK-1")).toBe(5);
+    expect(balance(result.movements, "BLK-2")).toBe(3);
+  });
+
   it("checks cumulative stock when multiple new returns target the same block", () => {
     const current = [move("IN-1", "BLK-1", "IN", 1)];
     expect(() => planPurchaseReturnInventoryMovements(current, "BP-1", [], [
