@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { RefreshCw, ScrollText } from "lucide-react";
+import { Printer, RefreshCw, ScrollText } from "lucide-react";
 import type { Language } from "../types";
 import { PageHeading, StatCard } from "./ui";
 import { readAllActivity } from "../data";
@@ -13,8 +13,14 @@ export function AuditTrail({ language }: { language: Language }) {
   const chain = useMemo(() => verifyAuditChain(entries), [entries]);
   const entityCount = useMemo(() => new Set(entries.map(e => e.entity)).size, [entries]);
   const rows = [...entries].reverse();
-  return <div className="module-workspace">
-    <PageHeading icon={<ScrollText size={14}/>} eyebrow={hi ? "स्टोनक्सा / ऑडिट" : "STONEXA / AUDIT"} title={hi ? "ऑडिट लॉग" : "Audit Log"} subtitle={hi ? "हर दर्ज कार्रवाई — रिकॉर्ड और समय के साथ।" : "Every recorded action with its record and time."}><button className="primary-btn" type="button" onClick={() => setRefreshTick(t => t + 1)}><RefreshCw size={15}/>{hi ? "रिफ्रेश" : "Refresh"}</button></PageHeading>
+  const printAuditLog = () => {
+    document.body.classList.add("stonexa-printing-audit-log");
+    const cleanup = () => document.body.classList.remove("stonexa-printing-audit-log");
+    window.addEventListener("afterprint", cleanup, { once: true });
+    try { window.print(); } catch (error) { cleanup(); throw error; }
+  };
+  return <div className="module-workspace audit-log-print-root">
+    <PageHeading icon={<ScrollText size={14}/>} eyebrow={hi ? "स्टोनक्सा / ऑडिट" : "STONEXA / AUDIT"} title={hi ? "ऑडिट लॉग" : "Audit Log"} subtitle={hi ? "हर दर्ज कार्रवाई — रिकॉर्ड और समय के साथ।" : "Every recorded action with its record and time."}><button className="primary-btn" type="button" onClick={() => setRefreshTick(t => t + 1)}><RefreshCw size={15}/>{hi ? "रिफ्रेश" : "Refresh"}</button><button className="secondary-btn" type="button" onClick={printAuditLog}><Printer size={15}/>{hi ? "प्रिंट / PDF" : "Print / PDF"}</button></PageHeading>
     <div className="module-stat-grid">
       <StatCard label={hi ? "कुल प्रविष्टियाँ" : "Total Entries"} icon={<ScrollText size={17}/>} tone="blue" value={String(entries.length)} />
       <StatCard label={hi ? "रिकॉर्ड" : "Records"} icon={<ScrollText size={17}/>} tone="green" value={String(entityCount)} />
