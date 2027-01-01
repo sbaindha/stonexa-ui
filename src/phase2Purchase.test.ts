@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { billStatutoryAmounts, billVoucherSignature, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations, validatePhase2, type Phase2Bill, type Phase2PurchaseDraft } from "./phase2Purchase";
 import { buildPurchaseReconciliation } from "./purchaseReconciliation";
+import { isValidStoredPurchaseReturn } from "./phase2Purchase";
 
 const draft = (): Phase2PurchaseDraft => ({
   id: "BP-2026-0001", date: "2026-01-02", supplier: "ABC Stones", rate: "1000", status: "Inwarded",
@@ -21,6 +22,26 @@ const draft = (): Phase2PurchaseDraft => ({
     { id: "NOTE-2", kind: "DEBIT", number: "DN-1", date: "2026-01-06", amount: "500", reason: "Penalty" },
   ],
   payments: [{ amount: "5000" }],
+});
+
+describe("persisted purchase return integrity", () => {
+  const valid = { id: "RET-1", date: "2026-01-05", blockId: "B1", weightTon: "2", amount: "2000", reason: "Broken block" };
+  it("accepts a complete positive return record", () => {
+    expect(isValidStoredPurchaseReturn(valid)).toBe(true);
+  });
+  it.each([
+    ["missing date", { ...valid, date: "" }],
+    ["invalid date", { ...valid, date: "2026-02-30" }],
+    ["missing block", { ...valid, blockId: " " }],
+    ["zero weight", { ...valid, weightTon: "0" }],
+    ["negative weight", { ...valid, weightTon: "-1" }],
+    ["non-finite weight", { ...valid, weightTon: "NaN" }],
+    ["zero amount", { ...valid, amount: "0" }],
+    ["missing reason", { ...valid, reason: " " }],
+    ["invalid voucher reference", { ...valid, accountingVoucherId: 12 }],
+  ])("rejects %s", (_label, value) => {
+    expect(isValidStoredPurchaseReturn(value)).toBe(false);
+  });
 });
 
 describe("Phase 2 complete purchase operations", () => {

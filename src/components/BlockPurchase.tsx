@@ -12,7 +12,7 @@ import { useDebouncedValue } from "../performance";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
 import { calculateAdvanceBalances, hasDuplicateAdvanceAdjustment, isValidAdvanceAdjustment } from "../advanceAdjustments";
-import type { GstTreatment, Phase2VoucherAction, PurchaseReturn, PurchaseTrip, SupplierAdjustmentNote } from "../phase2Purchase";
+import { isValidStoredPurchaseReturn, type GstTreatment, type Phase2VoucherAction, type PurchaseReturn, type PurchaseTrip, type SupplierAdjustmentNote } from "../phase2Purchase";
 import { billStatutoryAmounts, billVoucherSignature, billVoucherSpecs, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations } from "../phase2Purchase";
 import { PurchasePhase2Panel } from "./PurchasePhase2Panel";
 
@@ -115,9 +115,7 @@ function isStoredTrip(value: unknown): value is PurchaseTrip {
   return typeof row.id === "string" && row.id.trim() !== "" && typeof row.date === "string" && typeof row.vehicleNo === "string" && Array.isArray(row.blockIds);
 }
 function isStoredReturn(value: unknown): value is PurchaseReturn {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Partial<PurchaseReturn>;
-  return typeof row.id === "string" && row.id.trim() !== "" && typeof row.blockId === "string" && row.blockId.trim() !== "" && Number.isFinite(Number(row.amount)) && Number(row.amount) > 0 && (row.accountingVoucherId === undefined || typeof row.accountingVoucherId === "string");
+  return isValidStoredPurchaseReturn(value);
 }
 function isStoredNote(value: unknown): value is SupplierAdjustmentNote {
   if (!value || typeof value !== "object") return false;

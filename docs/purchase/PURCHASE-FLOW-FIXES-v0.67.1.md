@@ -33,3 +33,9 @@
 - Supplier bill, transporter bill, TDS, payment and reversal vouchers now commit the accounting voucher row, derived ledger row and balanced journal in one rollback-capable transaction.
 - A storage or journal validation failure no longer leaves a partially posted accounting voucher or ledger row.
 - Existing idempotent retry handling remains: a retry returns the prior voucher ID only when its accounting row, ledger row and journal are all present.
+
+
+## Persisted purchase return integrity (2027-01-01)
+- Stored return rows are now loaded only when ID, date, block ID, positive finite TON weight, positive finite amount and reason are valid.
+- Optional voucher/movement metadata must be strings when present; malformed rows are quarantined with the existing corrupt-record backup path rather than included in payable summaries.
+- Regression tests cover missing/invalid dates, block identity, zero/negative/non-finite weights, zero amounts, missing reasons and malformed voucher references.

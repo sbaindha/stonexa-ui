@@ -21,6 +21,23 @@ export type PurchaseTrip = {
   notes?: string;
 };
 export type PurchaseReturn = { id: string; date: string; blockId: string; weightTon: string | number; amount: string | number; reason: string; notes?: string; createdAt?: string; accountingVoucherId?: string; inventoryMovementId?: string };
+
+/** Structural and numeric guard used when loading persisted purchase-return rows. */
+export function isValidStoredPurchaseReturn(value: unknown): value is PurchaseReturn {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Partial<PurchaseReturn>;
+  const weight = Number(row.weightTon);
+  const amount = Number(row.amount);
+  const optionalString = (v: unknown) => v === undefined || typeof v === "string";
+  return typeof row.id === "string" && row.id.trim() !== ""
+    && typeof row.date === "string" && isValidDateOnly(row.date)
+    && typeof row.blockId === "string" && row.blockId.trim() !== ""
+    && Number.isFinite(weight) && weight > 0
+    && Number.isFinite(amount) && amount > 0
+    && typeof row.reason === "string" && row.reason.trim() !== ""
+    && optionalString(row.notes) && optionalString(row.createdAt)
+    && optionalString(row.accountingVoucherId) && optionalString(row.inventoryMovementId);
+}
 export type SupplierAdjustmentNote = { id: string; kind: "DEBIT" | "CREDIT"; number: string; date: string; billId?: string; amount: string | number; reason: string; notes?: string; createdAt?: string; accountingVoucherId?: string };
 export type Phase2PurchaseDraft = {
   id?: string; date?: string; supplier?: string; rate?: string | number; status?: string;
