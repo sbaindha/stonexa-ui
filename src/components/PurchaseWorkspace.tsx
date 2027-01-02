@@ -139,7 +139,6 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     <header className="purchase-hub-heading">
       <div><span className="purchase-eyebrow">{hi ? "खरीद प्रबंधन" : "PURCHASE MANAGEMENT"}</span><h1>{hi ? "Purchase" : "Purchase"}</h1><p>{hi ? "ब्लॉक खरीद और फैक्ट्री की अन्य खरीद को अलग-अलग व्यवस्थित करें।" : "Manage block purchases and all other factory purchases separately."}</p></div>
     </header>
-    {storageCorrupt && <div className="purchase-hub-notice" role="alert">{hi ? "General Purchase डेटा में खराब रिकॉर्ड मिले हैं। मूल डेटा सुरक्षित रखा गया है; रिकॉर्ड बदलने से पहले backup restore करें।" : "Malformed General Purchase records were found. Original storage has been preserved; restore a backup before editing or deleting records."}</div>}
     <div className="purchase-tabs" role="tablist" aria-label={hi ? "खरीद सेक्शन" : "Purchase sections"}>
       <button type="button" role="tab" aria-selected={tab === "overview"} className={tab === "overview" ? "selected" : ""} onClick={() => {setTab("overview");setNotice("");}}><BarChart3 size={17}/>{hi ? "Purchase Dashboard" : "Purchase Dashboard"}</button>
       <button type="button" role="tab" aria-selected={tab === "block"} className={tab === "block" ? "selected" : ""} onClick={() => {setTab("block");setNotice("");}}><Mountain size={17}/>{hi ? "Block Purchase" : "Block Purchase"}</button>
