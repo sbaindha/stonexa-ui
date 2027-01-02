@@ -188,8 +188,11 @@ export type PurchaseLandedCostBill = {
 
 /** Allocates all supplier-bill purchase value and non-GST costs across the purchase blocks by TON. */
 export function allocatePurchaseLandedCosts(blocks: PurchaseLandedCostBlock[], bills: PurchaseLandedCostBill[], tripExpenseByBlock: Record<string, number> = {}) {
-  const validBlocks = blocks.length > 0 && blocks.every(block => block.id.trim() && Number.isFinite(block.weightTon) && block.weightTon > 0);
-  const validTripExpenses = Object.entries(tripExpenseByBlock).every(([id, value]) => id.trim() && Number.isFinite(value) && value >= 0);
+  const blockIds = new Set(blocks.map(block => block.id.trim()));
+  const validBlocks = blocks.length > 0 && blockIds.size === blocks.length
+    && blocks.every(block => block.id.trim() && Number.isFinite(block.weightTon) && block.weightTon > 0);
+  const validTripExpenses = Object.entries(tripExpenseByBlock).every(([id, value]) =>
+    blockIds.has(id.trim()) && Number.isFinite(value) && value >= 0);
   const validBills = bills.length > 0 && bills.every(bill =>
     [bill.taxableAfterDiscount, bill.freight ?? 0, bill.loadingExpense ?? 0, bill.royalty ?? 0, bill.otherExpense ?? 0, bill.ownTruckFreight ?? 0]
       .every(value => Number.isFinite(value) && value >= 0));

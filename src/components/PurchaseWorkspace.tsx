@@ -6,6 +6,7 @@ import { GeneralPurchaseSettlement } from "./GeneralPurchaseSettlement";
 import { postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, replaceGeneralPurchasePostings, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
 import { assignDocumentNumber } from "../documentNumbering";
 import { readInventoryMovements } from "../erpTransactions";
+import { hasCorruptGeneralPurchaseStorage, isValidGeneralPurchaseRecord } from "../generalPurchaseStorage";
 
 type GeneralPurchase = {
   id: string;
@@ -34,14 +35,12 @@ const emptyForm = (): GeneralForm => ({
 });
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 function isGeneralPurchaseStorageCorrupt(): boolean {
-  const raw = localStorage.getItem(GENERAL_KEY);
-  if (raw === null) return false;
-  try { return !Array.isArray(JSON.parse(raw)); } catch { return true; }
+  return hasCorruptGeneralPurchaseStorage(localStorage.getItem(GENERAL_KEY));
 }
 function readGeneralPurchases(): GeneralPurchase[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(GENERAL_KEY) || "[]");
-    return Array.isArray(value) ? value.filter((row): row is GeneralPurchase => !!row && typeof row === "object" && typeof (row as GeneralPurchase).id === "string") : [];
+    return Array.isArray(value) ? value.filter(isValidGeneralPurchaseRecord) as GeneralPurchase[] : [];
   } catch { return []; }
 }
 function readBlockPurchases() {
@@ -115,6 +114,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     }
   };
   const remove = (id: string) => {
+    if (storageCorrupt) { setNotice(hi ? "डेटा में खराब रिकॉर्ड हैं। पहले backup restore करें; कोई रिकॉर्ड overwrite नहीं किया गया।" : "Malformed purchase data detected. Restore a backup before changing records; stored data has been preserved."); return; }
     if (!window.confirm(hi ? "क्या यह Purchase रिकॉर्ड हटाना है? संबंधित accounting और stock entries reverse होंगी।" : "Delete this purchase record? Linked accounting and stock entries will be reversed.")) return;
     try {
       const nextRows = generalRows.filter(row => row.id !== id);

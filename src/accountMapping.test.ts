@@ -19,6 +19,10 @@ describe("account mapping", () => {
 
   it("resolves statement groups for accounts missing from an older saved chart", () => {
     expect(accountGroupFor("GST Input Credit", chart)).toBe("Asset");
+    expect(canonicalAccountName("Supplier Advances - ABC Stones")).toBe("Supplier Advances");
+    expect(accountGroupFor("Supplier Advances - ABC Stones", chart)).toBe("Asset");
+    expect(accountGroupFor("Input GST (ITC pending review)", chart)).toBe("Asset");
+    expect(accountGroupFor("Output GST - Rajasthan", chart)).toBe("Liability");
     expect(accountGroupFor("TDS Payable", chart)).toBe("Liability");
     expect(accountGroupFor("Accounts Payable - ABC Stones", chart)).toBe("Liability");
     expect(accountGroupFor("Inventory / Purchase", chart)).toBe("Asset");

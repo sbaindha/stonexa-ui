@@ -53,6 +53,18 @@ describe("Block Purchase calculations", () => {
     expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 0 }], [{ taxableAfterDiscount: 100 }]).valid).toBe(false);
     expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 1 }], [{ taxableAfterDiscount: -100 }]).valid).toBe(false);
   });
+  it("rejects trip expenses for missing blocks and duplicate block IDs", () => {
+    expect(allocatePurchaseLandedCosts(
+      [{ id: "B1", weightTon: 10 }],
+      [{ taxableAfterDiscount: 1000 }],
+      { "DELETED-BLOCK": 500 },
+    ).valid).toBe(false);
+    expect(allocatePurchaseLandedCosts(
+      [{ id: "B1", weightTon: 10 }, { id: "B1", weightTon: 5 }],
+      [{ taxableAfterDiscount: 1000 }],
+      { B1: 500 },
+    ).valid).toBe(false);
+  });
   it("derives the block-wise display rate from a manually entered GST amount", () => {
     expect(effectiveGstRateFromAmount(100000, 12345)).toBe(12.345);
     expect(effectiveGstRateFromAmount(0, 100)).toBe(0);
