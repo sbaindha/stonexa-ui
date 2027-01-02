@@ -680,7 +680,7 @@ export type Approval = { id: string; type: string; entity: string; detail: strin
 
 export function readApprovals(storage?: Pick<Storage, "getItem">): Approval[] {
   try {
-    const target = storage ?? window.localStorage;
+    const target = storage ?? localStorage;
     const raw = target.getItem("stonexa-approvals-v1");
     if (hasCorruptFinanceStorage(raw, "approvals")) return [];
     return raw === null ? [] : JSON.parse(raw) as Approval[];
