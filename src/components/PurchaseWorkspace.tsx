@@ -6,6 +6,7 @@ import { GeneralPurchaseSettlement } from "./GeneralPurchaseSettlement";
 import { postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, replaceGeneralPurchasePostings, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
 import { assignDocumentNumber } from "../documentNumbering";
 import { readInventoryMovements } from "../erpTransactions";
+import { hasCorruptGeneralPurchaseStorage, isValidGeneralPurchaseRecord } from "../generalPurchaseStorage";
 
 type GeneralPurchase = {
   id: string;
@@ -34,14 +35,12 @@ const emptyForm = (): GeneralForm => ({
 });
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 function isGeneralPurchaseStorageCorrupt(): boolean {
-  const raw = localStorage.getItem(GENERAL_KEY);
-  if (raw === null) return false;
-  try { return !Array.isArray(JSON.parse(raw)); } catch { return true; }
+  return hasCorruptGeneralPurchaseStorage(localStorage.getItem(GENERAL_KEY));
 }
 function readGeneralPurchases(): GeneralPurchase[] {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(GENERAL_KEY) || "[]");
-    return Array.isArray(value) ? value.filter((row): row is GeneralPurchase => !!row && typeof row === "object" && typeof (row as GeneralPurchase).id === "string") : [];
+    return Array.isArray(value) ? value.filter(isValidGeneralPurchaseRecord) as GeneralPurchase[] : [];
   } catch { return []; }
 }
 function readBlockPurchases() {
@@ -115,6 +114,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     }
   };
   const remove = (id: string) => {
+    if (storageCorrupt) { setNotice(hi ? "डेटा में खराब रिकॉर्ड हैं। पहले backup restore करें; कोई रिकॉर्ड overwrite नहीं किया गया।" : "Malformed purchase data detected. Restore a backup before changing records; stored data has been preserved."); return; }
     if (!window.confirm(hi ? "क्या यह Purchase रिकॉर्ड हटाना है? संबंधित accounting और stock entries reverse होंगी।" : "Delete this purchase record? Linked accounting and stock entries will be reversed.")) return;
     try {
       const nextRows = generalRows.filter(row => row.id !== id);
@@ -139,6 +139,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     <header className="purchase-hub-heading">
       <div><span className="purchase-eyebrow">{hi ? "खरीद प्रबंधन" : "PURCHASE MANAGEMENT"}</span><h1>{hi ? "Purchase" : "Purchase"}</h1><p>{hi ? "ब्लॉक खरीद और फैक्ट्री की अन्य खरीद को अलग-अलग व्यवस्थित करें।" : "Manage block purchases and all other factory purchases separately."}</p></div>
     </header>
+    {storageCorrupt && <div className="purchase-hub-notice" role="alert">{hi ? "General Purchase डेटा में खराब रिकॉर्ड मिले हैं। मूल डेटा सुरक्षित रखा गया है; रिकॉर्ड बदलने से पहले backup restore करें।" : "Malformed General Purchase records were found. Original storage has been preserved; restore a backup before editing or deleting records."}</div>}
     <div className="purchase-tabs" role="tablist" aria-label={hi ? "खरीद सेक्शन" : "Purchase sections"}>
       <button type="button" role="tab" aria-selected={tab === "overview"} className={tab === "overview" ? "selected" : ""} onClick={() => {setTab("overview");setNotice("");}}><BarChart3 size={17}/>{hi ? "Purchase Dashboard" : "Purchase Dashboard"}</button>
       <button type="button" role="tab" aria-selected={tab === "block"} className={tab === "block" ? "selected" : ""} onClick={() => {setTab("block");setNotice("");}}><Mountain size={17}/>{hi ? "Block Purchase" : "Block Purchase"}</button>
