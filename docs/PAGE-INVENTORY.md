@@ -71,7 +71,7 @@ activity timeline unless noted.
 | Quality Control | O, S | Per-slab parameters; FINAL RESULT Pass/Rework/Reject; grades A/B/C configurable |
 | Maintenance | O, S | Machine service / breakdown / maintenance |
 
-### BUSINESS (15)
+### BUSINESS (12)
 
 | Page | Roles | Pattern notes |
 |---|---|---|
@@ -91,7 +91,7 @@ activity timeline unless noted.
 | Block Costing | O | Per-block cost heads → total cost, cost/sq.ft |
 | Cost Reconciliation | O | Allocated vs actual, variance |
 
-### ADMINISTRATION (6)
+### ACCOUNTING (9)\n\n| Page | Roles | Pattern notes |\n|---|---|---|\n| Accounting | O | Finance workspace landing / chart of accounts |\n| Chart of Accounts | O | Account codes, groups, opening and current balances |\n| Journal | O | Posted double-entry journal; balanced entries only |\n| Ledger | O | Account-wise opening, movement and closing balances |\n| Financial Statements | O | Balance sheet and income/expense summary |\n| Bank Reconciliation | O | Statement lines with manual verification of suggested matches |\n| Production Cost Reconciliation | O | Reclassify posted source expenses against approved production jobs |\n| Inventory Ledger | O | Append-only inventory IN / OUT / ADJUST movements |\n| GST Reports | O | Taxable value / GST / filing status |\n\n### ADMINISTRATION (6)
 
 | Page | Roles | Pattern notes |
 |---|---|---|
