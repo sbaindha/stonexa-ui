@@ -1,5 +1,6 @@
 const todayLocal = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 10); };
-function isValidDateOnly(value: string): boolean {
+export function isValidGeneralPurchaseDate(value: unknown): value is string {
+  if (typeof value !== "string") return false;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value && value <= todayLocal();
@@ -9,7 +10,7 @@ export function isValidGeneralPurchaseRecord(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const row = value as Record<string, unknown>;
   return typeof row.id === "string" && row.id.trim().length > 0
-    && typeof row.date === "string" && isValidDateOnly(row.date)
+    && isValidGeneralPurchaseDate(row.date)
     && typeof row.supplier === "string"
     && typeof row.billNo === "string"
     && typeof row.category === "string"

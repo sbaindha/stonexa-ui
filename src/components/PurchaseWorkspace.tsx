@@ -6,7 +6,7 @@ import { GeneralPurchaseSettlement } from "./GeneralPurchaseSettlement";
 import { postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, replaceGeneralPurchasePostings, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
 import { assignDocumentNumber } from "../documentNumbering";
 import { readInventoryMovements } from "../erpTransactions";
-import { hasCorruptGeneralPurchaseStorage, isValidGeneralPurchaseRecord } from "../generalPurchaseStorage";
+import { hasCorruptGeneralPurchaseStorage, isValidGeneralPurchaseDate, isValidGeneralPurchaseRecord } from "../generalPurchaseStorage";
 
 type GeneralPurchase = {
   id: string;
@@ -129,7 +129,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       return;
     }
     const quantity = Number(form.quantity), rate = Number(form.rate), gstRate = Number(form.gstRate), manualGst = Number(form.gstAmount);
-    if (!form.date || !form.supplier.trim() || !form.item.trim() || !Number.isFinite(quantity) || quantity <= 0 ||
+    if (!isValidGeneralPurchaseDate(form.date) || !form.supplier.trim() || !form.item.trim() || !Number.isFinite(quantity) || quantity <= 0 ||
         !Number.isFinite(rate) || rate < 0 || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100 ||
         (form.gstMode === "manual" && (!Number.isFinite(manualGst) || manualGst < 0)) ||
         !Number.isFinite(total) || total <= 0) {
@@ -220,7 +220,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     {tab === "general" && <div className="general-purchase-panel" role="tabpanel">
       <div className="general-purchase-heading"><div><h2>{hi ? "General Purchase Register" : "General Purchase Register"}</h2><p>{hi ? "ब्लॉक के अलावा फैक्ट्री के सामान और सेवाओं की खरीद।" : "Purchase of factory materials, supplies, equipment and services other than granite blocks."}</p></div><button type="button" className="primary-btn" onClick={() => {setEditingId("");setForm(emptyForm());setFormOpen(v => !v);}}><Plus size={16}/>{hi ? "नई खरीद" : "New Purchase"}</button></div>
       {formOpen && <form className="general-purchase-form" onSubmit={save}>
-        <label>{hi ? "खरीद तारीख" : "Purchase Date"}<input type="date" value={form.date} onChange={e=>update("date",e.target.value)} required/></label>
+        <label>{hi ? "खरीद तारीख" : "Purchase Date"}<input type="date" max={todayLocal()} value={form.date} onChange={e=>update("date",e.target.value)} required/></label>
         <label>{hi ? "सप्लायर" : "Supplier"}<input value={form.supplier} onChange={e=>update("supplier",e.target.value)} placeholder={hi ? "सप्लायर का नाम" : "Supplier name"} required/></label>
         <label>{hi ? "बिल नंबर" : "Bill Number"}<input value={form.billNo} onChange={e=>update("billNo",e.target.value)} placeholder="Invoice / Bill No."/></label>
         <label>{hi ? "खरीद श्रेणी" : "Purchase Category"}<select value={form.category} onChange={e=>update("category",e.target.value)}>{CATEGORIES.map(category=><option key={category}>{category}</option>)}</select></label>
