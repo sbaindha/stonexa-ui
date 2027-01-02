@@ -146,6 +146,7 @@ export function commitJournalEntryWithChanges(
 ): { ok: boolean; duplicate: boolean } {
   if (Object.prototype.hasOwnProperty.call(changes, JOURNAL_KEY)) throw new Error("Journal rows must be committed through the journal entry argument.");
   const rows = readArray<JournalEntry>(storage, JOURNAL_KEY);
+  assertJournalLedgerIntegrity(rows);
   if (rows.some(row => row.id === entry.id || (row.sourceId === entry.sourceId && row.type === entry.type))) return { ok: false, duplicate: true };
   const check = validateJournalLines(entry.lines);
   if (!check.ok) throw new Error(check.error);
