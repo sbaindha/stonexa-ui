@@ -222,8 +222,14 @@ export function decideStockTransfer(
   if (!isSlab && !isBlock) throw new Error("Only existing slab or block IDs can be transferred.");
   const inventoryKey = isSlab ? "stonexa-module-slabInventory-v1" : "stonexa-module-blockYard-v1";
   const inventoryRows = readArray<string[]>(storage, inventoryKey);
-  const itemIndex = inventoryRows.findIndex(row => row[0] === itemId);
-  if (itemIndex < 0) throw new Error("Transfer item was not found in slab or Block Yard inventory.");
+  const matchingItems = inventoryRows.reduce<number[]>((matches, row, index) => {
+    if (Array.isArray(row) && row[0] === itemId) matches.push(index);
+    return matches;
+  }, []);
+  if (matchingItems.length !== 1) {
+    throw new Error("Stock transfer item ID must identify exactly one inventory row.");
+  }
+  const itemIndex = matchingItems[0];
   const item = inventoryRows[itemIndex];
   const itemStatus = (isSlab ? item[5] : item[3]) ?? "";
   if (["Dispatched", "Sold", "Rejected", "Returned"].includes(itemStatus)) throw new Error(`Item ${itemId} is in a terminal stock state and cannot be transferred.`);

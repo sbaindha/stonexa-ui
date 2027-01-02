@@ -93,6 +93,22 @@ describe('ERP transaction primitives', () => {
     expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Pending");
   });
 
+  it("fails closed when duplicate inventory rows share a stock transfer item ID", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-DUP-ITEM", itemId: "BLK-DUP-ITEM", from: "Yard A", to: "Yard B", date: "01 Jan 2027", user: "Owner" };
+    const transfer = [["TRF-DUP-ITEM", "BLK-DUP-ITEM", "Yard A", "Yard B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const approvals = [{ id: "APR-DUP-ITEM", type: "Stock transfer", entity: "TRF-DUP-ITEM", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
+    const block = ["BLK-DUP-ITEM", "Black Galaxy", "10", "Available", "Yard A"];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transfer));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    s.setItem("stonexa-module-blockYard-v1", JSON.stringify([block, block]));
+    expect(() => decideStockTransfer(s, snapshot, approvals, "Approved")).toThrow(/exactly one inventory row/i);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+    expect(JSON.parse(s.getItem("stonexa-module-blockYard-v1") || "[]")).toHaveLength(2);
+    expect(JSON.parse(s.getItem("stonexa-module-stockTransfer-v1") || "[]")[0][6]).toBe("Pending");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Pending");
+  });
+
   it("blocks transfer of dispatched or rejected slabs", () => {
     const s = storage();
     const snapshot = { transferId: "TRF-13", itemId: "SLB-13", from: "Rack A1", to: "Warehouse B", date: "01 Jan 2027", user: "Owner" };
