@@ -762,7 +762,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     bill.voucherSignature = billVoucherSignature(bill, billDraft.supplier, billDraft.id);
     const billCostRows = [bill, ...(billDraft.supplierBills || []).slice(1)].map(item => {
       const amounts = billStatutoryAmounts(item);
-      return { taxableAfterDiscount: amounts.taxableAfterDiscount, freight: Number(item.freight) || 0, loadingExpense: Number(item.loadingExpense) || 0, royalty: Number(item.royalty) || 0, otherExpense: Number(item.otherExpense) || 0, ownTruckFreight: Number(item.ownTruckFreight) || 0 };
+      return { taxableAfterDiscount: amounts.taxableAfterDiscount, roundOff: amounts.roundOff, freight: Number(item.freight) || 0, loadingExpense: Number(item.loadingExpense) || 0, royalty: Number(item.royalty) || 0, otherExpense: Number(item.otherExpense) || 0, ownTruckFreight: Number(item.ownTruckFreight) || 0 };
     });
     const allocation = allocatePurchaseLandedCosts(
       (billDraft.blocks || []).map(block => ({ id: block.permanentBlockId || block.id, weightTon: Number(block.weightTon) || 0 })),
