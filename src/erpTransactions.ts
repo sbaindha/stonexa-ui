@@ -200,6 +200,14 @@ export function decideStockTransfer(
   if (!Array.isArray(transfer) || transfer[1] !== itemId || transfer[2] !== from || transfer[3] !== to || transfer[4] !== date || transfer[5] !== user || transfer[6] !== "Pending") {
     throw new Error("Pending stock transfer row does not match its approval snapshot.");
   }
+  if (!Array.isArray(approvals) || approvals.some(row => !row || typeof row.id !== "string" || !row.id.trim())) {
+    throw new Error("Stock transfer approvals contain a missing or invalid approval ID.");
+  }
+  const approvalIds = new Set<string>();
+  for (const row of approvals) {
+    if (approvalIds.has(row.id)) throw new Error("Stock transfer approvals contain duplicate approval IDs.");
+    approvalIds.add(row.id);
+  }
   const matchingApprovals = approvals.filter(row => row.type === "Stock transfer" && row.entity === transferId && row.status === "Pending");
   if (matchingApprovals.length !== 1) {
     throw new Error("Stock transfer must have exactly one pending approval.");
@@ -346,14 +354,30 @@ export function decideStockAdjustment(
   const adjustmentKey = "stonexa-module-stockAdjustment-v1";
   const approvalKey = "stonexa-approvals-v1";
   const adjustmentRows = readArray<string[]>(storage, adjustmentKey);
-  const adjustmentIndex = adjustmentRows.findIndex(row => row[0] === adjustmentId);
+  const matchingAdjustments = adjustmentRows.reduce<number[]>((matches, row, index) => {
+    if (Array.isArray(row) && row[0] === adjustmentId) matches.push(index);
+    return matches;
+  }, []);
+  if (matchingAdjustments.length !== 1) {
+    throw new Error("Stock adjustment ID must identify exactly one adjustment row.");
+  }
+  const adjustmentIndex = matchingAdjustments[0];
   const adjustment = adjustmentRows[adjustmentIndex];
   const parsedQuantity = adjustment ? Number((adjustment[4] ?? "").trim().match(/^([+-]?\d+(?:\.\d+)?)\s*(?:pc|pcs|piece|pieces)?$/i)?.[1]) : NaN;
   if (!adjustment || adjustment[1] !== date || adjustment[2] !== itemId || adjustment[3] !== reason || adjustment[5] !== "Pending" || !Number.isFinite(parsedQuantity) || parsedQuantity !== quantityChange) {
     throw new Error("Pending stock adjustment row does not match its approval snapshot.");
   }
-  const approval = approvals.find(row => row.type === "Stock adjustment" && row.entity === adjustmentId && row.status === "Pending");
-  if (!approval) throw new Error("Pending stock adjustment approval was not found.");
+  if (!Array.isArray(approvals) || approvals.some(row => !row || typeof row.id !== "string" || !row.id.trim())) {
+    throw new Error("Stock adjustment approvals contain a missing or invalid approval ID.");
+  }
+  const approvalIds = new Set<string>();
+  for (const row of approvals) {
+    if (approvalIds.has(row.id)) throw new Error("Stock adjustment approvals contain duplicate approval IDs.");
+    approvalIds.add(row.id);
+  }
+  const matchingApprovals = approvals.filter(row => row.type === "Stock adjustment" && row.entity === adjustmentId && row.status === "Pending");
+  if (matchingApprovals.length !== 1) throw new Error("Stock adjustment must have exactly one pending approval.");
+  const approval = matchingApprovals[0];
   const nextApprovals = approvals.map(row => row.id === approval.id ? { ...row, status: decision } : row);
   const nextAdjustmentRows = adjustmentRows.map((row, index) => index === adjustmentIndex
     ? [...row.slice(0, 5), decision, ...row.slice(6)]
