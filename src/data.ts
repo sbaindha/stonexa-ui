@@ -4,6 +4,7 @@ import type { T } from "./copy";
 import { appendAuditEntry } from "./auditTrail";
 import { commitStorageTransaction, type StockAdjustmentSnapshot, type StockTransferSnapshot } from "./erpTransactions";
 import { hasCorruptFinanceStorage } from "./financeStorageIntegrity";
+import { buildCsv } from "./csvExport";
 
 export type NavItem = { id: Page; icon: typeof LayoutDashboard; label: keyof T; roles: Role[] };
 export type NavGroup = { title: string; items: NavItem[] };
@@ -813,12 +814,11 @@ export function canDo(role: Role, page: string, action: "view" | "add" | "edit" 
 
 export function downloadCsv(filename: string, headers: string[], rows: string[][]): void {
   try {
-    const esc = (v: string) => `"${String(v).replace(/"/g, '""')}"`;
-    const csv = [headers, ...rows].map(r => r.map(esc).join(",")).join("\n");
+    const csv = "\uFEFF" + buildCsv([headers, ...rows]);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const a = document.createElement("a");
     a.href = url; a.download = filename; a.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch { /* export unavailable */ }
 }
 
