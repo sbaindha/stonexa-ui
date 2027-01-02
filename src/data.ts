@@ -234,8 +234,15 @@ export function readStoredRows(key: string): string[][] {
   }
 }
 
-export function readStoredRowsStrict(key: string, seed: string[][], storage: Storage = localStorage): string[][] {
-  const raw = storage.getItem(key);
+export function readStoredRowsStrict(key: string, seed: string[][], storage?: Storage): string[][] {
+  let raw: string | null;
+  try {
+    const target = storage ?? (typeof window === "undefined" ? undefined : window.localStorage);
+    if (!target) throw new Error("Browser storage is unavailable.");
+    raw = target.getItem(key);
+  } catch {
+    throw new Error(`Browser storage is unavailable while reading ${key}.`);
+  }
   if (raw === null) return seed.map(row => [...row]);
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch { throw new Error(`Stored data for ${key} is malformed JSON.`); }
