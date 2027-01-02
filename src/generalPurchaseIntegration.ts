@@ -246,3 +246,8 @@ export function buildGeneralPurchaseSupplierReconciliation(journal: JournalEntry
   }
   return [...suppliers.values()].sort((a, b) => a.supplier.localeCompare(b.supplier));
 }
+/** Total positive General Purchase liability, netted within each supplier but never across suppliers. */
+export function generalPurchaseTotalOutstanding(journal: JournalEntry[]): number {
+  return round2(buildGeneralPurchaseSupplierReconciliation(journal)
+    .reduce((total, supplier) => total + Math.max(0, supplier.netPayable), 0));
+}

@@ -44,13 +44,30 @@ export function generalPurchaseOutstanding(journal: JournalEntry[], purchaseId: 
   return round2(amount + reversals);
 }
 
+function hasDuplicateReference(rows: JournalEntry[], supplier: string, reference: string): boolean {
+  const normalizedReference = reference.trim().toLocaleLowerCase();
+  const normalizedParty = normalizeSupplier(supplier);
+  if (!normalizedReference) return false;
+  return rows.some(entry => {
+    if (entry.sourceModule !== "general-purchase" || !["PURCHASE_PAYMENT", "PURCHASE_ADVANCE"].includes(entry.type)) return false;
+    if (rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)) return false;
+    const prefix = entry.type === "PURCHASE_PAYMENT" ? "Accounts Payable - " : "Supplier Advances - ";
+    const partyLine = entry.lines.find(line => line.account.startsWith(prefix));
+    if (!partyLine || normalizeSupplier(partyLine.account.slice(prefix.length)) !== normalizedParty) return false;
+    const marker = entry.description.lastIndexOf(" · Ref ");
+    return marker >= 0 && entry.description.slice(marker + 7).trim().toLocaleLowerCase() === normalizedReference;
+  });
+}
+
 export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPurchasePosting, input: Omit<GeneralPurchasePaymentInput, "purchaseId" | "supplier">): JournalEntry {
   const amount = round2(input.amount), reference = (input.reference ?? "").trim();
   if (!validDate(input.date) || !notFutureDate(input.date)) throw new Error("Enter a valid payment date that is not in the future.");
   if (input.date < purchase.date) throw new Error("Payment date cannot be before the purchase date.");
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
   if (!["Cash", "Bank", "UPI", "Cheque", "NEFT/RTGS"].includes(input.mode)) throw new Error("Select a valid payment mode.");
+  if (input.mode !== "Cash" && !reference) throw new Error("A transaction reference is required for non-cash payments.");
   const rows = readJournal(storage);
+  if (hasDuplicateReference(rows, purchase.supplier, reference)) throw new Error("This supplier transaction reference has already been recorded.");
   const purchasePosting = rows.find(entry => entry.sourceId === `GENERAL-PURCHASE:${purchase.id}` && entry.type === "PURCHASE" &&
     !rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id));
   if (!purchasePosting) throw new Error("Payment requires an active posted purchase bill.");
@@ -84,8 +101,10 @@ export function postGeneralPurchaseAdvance(storage: Storage, input: { supplier: 
   if (!validDate(input.date) || !notFutureDate(input.date)) throw new Error("Enter a valid advance date that is not in the future.");
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("Advance amount must be greater than zero.");
   if (!["Cash", "Bank", "UPI", "Cheque", "NEFT/RTGS"].includes(input.mode)) throw new Error("Select a valid payment mode.");
-  const id = `ADV-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  if (input.mode !== "Cash" && !reference) throw new Error("A transaction reference is required for non-cash payments.");
   const rows = readJournal(storage);
+  if (hasDuplicateReference(rows, supplier, reference)) throw new Error("This supplier transaction reference has already been recorded.");
+  const id = `ADV-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const advanceAccount = findSupplierAdvanceAccount(rows, supplier);
   const entry = assignDocumentNumber(storage, createJournalEntry({
     sourceId: `${advancePrefix(supplier)}${id}`, sourceModule: "general-purchase", type: "PURCHASE_ADVANCE", date: input.date,
