@@ -106,6 +106,23 @@ describe("Phase 2 complete purchase operations", () => {
     expect(exclusive.invoiceTotal).toBe(105000);
   });
 
+  it("rejects duplicate or missing block identities and invalid block weights", () => {
+    const duplicate = draft();
+    duplicate.blocks = [
+      { id: "B-1", weightTon: "10" },
+      { id: " b-1 ", weightTon: "12" },
+    ];
+    expect(validatePhase2(duplicate)).toContain("Duplicate or missing block ID");
+
+    const missing = draft();
+    missing.blocks = [{ id: "", weightTon: "10" }];
+    expect(validatePhase2(missing)).toContain("Duplicate or missing block ID");
+
+    const invalidWeight = draft();
+    invalidWeight.blocks = [{ id: "B-INVALID", weightTon: "NaN" }];
+    expect(validatePhase2(invalidWeight)).toContain("Invalid block weight: B-INVALID");
+  });
+
   it("allocates multiple trips by TON and flags weighment or duplicate block assignment", () => {
     const row = draft();
     row.trips = [
