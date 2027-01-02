@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { ArrowUpRight, Blocks, Boxes, Check, CalendarDays, ClipboardCheck, ClipboardList, Factory, Gauge, Warehouse, Network, Play, Settings, ShieldCheck, ChartNoAxesCombined, Users } from "lucide-react";
 import type { Language, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, setApprovalStatus, TREND_TARGET, moduleDemo } from "../data";
+import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, setApprovalStatus, TREND_TARGET, moduleDemo, masterConfig } from "../data";
 import { PageHeading, StatCard, GraniteSwatch } from "./ui";
 import { phase2Summary } from "../phase2Purchase";
 import { decideProductionCompletionApproval } from "../productionCompletion";
@@ -104,29 +104,49 @@ function TodayCards({ language, onOpenModule }: { language: Language; onOpenModu
 
 export function SupervisorDashboard({onOpenWorker,onOpenProduction,onOpenModule,language,role}:{onOpenWorker:()=>void;onOpenProduction:()=>void;onOpenModule?:(page:string)=>void;language:Language;role:Role}) {
   const isHindi = language === "hi";
+  const productionRows = readStoredRows("stonexa-module-productionBatches-v1");
+  const qualityRows = readStoredRows("stonexa-module-quality-v1");
+  const safeMasters = (() => {
+    try {
+      const raw = window.localStorage.getItem("stonexa-master-records-v1");
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+    } catch { return null; }
+  })();
+  const employees = Array.isArray(safeMasters?.employees) ? safeMasters.employees as Array<Record<string, unknown>> : masterConfig.employees.seed;
+  const machines = Array.isArray(safeMasters?.machines) ? safeMasters.machines as Array<Record<string, unknown>> : masterConfig.machines.seed;
+  const jobs = productionRows.length ? productionRows : (moduleDemo.productionBatches?.rows ?? []);
+  const qcRows = qualityRows.length ? qualityRows : (moduleDemo.quality?.rows ?? []);
+  const completedJobs = jobs.filter(row => ["Completed", "Complete"].includes(row[7] ?? "")).length;
+  const runningJobs = jobs.filter(row => ["Running", "In Progress"].includes(row[7] ?? "")).length;
+  const activeMachines = machines.filter(row => String(row.status ?? "").toLowerCase() === "active").length;
+  const pendingQc = qcRows.filter(row => ["Pending", "Rework", "Awaiting"].includes(row[4] ?? "")).length;
+  const operators = employees.filter(row => /operator/i.test(String(row.role ?? "")));
+  const displayJobs = jobs.filter(row => !["Completed", "Complete"].includes(row[7] ?? "")).slice(0, 4);
   return <div>
-    <PageHeading icon={<ClipboardCheck size={14}/>} eyebrow={isHindi ? "शिफ्ट कंट्रोल" : "SHIFT CONTROL"} title={isHindi ? "सुपरवाइजर डैशबोर्ड" : "Supervisor Dashboard"} subtitle={isHindi ? "आज की शिफ्ट, मशीनों और कर्मचारियों की निगरानी करें।" : "Monitor today's shift, machines and assigned workforce."}><button className="primary-btn" onClick={onOpenProduction}><Play size={16}/>{isHindi ? "प्रोडक्शन खोलें" : "Open production"}</button></PageHeading>
-    <p className="dashboard-demo-note" role="note">{isHindi ? "डेमो डेटा: शिफ्ट, मशीन और कर्मचारी आँकड़े उदाहरण के लिए दिखाए गए हैं।" : "Demo data: shift, machine and workforce figures are illustrative examples."}</p>
+    <PageHeading icon={<ClipboardCheck size={14}/>} eyebrow={isHindi ? "शिफ्ट कंट्रोल" : "SHIFT CONTROL"} title={isHindi ? "सुपरवाइजर डैशबोर्ड" : "Supervisor Dashboard"} subtitle={isHindi ? "उपलब्ध प्रोडक्शन, मशीन और QC रिकॉर्ड की निगरानी करें।" : "Monitor available production, machine and QC records."}><button className="primary-btn" onClick={onOpenProduction}><Play size={16}/>{isHindi ? "प्रोडक्शन खोलें" : "Open production"}</button></PageHeading>
+    <p className="dashboard-demo-note" role="note">{isHindi ? "आँकड़े उपलब्ध ब्राउज़र रिकॉर्ड पर आधारित हैं; उपस्थिति/लाइव मशीन टेलीमेट्री उपलब्ध नहीं है।" : "Figures use available browser records; attendance and live machine telemetry are not connected."}</p>
     <TodayCards language={language} onOpenModule={onOpenModule}/>
     <div className="stat-grid">
-      <StatCard label={isHindi ? "आज के प्रोडक्शन जॉब" : "Today's production jobs"} icon={<ClipboardList size={18}/>} tone="blue" value={12} foot={<><span className="positive">8 {isHindi ? "पूरे" : "completed"}</span><span>· 4 {isHindi ? "बाकी" : "remaining"}</span></>} />
-      <StatCard label={isHindi ? "चालू मशीनें" : "Machines running"} icon={<Factory size={18}/>} tone="green" value="5 / 6" foot={<span className="positive">{isHindi ? "सामान्य संचालन" : "Normal operation"}</span>} />
-      <StatCard label={isHindi ? "उपस्थित कर्मचारी" : "Workers present"} icon={<Users size={18}/>} tone="violet" value="18 / 20" foot={isHindi ? "2 अनुपस्थित" : "2 absent"} />
-      <StatCard label={isHindi ? "QC लंबित" : "QC pending"} icon={<ShieldCheck size={18}/>} tone="amber" value="06" foot={isHindi ? "जाँच आवश्यक" : "Needs inspection"} />
+      <StatCard label={isHindi ? "प्रोडक्शन जॉब" : "Production jobs"} icon={<ClipboardList size={18}/>} tone="blue" value={jobs.length} foot={<><span className="positive">{completedJobs} {isHindi ? "पूरे" : "completed"}</span><span>· {runningJobs} {isHindi ? "चालू" : "running"}</span></>} />
+      <StatCard label={isHindi ? "सक्रिय मशीनें" : "Active machines"} icon={<Factory size={18}/>} tone="green" value={`${activeMachines} / ${machines.length}`} foot={isHindi ? "मशीन मास्टर रिकॉर्ड" : "Machine master records"} />
+      <StatCard label={isHindi ? "रजिस्टर्ड ऑपरेटर" : "Registered operators"} icon={<Users size={18}/>} tone="violet" value={operators.length} foot={isHindi ? "कर्मचारी मास्टर रिकॉर्ड" : "Employee master records"} />
+      <StatCard label={isHindi ? "QC लंबित / रीवर्क" : "QC pending / rework"} icon={<ShieldCheck size={18}/>} tone="amber" value={pendingQc.toString().padStart(2,"0")} foot={isHindi ? "जाँच / रीवर्क आवश्यक" : "Inspection / rework required"} />
     </div>
     <div className="dashboard-grid">
-      <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "शिफ्ट प्रोडक्शन प्लान" : "Shift production plan"}</h2><p>{isHindi ? "आज के निर्धारित कार्य" : "Today's assigned work orders"}</p></div><span className="status-pill running">{isHindi ? "शिफ्ट A" : "SHIFT A"}</span></div>
-        <div className="task-card"><div className="task-card-icon blue"><Blocks size={20}/></div><div className="task-card-content"><div className="task-card-title"><b><GraniteSwatch name="Black Galaxy"/>BLK-2026-0012 · Black Galaxy</b><span className="status-pill running">{isHindi ? "चालू" : "Running"}</span></div><p>Multi Blade Cutter 01 · Ramesh</p><small>{isHindi ? "लक्ष्य: 10 स्लैब · प्रगति: 6 स्लैब" : "Target: 10 slabs · Progress: 6 slabs"}</small></div></div>
-        <div className="task-card"><div className="task-card-icon amber"><Boxes size={20}/></div><div className="task-card-content"><div className="task-card-title"><b><GraniteSwatch name="Absolute Black"/>BLK-2026-0015 · Absolute Black</b><span className="status-pill pending">{isHindi ? "प्रतीक्षा" : "Queued"}</span></div><p>Single Blade Cutter 02 · Mohan</p><small>{isHindi ? "अनुमानित: 8 स्लैब" : "Planned: 8 slabs"}</small></div></div>
+      <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "प्रोडक्शन जॉब सूची" : "Production job queue"}</h2><p>{isHindi ? "उपलब्ध जॉब रिकॉर्ड" : "Available job records"}</p></div><span className="status-pill running">{jobs.length} {isHindi ? "जॉब" : "JOBS"}</span></div>
+        {displayJobs.length ? displayJobs.map((job,index)=><div className="task-card" key={job[0] ?? index}><div className="task-card-icon blue"><Blocks size={20}/></div><div className="task-card-content"><div className="task-card-title"><b>{job[0] || "—"} · {job[2] || "—"}</b><span className={`status-pill ${["Running","In Progress"].includes(job[7] ?? "") ? "running" : "pending"}`}>{job[7] || (isHindi ? "निर्धारित" : "Scheduled")}</span></div><p>{job[3] || "—"} · {job[4] || "—"}</p><small>{isHindi ? "स्लैब मात्रा" : "Slabs"}: {job[6] || "0"}</small></div></div>) : <p className="muted-note">{isHindi ? "कोई प्रोडक्शन रिकॉर्ड नहीं है।" : "No production records available."}</p>}
         <button className="text-link" onClick={onOpenProduction}>{isHindi ? "सभी प्रोडक्शन जॉब देखें" : "View production jobs"} <ArrowUpRight size={14}/></button>
       </section>
-      <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "कर्मचारी स्थिति" : "Worker status"}</h2><p>{isHindi ? "आज की शिफ्ट" : "Current shift"}</p></div><button className="select-btn" onClick={onOpenWorker}>{isHindi ? "सभी देखें" : "View all"}</button></div>
-        {[['Ramesh','Multi Blade Cutter 01','On task'],['Mohan','Single Blade Cutter 02','On task'],['Suresh','Polishing Line','Break']].map((w,i)=><div className="machine-row" key={w[0]}><div className={`machine-symbol ${i===2?'amber':'green'}`}><Users size={17}/></div><div className="machine-info"><b>{w[0]}</b><small>{w[1]}</small></div><span className={`status-pill ${i===2?'pending':'running'}`}>{isHindi ? (w[2] === "Break" ? "ब्रेक" : "काम पर") : w[2]}</span></div>)}
+      <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "कर्मचारी सूची" : "Registered operators"}</h2><p>{isHindi ? "कर्मचारी मास्टर से" : "From employee master"}</p></div><button className="select-btn" onClick={onOpenWorker}>{isHindi ? "वर्कस्पेस खोलें" : "Open workspace"}</button></div>
+        {operators.slice(0,5).map((worker,index)=><div className="machine-row" key={String(worker.id ?? worker.name ?? index)}><div className="machine-symbol green"><Users size={17}/></div><div className="machine-info"><b>{String(worker.name ?? "—")}</b><small>{String(worker.role ?? "Operator")} · {String(worker.shift ?? "—")}</small></div><span className="status-pill pending">{isHindi ? "शिफ्ट स्थिति उपलब्ध नहीं" : "Shift status unavailable"}</span></div>)}
+        {operators.length===0 && <p className="muted-note">{isHindi ? "ऑपरेटर रिकॉर्ड नहीं मिले।" : "No operator records found."}</p>}
       </section>
     </div>
-    <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "सुपरवाइजर के जरूरी काम" : "Supervisor action queue"}</h2><p>{isHindi ? "जिन पर ध्यान देना आवश्यक है" : "Items requiring your attention"}</p></div></div>
-      <div className="task-card"><div className="task-card-icon amber"><ClipboardCheck size={19}/></div><div className="task-card-content"><b>{isHindi ? "6 स्लैब की QC जाँच बाकी" : "6 slabs awaiting QC inspection"}</b><small>{isHindi ? "बैच BAT-2026-0142" : "Batch BAT-2026-0142"}</small></div><button className="secondary-btn" onClick={onOpenProduction}>{isHindi ? "जाँचें" : "Review"}</button></div>
-      <div className="task-card"><div className="task-card-icon violet"><Gauge size={19}/></div><div className="task-card-content"><b>{isHindi ? "Polishing Line की मेंटेनेंस जाँच" : "Polishing Line maintenance check"}</b><small>{isHindi ? "शिफ्ट समाप्त होने से पहले" : "Before shift ends"}</small></div><span className="status-pill pending">{isHindi ? "लंबित" : "Pending"}</span></div>
+    <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "सुपरवाइजर के जरूरी काम" : "Supervisor action queue"}</h2><p>{isHindi ? "उपलब्ध QC और मशीन डेटा के आधार पर" : "Based on available QC and machine records"}</p></div></div>
+      {pendingQc>0 ? <div className="task-card"><div className="task-card-icon amber"><ClipboardCheck size={19}/></div><div className="task-card-content"><b>{pendingQc} {isHindi ? "QC रिकॉर्ड जाँच / रीवर्क के लिए लंबित" : "QC records pending inspection / rework"}</b><small>{isHindi ? "Quality module में विवरण देखें" : "Review details in Quality module"}</small></div><button className="secondary-btn" onClick={()=>onOpenModule?.("quality")}>{isHindi ? "जाँचें" : "Review"}</button></div> : <p className="muted-note">{isHindi ? "कोई लंबित QC रिकॉर्ड नहीं है।" : "No pending QC records."}</p>}
+      <div className="task-card"><div className="task-card-icon violet"><Gauge size={19}/></div><div className="task-card-content"><b>{isHindi ? "मशीन रखरखाव" : "Machine maintenance"}</b><small>{isHindi ? "Maintenance module में due tickets देखें।" : "Review due tickets in the Maintenance module."}</small></div><button className="secondary-btn" onClick={()=>onOpenModule?.("maintenance")}>{isHindi ? "खोलें" : "Open"}</button></div>
     </section><ApprovalPanel role={role} language={language}/>
   </div>;
 }
