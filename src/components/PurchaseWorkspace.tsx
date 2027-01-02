@@ -67,7 +67,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const [tab, setTab] = useState<"overview" | "block" | "general">("overview");
   const [generalRows, setGeneralRows] = useState<GeneralPurchase[]>(readGeneralPurchases);
   const [storageCorrupt, setStorageCorrupt] = useState(isGeneralPurchaseStorageCorrupt);
-  const [generalVersion, setGeneralVersion] = useState(0);
+  const [, setGeneralVersion] = useState(0);
   const [form, setForm] = useState<GeneralForm>(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
