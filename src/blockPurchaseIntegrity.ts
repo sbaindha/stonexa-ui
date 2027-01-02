@@ -1,3 +1,5 @@
+import { isFutureDate } from "./validation";
+
 export function isValidDateOnly(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split("-").map(Number);
@@ -44,4 +46,41 @@ export function hasDuplicateTransporterBill(
   const number = normalize(billNo);
   if (!transporter || !number) return false;
   return rows.some(row => row.id !== currentId && normalize(row.transporterName || "") === transporter && normalize(row.transporterBillNo || "") === number);
+}
+/** Validates every persisted numeric/statutory field used by Block Purchase costing and voucher posting. */
+export function isValidStoredSupplierBill(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  const text = (v: unknown) => typeof v === "string";
+  const optionalText = (v: unknown) => v === undefined || typeof v === "string";
+  const numeric = (v: unknown, min = 0, max = 100000000, allowBlank = false) => {
+    if (v === undefined) return true;
+    if (typeof v !== "string" && typeof v !== "number") return false;
+    if (typeof v === "string" && v.trim() === "") return allowBlank;
+    const n = Number(v);
+    return Number.isFinite(n) && n >= min && n <= max;
+  };
+  const invoiceNo = typeof row.invoiceNo === "string" ? row.invoiceNo.trim() : "";
+  const billDate = typeof row.billDate === "string" ? row.billDate : "";
+  const taxable = Number(row.taxableAmount);
+  if (!invoiceNo || !isValidDateOnly(billDate) || isFutureDate(billDate)
+    || !numeric(row.taxableAmount, 0.01) || !Number.isFinite(taxable)) return false;
+  if (![row.gstRate].every(v => numeric(v, 0, 100))) return false;
+  if (![row.freight, row.loadingExpense, row.royalty, row.otherExpense].every(v => numeric(v))) return false;
+  if (![row.discount, row.gstAmount, row.ownTruckFreight].every(v => numeric(v))) return false;
+  if (row.discount !== undefined && Number(row.discount) > taxable) return false;
+  if (![row.freightRate, row.transportKm, row.royaltyRate].every(v => numeric(v, 0, 100000000, true))) return false;
+  if (!numeric(row.tdsRate, 0, 100, true)) return false;
+  if (row.roundOff !== undefined && !numeric(row.roundOff, -100000000, 100000000, true)) return false;
+  if (row.gstMode !== undefined && row.gstMode !== "rate" && row.gstMode !== "manual") return false;
+  if (row.gstTreatment !== undefined && !["taxable", "exempt", "zero_rated", "composition"].includes(String(row.gstTreatment))) return false;
+  if (row.freightMode !== undefined && row.freightMode !== "purchase_bill" && row.freightMode !== "transporter_bill") return false;
+  if (row.gstInclusive !== undefined && typeof row.gstInclusive !== "boolean") return false;
+  if (row.itcEligible !== undefined && typeof row.itcEligible !== "boolean") return false;
+  if (row.gstMode === "manual" && row.gstAmount === undefined) return false;
+  if (row.gstInclusive === true && row.gstMode === "manual" && Number(row.gstAmount) > Math.max(0, taxable - Number(row.discount ?? 0)) + 0.005) return false;
+  return ["invoiceNo", "billDate", "taxableAmount", "gstRate", "freight", "loadingExpense", "royalty", "otherExpense", "notes"].every(key => text(row[key]))
+    && optionalText(row.transporterBillNo) && optionalText(row.transporterName) && optionalText(row.accountingVoucherId)
+    && optionalText(row.transporterVoucherId) && optionalText(row.tdsVoucherId) && optionalText(row.tdsSection)
+    && optionalText(row.voucherSignature) && optionalText(row.ewayBillNo) && optionalText(row.savedAt);
 }
