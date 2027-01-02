@@ -27,7 +27,7 @@ type Props<T> = {
 export default function DataTable<T>({ columns, rows, rowKey, cell, actions, actionsLabel = "Actions", empty, sortColumn, sortDirection, onSort, sortTitle, compact = 5, moreLabel = "Show all columns", lessLabel = "Show fewer columns", footerCells, footerLabel = "Total" }: Props<T>) {
   const [all, setAll] = useState(false);
   const wide = columns.length > compact + 1;
-  const shown = columns.map((c, i) => ({ ...c, i })).filter(c => all || !wide || c.i < compact || c.key === "STATUS" || c.key === "RESULT");
+  const shown = columns.map((c, i) => ({ ...c, i })).filter(c => all || !wide || c.i < compact || c.key === "STATUS" || c.key === "RESULT" || footerCells?.[c.i] != null && c.i > 0);
   const hasFooter = Boolean(footerCells && footerCells.length);
 
   return (
