@@ -64,6 +64,16 @@ describe("Phase 2 complete purchase operations", () => {
     expect(amounts.supplierPayable).toBe(112345);
   });
 
+  it("uses the manually entered GST amount to derive taxable value for GST-inclusive invoices", () => {
+    const amounts = billStatutoryAmounts({ invoiceNo: "MANUAL-INCLUSIVE", billDate: "2026-01-03", taxableAmount: "105000", gstRate: "5", gstInclusive: true, gstMode: "manual", gstAmount: "6000" });
+    expect(amounts.taxableAfterDiscount).toBe(99000);
+    expect(amounts.gst).toBe(6000);
+    expect(amounts.invoiceTotal).toBe(105000);
+    const row = draft();
+    row.supplierBills = [{ invoiceNo: "BAD-MANUAL-INCLUSIVE", billDate: "2026-01-03", taxableAmount: "105000", gstRate: "5", gstInclusive: true, gstMode: "manual", gstAmount: "106000" }];
+    expect(validatePhase2(row)).toContain("Manual GST exceeds GST-inclusive invoice amount: BAD-MANUAL-INCLUSIVE");
+  });
+
   it("applies configurable GST treatment and blocks ITC on non-taxable or blocked bills", () => {
     const exempt = billStatutoryAmounts({ invoiceNo: "EX", billDate: "2026-01-03", taxableAmount: "10000", gstRate: "18", gstTreatment: "exempt" });
     expect(exempt.gst).toBe(0);
