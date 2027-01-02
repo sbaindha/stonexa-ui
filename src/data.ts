@@ -750,6 +750,7 @@ export function ledgerRowForVoucher(rows: string[][], voucher: string[]): string
   const isReversal = /\b(reversal|reversed|void|cancelled)\b/.test(lower);
   const isReceipt = /receipt|received from customer/.test(lower);
   const isExpense = /expense|salary|payroll|utility|maintenance/.test(lower);
+  const isOwnTruckReclassification = /own truck freight expense reclassification/.test(lower);
   const isPayment = /payment|paid|settlement/.test(lower);
   const isSale = /sales invoice|customer invoice|invoice raised/.test(lower);
   const head = isReceipt || isSale ? `${party} (Debtor)` : isExpense ? `${party} (Expense)` : `${party} (Creditor)`;
@@ -758,11 +759,14 @@ export function ledgerRowForVoucher(rows: string[][], voucher: string[]): string
   // Debtors increase on debit and reduce on receipt/credit. Creditors increase on
   // credit (bill) and reduce on debit (payment). Expenses normally increase on debit.
   let side: "debit" | "credit";
-  if (isReceipt) side = "credit";
-  else if (isExpense || isPayment) side = "debit";
-  else if (isSale) side = "debit";
-  else side = "credit";
-  if (isReversal) side = side === "debit" ? "credit" : "debit";
+  if (isOwnTruckReclassification) side = isReversal ? "debit" : "credit";
+  else {
+    if (isReceipt) side = "credit";
+    else if (isExpense || isPayment) side = "debit";
+    else if (isSale) side = "debit";
+    else side = "credit";
+    if (isReversal) side = side === "debit" ? "credit" : "debit";
+  }
 
   const previous = rows.filter(row => row[1] === head);
   const last = previous[previous.length - 1];

@@ -51,6 +51,10 @@ describe("stored Block Purchase supplier bill integrity", () => {
     expect(isValidStoredSupplierBill(bill)).toBe(true);
     expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: undefined })).toBe(true);
   });
+  it("validates the own-truck freight journal reference", () => {
+    expect(isValidStoredSupplierBill({ ...bill, ownTruckFreightVoucherId: "JV-TRUCK-1" })).toBe(true);
+    expect(isValidStoredSupplierBill({ ...bill, ownTruckFreightVoucherId: 123 })).toBe(false);
+  });
   it("rejects malformed own-truck freight and other optional cost fields", () => {
     expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: "-750" })).toBe(false);
     expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: "NaN" })).toBe(false);

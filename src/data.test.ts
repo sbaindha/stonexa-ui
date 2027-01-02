@@ -841,6 +841,16 @@ describe("ledger deep-check (frontend ledger integrity)", () => {
     expect(row?.[4]).toBe("₹65,000.00");
     expect(ledgerRowForVoucher([...seeds, row as string[]], voucher)).toBeNull();
   });
+  it("credits the vehicle/fuel expense ledger for own-truck freight reclassification and debits it on reversal", () => {
+    const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
+    const original = ledgerRowForVoucher(seeds, ["JV-TRUCK-1", "Vehicle / Fuel", "Own truck freight expense reclassification bill INV-1 purchase BP-1", "₹ 12,000", "Reclassification", "02 Jan 2027", "Posted"]);
+    expect(original?.[1]).toBe("Vehicle / Fuel (Expense)");
+    expect(original?.[2]).toBe("—");
+    expect(original?.[3]).toBe("₹12,000.00");
+    const reversed = ledgerRowForVoucher([...seeds, original as string[]], ["RV-TRUCK-1", "Vehicle / Fuel", "Reversal of Own truck freight expense reclassification bill INV-1 purchase BP-1 [JV-TRUCK-1]", "₹ 12,000", "Reversal", "02 Jan 2027", "Posted"]);
+    expect(reversed?.[2]).toBe("₹12,000.00");
+    expect(reversed?.[3]).toBe("—");
+  });
   it("reversal offsets the original creditor payment", () => {
     const seed = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
     const payment = ledgerRowForVoucher(seed, ['PY-NEW-2', 'Shree Granite Suppliers', 'Block purchase payment PAY-1', '₹ 50,000', 'Cash', '27 Dec 2026', 'Posted']);

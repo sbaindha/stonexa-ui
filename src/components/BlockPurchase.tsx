@@ -19,7 +19,7 @@ import { billStatutoryAmounts, billVoucherSignature, billVoucherSpecs, draftBill
 import { PurchasePhase2Panel } from "./PurchasePhase2Panel";
 
 type BlockMeasurement = { id: string; supplierMark: string; length: string; width: string; height: string; weightTon: string; quality: string; photoName: string; photoDataUrl: string; notes: string; permanentBlockId?: string; inwardedAt?: string };
-export type SupplierBill = { freightMode?: "purchase_bill" | "transporter_bill"; transporterBillNo?: string; transporterName?: string; accountingVoucherId?: string; transporterVoucherId?: string; invoiceNo: string; billDate: string; taxableAmount: string; discount?: string; roundOff?: string; gstInclusive?: boolean; gstRate: string; gstMode?: "rate" | "manual"; gstAmount?: string; freight: string; freightRate?: string; transportKm?: string; loadingExpense: string; royalty: string; royaltyRate?: string; otherExpense: string; notes: string; savedAt: string; gstTreatment?: GstTreatment; itcEligible?: boolean; tdsRate?: string; tdsSection?: string; tdsVoucherId?: string; voucherSignature?: string; ewayBillNo?: string; ownTruckFreight?: string };
+export type SupplierBill = { freightMode?: "purchase_bill" | "transporter_bill"; transporterBillNo?: string; transporterName?: string; accountingVoucherId?: string; transporterVoucherId?: string; ownTruckFreightVoucherId?: string; invoiceNo: string; billDate: string; taxableAmount: string; discount?: string; roundOff?: string; gstInclusive?: boolean; gstRate: string; gstMode?: "rate" | "manual"; gstAmount?: string; freight: string; freightRate?: string; transportKm?: string; loadingExpense: string; royalty: string; royaltyRate?: string; otherExpense: string; notes: string; savedAt: string; gstTreatment?: GstTreatment; itcEligible?: boolean; tdsRate?: string; tdsSection?: string; tdsVoucherId?: string; voucherSignature?: string; ewayBillNo?: string; ownTruckFreight?: string };
 type SupplierBillForm = Omit<SupplierBill, "savedAt">;
 export type SupplierPayment = { id: string; accountingVoucherId?: string; isAdvance?: boolean; party?: string; date: string; amount: string; mode: "Cash" | "Bank Transfer" | "UPI" | "Cheque" | "Other"; reference: string; notes: string; savedAt: string };
 type SupplierPaymentForm = Omit<SupplierPayment, "id" | "savedAt" | "isAdvance">;
@@ -522,7 +522,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     }
     draftBills(draft).forEach(bill => {
       if (bill.invoiceNo) lines.push(hi ? `Supplier Bill ${bill.invoiceNo} सेव हुआ` : `Supplier bill ${bill.invoiceNo} saved`);
-      const vids = [bill.accountingVoucherId, bill.transporterVoucherId, bill.tdsVoucherId].filter(Boolean) as string[];
+      const vids = [bill.accountingVoucherId, bill.transporterVoucherId, bill.tdsVoucherId, bill.ownTruckFreightVoucherId].filter(Boolean) as string[];
       if (vids.length) lines.push(`${hi ? "Bill voucher" : "Bill vouchers"}: ${vids.join(", ")}`);
     });
     const paymentVids = [...(draft.payments || []), ...(draft.transporterPayments || [])].map(payment => payment.accountingVoucherId).filter(Boolean) as string[];
@@ -1113,7 +1113,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
         executed.push({ action, voucherId: rv });
         if (action.refKey.startsWith("bill:")) {
           const target = (stamped.supplierBills || []).find(bill => (bill.invoiceNo || "").trim().toLocaleLowerCase() === action.refKey.slice(5));
-          if (target) { delete target.accountingVoucherId; delete target.transporterVoucherId; delete target.tdsVoucherId; delete target.voucherSignature; }
+          if (target) { delete target.accountingVoucherId; delete target.transporterVoucherId; delete target.tdsVoucherId; delete target.ownTruckFreightVoucherId; delete target.voucherSignature; }
         } else if (action.refKey.startsWith("return:")) {
           const target = (stamped.purchaseReturns || []).find(ret => ret.id === action.refKey.slice(7));
           if (target) delete target.accountingVoucherId;

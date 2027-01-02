@@ -259,6 +259,40 @@ describe("planPhase2Vouchers", () => {
     expect(landed.rows[0].allocatedExpenses).toBe(1100);
   });
 
+  it("posts own-truck freight as inventory reclassification without creating a supplier or transporter payable", () => {
+    const billWithOwnTruck = bill({ ownTruckFreight: "12000" });
+    const actions = planPhase2Vouchers(empty(), { ...empty(), supplierBills: [billWithOwnTruck] });
+    const ownTruck = actions.find(action => action.kind === "own-truck-freight");
+    expect(ownTruck).toMatchObject({
+      voucherField: "ownTruckFreightVoucherId",
+      party: "Vehicle / Fuel",
+      amount: 12000,
+      mode: "Reclassification",
+      lines: [
+        { account: "Inventory / Purchase", debit: 12000, credit: 0 },
+        { account: "Vehicle / Fuel Expense", debit: 0, credit: 12000 },
+      ],
+    });
+    expect(actions.filter(action => action.kind === "own-truck-freight")).toHaveLength(1);
+    expect(actions.some(action => action.party === "Vehicle / Fuel" && /Accounts Payable/.test(JSON.stringify(action.lines)))).toBe(false);
+    expect(actions.every(action => Math.abs(action.lines.reduce((sum, line) => sum + line.debit - line.credit, 0)) < 0.005)).toBe(true);
+  });
+
+  it("reverses and reposts the own-truck freight reclassification when its amount changes", () => {
+    const original = bill({ ownTruckFreight: "12000", ownTruckFreightVoucherId: "JV-TRUCK-1" });
+    original.voucherSignature = billVoucherSignature(original, "ABC Stones", "BP-2026-0001");
+    const changed = { ...original, ownTruckFreight: "15000" };
+    const actions = planPhase2Vouchers(
+      { ...empty(), supplierBills: [original] },
+      { ...empty(), supplierBills: [changed] },
+    );
+    expect(actions.filter(action => action.kind === "own-truck-freight").map(action => [action.action, action.existingVoucherId, action.amount])).toEqual([
+      ["reverse", "JV-TRUCK-1", 12000],
+      ["post", undefined, 15000],
+    ]);
+    actions.filter(action => action.kind === "own-truck-freight").forEach(action => balanced(action.lines));
+  });
+
   it("posts bill JV with ITC split plus TDS entry for a newly added bill", () => {
     const actions = planPhase2Vouchers(empty(), { ...empty(), supplierBills: [bill()] });
     expect(actions.map(a => a.kind)).toEqual(["bill", "tds"]);
