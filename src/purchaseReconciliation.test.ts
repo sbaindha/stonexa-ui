@@ -128,3 +128,12 @@ describe("v0.69 reconciliation closure", () => {
     expect(buildReconciliationExceptions(rows, mismatched, verifyJournalBalance(journal)).some((e) => e.issue.includes("Module ledger vs journal mismatch (₹400.00)"))).toBe(true);
   });
 });
+
+
+describe("malformed journal verification", () => {
+  it("reports corrupted entries as unbalanced instead of crashing", () => {
+    const result = verifyJournalBalance([null, { id: "BAD-1", lines: [null, { account: 42, debit: 100, credit: 0 }] }] as never);
+    expect(result.balanced).toBe(false);
+    expect(result.unbalanced).toHaveLength(2);
+  });
+});
