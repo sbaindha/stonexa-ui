@@ -4224,3 +4224,151 @@ html[data-theme="dark"] .dashboard-demo-note {
   background: #1a2636;
   color: #b8c8dc;
 }
+
+
+/* v0.73 UI/UX — consistent table toolbars, scroll regions and form sizing */
+.module-records-head,
+.master-toolbar,
+.general-purchase-list-head {
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.module-records-head > *,
+.master-toolbar > *,
+.general-purchase-list-head > * {
+  min-width: 0;
+}
+.module-records-head .module-search,
+.master-toolbar .master-search,
+.general-purchase-list-head .general-purchase-search {
+  flex: 1 1 220px;
+  max-width: 100%;
+}
+.module-records-head .filter-select,
+.module-records-head > button,
+.master-toolbar > button,
+.general-purchase-list-head > button,
+.general-purchase-list-head .filter-select {
+  min-height: 40px;
+}
+.module-table-wrap,
+.master-table-wrap,
+.general-purchase-table-wrap,
+.ref-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-gutter: stable;
+}
+.module-table-wrap table,
+.master-table-wrap table,
+.general-purchase-table-wrap table,
+.ref-table-wrap table {
+  max-width: 100%;
+}
+.module-table-wrap th,
+.master-table-wrap th,
+.general-purchase-table-wrap th,
+.ref-table-wrap th {
+  white-space: nowrap;
+}
+.module-records-foot {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.page-controls {
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.module-form-grid,
+.master-form-grid,
+.general-purchase-form {
+  min-width: 0;
+}
+.module-form-grid > *,
+.master-form-grid > *,
+.general-purchase-form > * {
+  min-width: 0;
+}
+.module-form-grid input,
+.module-form-grid select,
+.module-form-grid textarea,
+.master-form-grid input,
+.master-form-grid select,
+.master-form-grid textarea,
+.general-purchase-form input,
+.general-purchase-form select,
+.general-purchase-form textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.module-records-head input:focus-visible,
+.master-toolbar input:focus-visible,
+.general-purchase-list-head input:focus-visible {
+  outline: 2px solid #276fe5;
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .module-records-head,
+  .master-toolbar,
+  .general-purchase-list-head {
+    align-items: stretch;
+    gap: 10px;
+  }
+  .module-records-head > div:first-child,
+  .master-toolbar > div:first-child,
+  .general-purchase-list-head > div:first-child {
+    flex: 1 1 100%;
+  }
+  .module-records-head .module-search,
+  .master-toolbar .master-search,
+  .general-purchase-list-head .general-purchase-search {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .module-records-head .filter-select,
+  .module-records-head > button,
+  .master-toolbar > button,
+  .general-purchase-list-head > button,
+  .general-purchase-list-head .filter-select {
+    flex: 1 1 calc(50% - 6px);
+    min-width: 0;
+  }
+  .module-records-foot {
+    align-items: flex-start;
+  }
+  .page-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 480px) {
+  .module-records-head .filter-select,
+  .module-records-head > button,
+  .master-toolbar > button,
+  .general-purchase-list-head > button,
+  .general-purchase-list-head .filter-select {
+    flex-basis: 100%;
+    width: 100%;
+  }
+  .page-controls {
+    gap: 7px;
+    justify-content: space-between;
+  }
+  .page-size-control {
+    flex-basis: 100%;
+  }
+  .page-controls .text-link {
+    min-height: 40px;
+    padding: 8px 10px;
+  }
+  .module-form-grid,
+  .master-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
