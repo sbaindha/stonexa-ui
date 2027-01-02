@@ -41,6 +41,7 @@ export type ReconciliationRow = {
   supplierPayable: number;
   supplierPaid: number;
   supplierOutstanding: number;
+  supplierCredit: number;
   advanceReceived: number;
   advanceAdjusted: number;
   advanceAvailable: number;
@@ -128,6 +129,7 @@ export function buildPurchaseReconciliation(drafts: ReconciliationDraft[]): Reco
     return {
       purchaseId: d.id || "—", date: b.billDate || d.date || "", supplier, invoiceNo,
       supplierPayable, supplierPaid, supplierOutstanding,
+      supplierCredit: Math.max(0, round(-supplierOutstanding)),
       advanceReceived, advanceAdjusted, advanceAvailable: advance.available, advanceAdjustableNow: advance.adjustableNow,
       gstAmount: round(bills.reduce((sum, item) => sum + item.amounts.gst, 0)),
       itcAmount: itc, tdsAmount: tds, returnsAmount: round(returnsAmount),
