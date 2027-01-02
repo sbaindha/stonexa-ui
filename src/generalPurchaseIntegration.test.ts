@@ -106,6 +106,14 @@ describe("General Purchase settlement reversal and supplier isolation", () => {
     expect(replacementPayment.type).toBe("PURCHASE_PAYMENT");
   });
 
+  it("rejects invalid and future-dated General Purchase bills", () => {
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 1);
+    const future = new Date(futureDate.getTime() - futureDate.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    expect(() => postGeneralPurchaseAccounting(new MemoryStorage(), { ...purchase, date: future })).toThrow(/invalid general purchase totals/i);
+    expect(() => postGeneralPurchaseAccounting(new MemoryStorage(), { ...purchase, date: "2027-02-31" })).toThrow(/invalid general purchase totals/i);
+  });
+
   it("rejects future and pre-purchase transaction dates", () => {
     const storage = new MemoryStorage();
     postGeneralPurchaseAccounting(storage, purchase);

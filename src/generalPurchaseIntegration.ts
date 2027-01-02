@@ -32,6 +32,11 @@ const JOURNAL_KEY = "stonexa-accounting-journal-v1";
 const MOVEMENT_KEY = "stonexa-inventory-movements-v1";
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const todayLocal = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 10); };
+const validDate = (value: string) => {
+  if (value.length !== 10 || value[4] !== "-" || value[7] !== "-") return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
 const normalizeSupplier = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 
 export function generalPurchaseIsStockItem(purchase: Pick<GeneralPurchasePosting, "category" | "unit">): boolean {
@@ -43,6 +48,7 @@ export function createGeneralPurchaseJournal(purchase: GeneralPurchasePosting): 
   const gst = round2(purchase.gstAmount);
   const total = round2(purchase.total);
   if (!purchase.id.trim() || !purchase.supplier.trim() || !purchase.item.trim() ||
+      !validDate(purchase.date) || purchase.date > todayLocal() ||
       !Number.isFinite(taxable) || taxable < 0 || !Number.isFinite(gst) || gst < 0 ||
       !Number.isFinite(total) || total <= 0 || Math.abs(round2(taxable + gst - total)) > 0.01) {
     throw new Error("Invalid General Purchase totals; accounting entry was not created.");
