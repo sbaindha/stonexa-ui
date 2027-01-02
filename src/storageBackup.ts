@@ -1,6 +1,10 @@
 import { hasCorruptFinanceStorage } from "./financeStorageIntegrity";
 import { hasCorruptGeneralPurchaseStorage } from "./generalPurchaseStorage";
 import { validateJournalLines, type InventoryMovement, type JournalEntry } from "./erpTransactions";
+import { hasDuplicateIds, isValidDateOnly, isValidStoredPurchaseTrip, isValidStoredSupplierBill, isValidStoredSupplierAdjustmentNote } from "./blockPurchaseIntegrity";
+import { isValidStoredPurchaseReturn } from "./phase2Purchase";
+import { isFutureDate } from "./validation";
+import { masterConfig, type MasterKind } from "./data";
 
 export type LocalBackup = {
   format: "stonexa-local-backup";
@@ -65,6 +69,130 @@ function hasInvalidInventoryRows(value: unknown): boolean {
   });
 }
 
+const MASTER_KINDS: MasterKind[] = ["granite", "parties", "machines", "units", "employees", "products", "processes", "thicknesses", "costHeads", "rates"];
+
+function isValidMasterRecords(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const records = value as Record<string, unknown>;
+  return Object.entries(records).every(([kind, rows]) => {
+    if (!MASTER_KINDS.includes(kind as MasterKind) || !Array.isArray(rows)) return false;
+    return rows.every(item => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+      const row = item as Record<string, unknown>;
+      return typeof row.id === "number" && Number.isSafeInteger(row.id) && row.id > 0
+        && Object.entries(row).every(([key, field]) => key === "id"
+          ? true
+          : masterConfig[kind as MasterKind].fields.some(definition => definition.key === key)
+            && (typeof field === "string" || (typeof field === "number" && Number.isFinite(field))));
+    });
+  });
+}
+
+function isValidBlockPurchaseDrafts(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  const purchaseIds = new Set<string>();
+  const permanentBlockIds = new Set<string>();
+  return value.every(candidate => {
+    if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
+    const row = candidate as Record<string, unknown>;
+    const textFields = ["id", "date", "supplier", "granite", "location", "rate", "negotiatedBy", "paymentTerms", "loading", "transport", "notes"];
+    if (!textFields.every(key => typeof row[key] === "string")
+      || !isValidDateOnly(row.date as string) || isFutureDate(row.date as string)
+      || !Number.isFinite(Number(row.rate)) || Number(row.rate) <= 0 || Number(row.rate) > 100000000
+      || !["Draft", "Inwarded"].includes(String(row.status))
+      || (row.weighmentMode !== undefined && !["individual", "truck"].includes(String(row.weighmentMode)))
+      || (row.grossWeightTon !== undefined && typeof row.grossWeightTon !== "string")
+      || (row.tareWeightTon !== undefined && typeof row.tareWeightTon !== "string")) return false;
+    const purchaseId = (row.id as string).trim().toLocaleLowerCase();
+    if (!purchaseId || purchaseIds.has(purchaseId)) return false;
+    purchaseIds.add(purchaseId);
+
+    if (row.blocks !== undefined) {
+      if (!Array.isArray(row.blocks)) return false;
+      const blockIds: string[] = [];
+      for (const block of row.blocks) {
+        if (!block || typeof block !== "object" || Array.isArray(block)) return false;
+        const b = block as Record<string, unknown>;
+        if (!["id", "supplierMark", "length", "width", "height", "quality", "photoName", "photoDataUrl", "notes"].every(key => typeof b[key] === "string")
+          || (b.weightTon !== undefined && typeof b.weightTon !== "string")
+          || (b.permanentBlockId !== undefined && typeof b.permanentBlockId !== "string")
+          || (b.inwardedAt !== undefined && typeof b.inwardedAt !== "string")) return false;
+        blockIds.push(b.id as string);
+        if (typeof b.permanentBlockId === "string" && b.permanentBlockId.trim()) {
+          const key = b.permanentBlockId.trim().toLocaleLowerCase();
+          if (permanentBlockIds.has(key)) return false;
+          permanentBlockIds.add(key);
+        }
+      }
+      if (hasDuplicateIds(blockIds)) return false;
+    }
+
+    const optionalArray = (key: string, validator: (item: unknown) => boolean) => {
+      if (row[key] === undefined) return true;
+      if (!Array.isArray(row[key])) return false;
+      const items = row[key] as unknown[];
+      const ids = items.map(item => item && typeof item === "object" ? (item as Record<string, unknown>).id : undefined);
+      return items.every(validator) && ids.every(id => typeof id === "string")
+        && !hasDuplicateIds(ids as string[]);
+    };
+    if (row.supplierBill !== undefined && !isValidStoredSupplierBill(row.supplierBill)) return false;
+    if (!optionalArray("supplierBills", isValidStoredSupplierBill)
+      || !optionalArray("trips", isValidStoredPurchaseTrip)
+      || !optionalArray("purchaseReturns", isValidStoredPurchaseReturn)
+      || !optionalArray("supplierNotes", isValidStoredSupplierAdjustmentNote)) return false;
+
+    const validPayment = (item: unknown, transporter = false) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+      const payment = item as Record<string, unknown>;
+      return typeof payment.id === "string" && payment.id.trim() !== ""
+        && isValidDateOnly(String(payment.date)) && !isFutureDate(String(payment.date))
+        && typeof payment.amount === "string" && Number.isFinite(Number(payment.amount)) && Number(payment.amount) > 0
+        && ["Cash", "Bank Transfer", "UPI", "Cheque", "Other"].includes(String(payment.mode))
+        && typeof payment.reference === "string" && typeof payment.notes === "string"
+        && typeof payment.savedAt === "string"
+        && (payment.isAdvance === undefined || typeof payment.isAdvance === "boolean")
+        && (payment.party === undefined || typeof payment.party === "string")
+        && (payment.accountingVoucherId === undefined || typeof payment.accountingVoucherId === "string")
+        && (!transporter || true);
+    };
+    if (!optionalArray("payments", item => validPayment(item))
+      || !optionalArray("transporterPayments", item => validPayment(item, true))) return false;
+
+    if (row.advanceAdjustments !== undefined) {
+      if (!Array.isArray(row.advanceAdjustments)) return false;
+      const adjustments = row.advanceAdjustments as unknown[];
+      const ids = adjustments.map(item => item && typeof item === "object" ? (item as Record<string, unknown>).id : undefined);
+      if (!adjustments.every(item => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+        const a = item as Record<string, unknown>;
+        return typeof a.id === "string" && isValidDateOnly(String(a.date)) && !isFutureDate(String(a.date))
+          && typeof a.amount === "string" && Number.isFinite(Number(a.amount)) && Number(a.amount) > 0
+          && typeof a.notes === "string" && typeof a.createdAt === "string"
+          && (a.accountingVoucherId === undefined || typeof a.accountingVoucherId === "string")
+          && (a.reversedAt === undefined || typeof a.reversedAt === "string")
+          && (a.reversalNote === undefined || typeof a.reversalNote === "string");
+      }) || ids.some(id => typeof id !== "string") || hasDuplicateIds(ids as string[])) return false;
+    }
+    if (row.documents !== undefined) {
+      if (!Array.isArray(row.documents) || !row.documents.every(item => {
+        if (!item || typeof item !== "object" || Array.isArray(item)) return false;
+        const doc = item as Record<string, unknown>;
+        return typeof doc.id === "string" && doc.id.trim() !== ""
+          && ["weighbridge", "supplier-invoice", "transport-bill", "other"].includes(String(doc.kind))
+          && typeof doc.name === "string" && typeof doc.dataUrl === "string" && doc.dataUrl.startsWith("data:")
+          && typeof doc.sizeKb === "number" && Number.isFinite(doc.sizeKb) && doc.sizeKb >= 0
+          && typeof doc.at === "string";
+      })) return false;
+    }
+    return true;
+  });
+}
+
+function isValidBlockPurchaseCounters(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  return Object.values(value).every(item => typeof item === "number" && Number.isSafeInteger(item) && item >= 0);
+}
+
 function checksumOf(value: string): string {
   // FNV-1a detects accidental corruption; it is not a cryptographic signature.
   let hash = 0x811c9dc5;
@@ -109,12 +237,17 @@ export function restoreLocalBackup(raw: string, storage: Storage): { ok: boolean
         (key === "stonexa-approvals-v1" && hasCorruptFinanceStorage(value, "approvals")) ||
         (key === "stonexa-general-purchases-v1" && hasCorruptGeneralPurchaseStorage(value)) ||
         (key === "stonexa-accounting-journal-v1" && hasInvalidJournalRows(decoded)) ||
+        (key === "stonexa-block-purchase-drafts-v1" && !isValidBlockPurchaseDrafts(decoded)) ||
+        (key === "stonexa-master-records-v1" && !isValidMasterRecords(decoded)) ||
+        (key === "stonexa-block-purchase-counters-v1" && !isValidBlockPurchaseCounters(decoded)) ||
         (key === "stonexa-inventory-movements-v1" && hasInvalidInventoryRows(decoded)) ||
         (key.startsWith("stonexa-module-") && (!Array.isArray(decoded) || decoded.some(row => !Array.isArray(row) || row.some(cell => typeof cell !== "string"))));
       if (invalidKnownRecord) return { ok: false, restored: 0, error: `Backup entry ${key} has an invalid record structure.` };
       if ((key === "stonexa-chart-of-accounts-v1" || key === "stonexa-bank-reconciliation-v1" ||
           key === "stonexa-approvals-v1" || key === "stonexa-general-purchases-v1" ||
           key === "stonexa-accounting-journal-v1" || key === "stonexa-inventory-movements-v1" ||
+          key === "stonexa-block-purchase-drafts-v1" || key === "stonexa-master-records-v1" ||
+          key === "stonexa-block-purchase-counters-v1" ||
           key.startsWith("stonexa-module-")) && !Array.isArray(decoded)) {
         return { ok: false, restored: 0, error: `Backup entry ${key} must contain a record list.` };
       }
