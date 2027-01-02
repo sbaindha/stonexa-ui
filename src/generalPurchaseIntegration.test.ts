@@ -72,6 +72,21 @@ describe("General Purchase accounting and stock lifecycle", () => {
     expect(readInventoryMovements(storage).filter(row => row.reverses)).toHaveLength(1);
   });
 
+  it("allows a supplier return after the bill has been fully paid and records supplier credit", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    receiveGeneralPurchaseStock(storage, purchase);
+    postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: purchase.total, mode: "Bank" });
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(0);
+
+    const returned = returnGeneralPurchaseStock(storage, purchase, 2, purchase.date);
+    expect(returned.returnAmount).toBe(236);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(-236);
+    const returnEntry = readJournal(storage).find(row => row.id === returned.journal.id);
+    expect(returnEntry?.lines.find(line => line.account === `Accounts Payable - ${purchase.supplier}`)?.debit).toBe(236);
+    expect(readInventoryMovements(storage).filter(row => row.movement === "OUT")).toHaveLength(1);
+  });
+
   it("returns only received stock and reverses linked purchase entries append-only", () => {
     const storage = new MemoryStorage();
     postGeneralPurchaseAccounting(storage, purchase);
