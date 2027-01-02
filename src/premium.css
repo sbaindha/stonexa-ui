@@ -29,3 +29,32 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .ref-kpi { border-top:2px solid var(--brass) !important; }
 .ref-kpi .kpi-spark { display:none; }
 .topbar { box-shadow:none; }
+
+/* Signature: one polished granite slab carries the headline numbers */
+.content { padding-top:20px; }
+.slab-hero { position:relative; overflow:hidden; border-radius:16px; padding:30px 32px 16px; margin-bottom:20px; color:#f4efe4;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .75 0 0 0 0 .68 0 0 0 0 .52 1.6 0 0 0 -1'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E"),
+   linear-gradient(115deg,#141517 35%,#2b2b2d 52%,#161719 70%);
+  box-shadow:0 18px 40px -22px #000a; }
+.slab-hero h1 { font-size:32px !important; color:#fff !important; margin:0; }
+.slab-hero .ref-welcome p { color:#b9b3a6; }
+.slab-hero .ref-date { background:#ffffff0f; border:1px solid #ffffff26; color:#f4efe4; }
+.slab-hero .ref-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0; margin:28px 0 14px; }
+.slab-hero .ref-kpi { background:transparent !important; border:0 !important; border-left:1px solid #c9a35b66 !important; border-radius:0 !important; padding:2px 20px; min-height:0; }
+.slab-hero .ref-kpi-icon, .slab-hero .dashboard-kpi-source { display:none; }
+.slab-hero .ref-kpi-content > span { color:#c3bdb0; font-weight:500; }
+.slab-hero .ref-kpi-content strong { font:700 48px/1.15 Manrope,system-ui,sans-serif; color:#fff; }
+.slab-hero .ref-kpi-content small { font-size:14px; color:var(--brass); font-weight:500; }
+.slab-hero .dashboard-demo-note { background:none; border:0; border-top:1px solid #ffffff1a; border-radius:0; padding:10px 0 0; margin:0; color:#9b968b; font-size:12px; }
+
+/* Attention items: one ledger strip instead of boxes inside a box */
+.today-grid { gap:0 !important; }
+.today-card { border:0 !important; border-left:1px solid var(--line) !important; border-radius:0 !important; background:transparent !important; }
+.today-card:first-child { border-left:0 !important; }
+
+/* Quieter chrome */
+.role-toolbar { justify-content:flex-end; margin-bottom:12px; }
+.demo-note { display:none; }
+.topbar { background:#ffffffd9; backdrop-filter:blur(12px); }
+:root[data-theme="dark"] .topbar { background:#17181ad9; }
+@media (max-width:600px){ .slab-hero{padding:20px 16px 12px} .slab-hero .ref-kpis{grid-template-columns:1fr 1fr;row-gap:18px} .slab-hero .ref-kpi-content strong{font-size:34px} }
