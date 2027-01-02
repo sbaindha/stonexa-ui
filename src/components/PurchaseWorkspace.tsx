@@ -67,7 +67,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const [tab, setTab] = useState<"overview" | "block" | "general">("overview");
   const [generalRows, setGeneralRows] = useState<GeneralPurchase[]>(readGeneralPurchases);
   const [storageCorrupt, setStorageCorrupt] = useState(isGeneralPurchaseStorageCorrupt);
-  const [generalVersion, setGeneralVersion] = useState(0);
+  const [, setGeneralVersion] = useState(0);
   const [form, setForm] = useState<GeneralForm>(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState("");
@@ -250,7 +250,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
           <button type="button" className="secondary-btn" onClick={()=>setInwardForm(null)}>Cancel</button>
         </div> : null;
       })()}
-      <GeneralPurchaseSettlement purchases={generalRows} suppliers={[...new Set(generalRows.map(row => row.supplier))]} language={language} role={role} version={generalVersion} />
+      <GeneralPurchaseSettlement purchases={generalRows} suppliers={[...new Set(generalRows.map(row => row.supplier))]} language={language} role={role} />
       <p className="general-purchase-footnote">{hi ? "खरीद बिल Accounting में post होता है; वास्तविक माल प्राप्ति अलग Stock Inward से दर्ज होती है।" : "Purchase bills post to Accounting; physical receipt is recorded separately through Stock Inward."}</p>
     </div>}
   </section>;

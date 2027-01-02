@@ -15,9 +15,9 @@ type PurchaseRow = GeneralPurchasePosting & { gstMode?: "rate" | "manual"; gstRa
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
-export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames = [], language, role, version }: { purchases: PurchaseRow[]; suppliers?: string[]; language: Language; role: Role; version: number }) {
+export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames = [], language, role }: { purchases: PurchaseRow[]; suppliers?: string[]; language: Language; role: Role }) {
   const hi = language === "hi", editable = canDo(role, "purchase", "add"), canReverse = canDo(role, "purchase", "delete");
-  const [refresh, setRefresh] = useState(0), [activeId, setActiveId] = useState("");
+  const [, setRefresh] = useState(0), [activeId, setActiveId] = useState("");
   const [date, setDate] = useState(today), [amount, setAmount] = useState("");
   const [mode, setMode] = useState<GeneralPurchasePaymentMode>("Bank"), [reference, setReference] = useState("");
   const [notice, setNotice] = useState(""), [saving, setSaving] = useState(false);
@@ -26,8 +26,9 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const [advanceReference, setAdvanceReference] = useState("");
   const [adjustId, setAdjustId] = useState(""), [adjustAmount, setAdjustAmount] = useState("");
   const [returnId, setReturnId] = useState(""), [returnQuantity, setReturnQuantity] = useState("");
-  const journal = useMemo(() => readJournal(localStorage), [refresh, version]);
-  const movements = useMemo(() => readInventoryMovements(localStorage), [refresh, version]);
+  // Re-read local records on each render so local refresh/version updates are reflected.
+  const journal = readJournal(localStorage);
+  const movements = readInventoryMovements(localStorage);
   const returns = useMemo(() => journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
   const advances = useMemo(() => listGeneralPurchaseAdvances(journal), [journal]);
