@@ -836,6 +836,16 @@ describe("ledger deep-check (frontend ledger integrity)", () => {
     expect(row?.[3]).toBe("—");
     expect(row?.[4]).toBe("₹3,00,000.00");
   });
+  it("tracks supplier advances in a separate debit-balance ledger and reverses them correctly", () => {
+    const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
+    const advance = ledgerRowForVoucher(seeds, ['PY-ADV-1', 'Shree Granite Suppliers', 'Block purchase supplier advance payment PAY-1', '₹ 40,000', 'NEFT', '27 Dec 2026', 'Posted']);
+    expect(advance?.[1]).toBe('Shree Granite Suppliers (Advance)');
+    expect(advance?.[2]).toBe('₹40,000.00');
+    expect(advance?.[3]).toBe('—');
+    const reversal = ledgerRowForVoucher([...seeds, advance as string[]], ['RV-ADV-1', 'Shree Granite Suppliers', 'Reversal of Block purchase supplier advance payment PAY-1', '₹ 40,000', 'Reversal', '27 Dec 2026', 'Posted']);
+    expect(reversal?.[2]).toBe('—');
+    expect(reversal?.[3]).toBe('₹40,000.00');
+  });
   it("expense voucher debits expense and dedupes by voucher reference", () => {
     const seeds = (moduleDemo.ledger?.rows ?? []).map(r => [...r]);
     const voucher = ['EX-NEW-1', 'Electricity', 'Factory utility expense', '₹ 32,500', 'UPI', '26 Dec 2026', 'Posted'];
