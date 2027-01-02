@@ -1,7 +1,7 @@
 # Stonexa ERP — Page Inventory & Navigation Structure
 
 _Status: UI/UX phase (database/backend stopped until UI is complete and approved)._
-_Version: 0.21.0 · 28 Dec 2026 · Demo data in browser localStorage only._
+_Version: 0.71.0 · 2 Jan 2027 · Demo data in browser localStorage only._
 
 ## Standard module pattern (same for every module)
 
@@ -27,7 +27,7 @@ Reusable components only: `ModuleWorkspace` (list/form/details), `MastersWorkspa
 | Stock Movement (location & transfer) | Movements + transfers | `stockMovements`, `stockTransfer` modules |
 | Block History (Purchase → Production) | Activity timeline in View + movements chain | `logActivity` entries, TXN-9001…9008 seeds |
 
-## Page inventory (49 pages)
+## Page inventory (58 navigation pages)
 
 Roles: **O** = Owner, **S** = Supervisor, **W** = Worker (Operator). Every module
 screen carries List + Add/Edit form + View details; History comes from the View
@@ -80,9 +80,6 @@ activity timeline unless noted.
 | Invoices | O | Invoice list + GST amounts |
 | Dispatch & Transport | O | LR/vehicle/destination (Owner-only per role matrix) |
 | Enquiries | O, S | Customer enquiries |
-| Accounting | O | Ledger entries; payment > ₹1,00,000 creates approval |
-| Ledger | O | Account ledger |
-| GST Reports | O | Taxable value / GST / filing status |
 | Attendance | O, S | Check-in/out, shift |
 | Payroll | O | Earnings/deductions/net pay |
 | Worker Performance | O, S | Slabs vs target, efficiency %, shift |
@@ -91,13 +88,16 @@ activity timeline unless noted.
 | Block Costing | O | Per-block cost heads → total cost, cost/sq.ft |
 | Cost Reconciliation | O | Allocated vs actual, variance |
 
-### ACCOUNTING (9)
+### ACCOUNTING (12)
 
 | Page | Roles | Pattern notes |
 |---|---|---|
 | Accounting | O | Finance workspace landing / chart of accounts |
 | Chart of Accounts | O | Account codes, groups, opening and current balances |
 | Journal | O | Posted double-entry journal; balanced entries only |
+| Payment Voucher | O | Debit selected expense/party ledger and credit Cash/Bank; frontend journal posting |
+| Receipt Voucher | O | Debit Cash/Bank and credit selected receipt ledger; frontend journal posting |
+| Contra Voucher | O | Transfer between two active Cash/Bank asset ledgers; frontend journal posting |
 | Ledger | O | Account-wise opening, movement and closing balances |
 | Financial Statements | O | Balance sheet and income/expense summary |
 | Bank Reconciliation | O | Statement lines with manual verification of suggested matches |
