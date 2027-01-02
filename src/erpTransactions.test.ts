@@ -435,3 +435,54 @@ describe("signed inventory adjustments", () => {
   });
 
 });
+
+
+describe("stock approval identity integrity", () => {
+  it("rejects duplicate approval IDs before approving a stock transfer", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-APR-ID", itemId: "BLK-APR-ID", from: "Yard A", to: "Yard B", date: "01 Jan 2027", user: "Owner" };
+    const transfer = [["TRF-APR-ID", "BLK-APR-ID", "Yard A", "Yard B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const approvals = [
+      { id: "APR-SHARED", type: "Stock transfer", entity: "TRF-APR-ID", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z" },
+      { id: "APR-SHARED", type: "Other", entity: "OTHER", detail: "Other approval", status: "Pending", at: "2027-01-01T00:00:00.000Z" },
+    ];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transfer));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    s.setItem("stonexa-module-blockYard-v1", JSON.stringify([["BLK-APR-ID", "Black Galaxy", "10", "Available", "Yard A"]]));
+    expect(() => decideStockTransfer(s, snapshot, approvals, "Approved")).toThrow(/duplicate approval IDs/i);
+    expect(JSON.parse(s.getItem("stonexa-module-stockTransfer-v1") || "[]")[0][6]).toBe("Pending");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]").every((row: { status: string }) => row.status === "Pending")).toBe(true);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
+  it("rejects duplicate stock adjustment rows before approval", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-DUP-ID", itemId: "SLB-DUP-ID", reason: "Count correction", quantityChange: -1, unit: "pc" as const, date: "01 Jan 2027" };
+    const adjustment = ["ADJ-DUP-ID", "01 Jan 2027", "SLB-DUP-ID", "Count correction", "-1 pc", "Pending"];
+    const approvals = [{ id: "APR-ADJ-DUP-ID", type: "Stock adjustment", entity: "ADJ-DUP-ID", detail: "Damage", status: "Pending", at: "2027-01-01T00:00:00.000Z" }];
+    s.setItem("stonexa-module-stockAdjustment-v1", JSON.stringify([adjustment, adjustment]));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify([["SLB-DUP-ID", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available", "—", "—", "—", "—", "Rack A1"]]));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    expect(() => decideStockAdjustment(s, snapshot, approvals, "Approved")).toThrow(/exactly one adjustment row/i);
+    expect(JSON.parse(s.getItem("stonexa-module-stockAdjustment-v1") || "[]")).toHaveLength(2);
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Pending");
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+
+  it("rejects duplicate approval IDs before approving a stock adjustment", () => {
+    const s = storage();
+    const snapshot = { adjustmentId: "ADJ-APR-ID", itemId: "SLB-APR-ID", reason: "Damage", quantityChange: -1, unit: "pc" as const, date: "01 Jan 2027" };
+    const adjustments = [["ADJ-APR-ID", "01 Jan 2027", "SLB-APR-ID", "Damage", "-1 pc", "Pending"]];
+    const approvals = [
+      { id: "APR-SHARED-ADJ", type: "Stock adjustment", entity: "ADJ-APR-ID", detail: "Damage", status: "Pending", at: "2027-01-01T00:00:00.000Z" },
+      { id: "APR-SHARED-ADJ", type: "Other", entity: "OTHER", detail: "Other", status: "Pending", at: "2027-01-01T00:00:00.000Z" },
+    ];
+    s.setItem("stonexa-module-stockAdjustment-v1", JSON.stringify(adjustments));
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify([["SLB-APR-ID", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available", "—", "—", "—", "—", "Rack A1"]]));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    expect(() => decideStockAdjustment(s, snapshot, approvals, "Approved")).toThrow(/duplicate approval IDs/i);
+    expect(JSON.parse(s.getItem("stonexa-module-stockAdjustment-v1") || "[]")[0][5]).toBe("Pending");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]").every((row: { status: string }) => row.status === "Pending")).toBe(true);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+  });
+});
