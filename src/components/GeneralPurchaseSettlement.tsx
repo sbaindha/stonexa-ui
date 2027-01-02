@@ -26,8 +26,9 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const [advanceReference, setAdvanceReference] = useState("");
   const [adjustId, setAdjustId] = useState(""), [adjustAmount, setAdjustAmount] = useState("");
   const [returnId, setReturnId] = useState(""), [returnQuantity, setReturnQuantity] = useState("");
-  const journal = useMemo(() => readJournal(localStorage), [refresh, version]);
-  const movements = useMemo(() => readInventoryMovements(localStorage), [refresh, version]);
+  // Re-read local records on each render so local refresh/version updates are reflected.
+  const journal = readJournal(localStorage);
+  const movements = readInventoryMovements(localStorage);
   const returns = useMemo(() => journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
   const advances = useMemo(() => listGeneralPurchaseAdvances(journal), [journal]);
