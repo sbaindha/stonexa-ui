@@ -192,7 +192,7 @@ export function reverseGeneralPurchaseSettlement(storage: Storage, entryId: stri
     // otherwise the supplier advance ledger would become negative.
     if (!supplier || advanceAmount <= 0 ||
         generalPurchaseSupplierAdvanceBalance(rows, supplier) + 0.005 < advanceAmount) {
-      throw new Error("This advance has already been used. Reverse or reallocate supplier advance adjustments before reversing it.");
+      throw new Error("Reverse active supplier advance allocations or reallocate them before reversing this advance; the remaining supplier balance is insufficient.");
     }
   }
   const reversal = assignDocumentNumber(storage, reverseJournalEntry(original, date), "RV", rows);
