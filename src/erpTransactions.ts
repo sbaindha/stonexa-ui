@@ -44,6 +44,24 @@ function readArray<T>(storage: Storage, key: string): T[] {
   return value as T[];
 }
 
+/** Fail closed when the append-only inventory ledger has ambiguous row identities. */
+function assertInventoryMovementLedgerIntegrity(rows: InventoryMovement[]): void {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || typeof row.id !== "string" || !row.id.trim()
+      || typeof row.sourceId !== "string" || !row.sourceId.trim()
+      || typeof row.itemId !== "string" || !row.itemId.trim()
+      || !["IN", "OUT", "ADJUST"].includes(row.movement)
+      || typeof row.quantity !== "number" || !Number.isFinite(row.quantity) || row.quantity === 0
+      || typeof row.unit !== "string" || !row.unit.trim()
+      || typeof row.reason !== "string" || !row.reason.trim()) {
+      throw new Error("Inventory movement ledger contains a missing or invalid movement identity or record.");
+    }
+    if (ids.has(row.id)) throw new Error("Inventory movement ledger contains duplicate movement IDs.");
+    ids.add(row.id);
+  }
+}
+
 export function validateJournalLines(lines: JournalLine[]): { ok: boolean; difference: number; error?: string } {
   if (!Array.isArray(lines) || lines.length < 2) return { ok: false, difference: 0, error: 'A journal requires at least two account lines.' };
   let debit = 0; let credit = 0;
@@ -159,6 +177,7 @@ export function commitInventoryMovementsWithChanges(
     throw new Error("Inventory batch requires related changes and at least one movement.");
   }
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  assertInventoryMovementLedgerIntegrity(rows);
   const seen = new Set<string>();
   const entries = movements.map(movement => {
     const key = `${movement.sourceId}\u0000${movement.itemId}\u0000${movement.movement}`;
@@ -266,6 +285,7 @@ export function decideStockTransfer(
 
 export function postInventoryMovement(storage: Storage, movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  assertInventoryMovementLedgerIntegrity(rows);
   if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error('Duplicate inventory movement for this source and item.');
   const entry = createInventoryMovementEntry(movement);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move', movement.sourceId);
@@ -274,8 +294,10 @@ export function postInventoryMovement(storage: Storage, movement: Omit<Inventory
 
 export function reverseInventoryMovement(storage: Storage, movement: InventoryMovement): InventoryMovement {
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
-  const original = rows.find(row => row.id === movement.id);
-  if (!original) throw new Error("Inventory movement to reverse was not found in the stored ledger.");
+  assertInventoryMovementLedgerIntegrity(rows);
+  const matches = rows.filter(row => row.id === movement.id);
+  if (matches.length !== 1) throw new Error("Inventory movement to reverse must identify exactly one stored ledger row.");
+  const original = matches[0];
   if (isEffectivelyReversed(rows, original.id)) throw new Error("Inventory movement has already been reversed.");
   const inverse = reverseInventoryMovementEntry(original);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, inverse]) }, "inventory.reverse", original.sourceId);
@@ -312,6 +334,7 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
 export function commitInventoryMovementWithRows(storage: Storage, rowsKey: string, nextRows: string[][], movement: Omit<InventoryMovement, 'id' | 'createdAt'>): InventoryMovement {
   if (!movement.itemId.trim() || !Number.isFinite(movement.quantity) || movement.quantity <= 0) throw new Error('Inventory movement requires an item and positive quantity.');
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
+  assertInventoryMovementLedgerIntegrity(rows);
   if (rows.some(row => row.sourceId === movement.sourceId && row.itemId === movement.itemId && row.movement === movement.movement)) throw new Error('Duplicate inventory movement for this source and item.');
   const entry: InventoryMovement = { ...movement, id: safeId(), createdAt: new Date().toISOString() };
   commitStorageTransaction(storage, { [rowsKey]: JSON.stringify(nextRows), [MOVEMENT_KEY]: JSON.stringify([...rows, entry]) }, 'inventory.move.with-stock', movement.sourceId);
