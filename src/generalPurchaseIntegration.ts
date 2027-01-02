@@ -1,5 +1,4 @@
 import { assignDocumentNumber } from "./documentNumbering";
-import { generalPurchaseOutstanding } from "./generalPurchasePayments";
 import {
   commitStorageTransaction,
   createJournalEntry,
@@ -133,10 +132,9 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
   const gst = purchase.quantity > 0 ? round2(purchase.gstAmount * returnedQuantity / purchase.quantity) : 0;
   const returnAmount = round2(taxable + gst);
   if (returnAmount <= 0 || returnAmount > round2(purchase.total)) throw new Error("Calculated return amount is invalid.");
-  const outstandingBeforeReturn = generalPurchaseOutstanding(purchaseJournal, purchase.id);
-  if (returnAmount > outstandingBeforeReturn + 0.005) {
-    throw new Error(`Return amount exceeds remaining supplier payable (${outstandingBeforeReturn.toFixed(2)}). Record or reconcile the supplier refund/credit before returning more.`);
-  }
+  // A supplier return is valid even when the original bill has already been paid.
+  // The debit to Accounts Payable then becomes a supplier credit balance that can
+  // be refunded or offset against a future bill; stock and GST are reversed here.
   const returnId = `${purchase.id}-RET-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const movement = assignDocumentNumber(storage, createInventoryMovementEntry({
     sourceId: `GENERAL-PURCHASE-RETURN:${purchase.id}:${returnId}`,
