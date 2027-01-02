@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApproval, setApprovalStatus } from "./data";
 import { readJournal } from "./erpTransactions";
-import { postProductionCompletionJournal } from "./productionCompletion";
+import { decideProductionCompletionApproval, postProductionCompletionJournal } from "./productionCompletion";
 import type { ProductionCostSnapshot } from "./data";
 
 function storage(): Storage {
@@ -228,5 +228,31 @@ describe("approval persistence failure handling", () => {
     try {
       expect(createApproval("Production completion", "BLK-PERSIST-2", "1 slab", snapshot)).toBe(false);
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe("atomic production completion approval decision", () => {
+  const oneSlabSnapshot = { ...snapshot, slabCount: 1, totalArea: 50 };
+  const job = { blockCode: "BLK-ATOMIC", slabs: [{ code: "SLB-ATOMIC-1", length: "10", width: "5", thickness: "18", polishing: "Done", qc: "Approved", stock: "Available", block: "BLK-ATOMIC", batch: "BAT-1", grade: "A" }] };
+  const approval = { id: "APR-ATOMIC", type: "Production completion", entity: "BLK-ATOMIC", detail: "Production ready", status: "Pending", at: "2027-01-02T08:00:00.000Z", productionCost: oneSlabSnapshot };
+  it("commits journal, finished slab inventory and approval status together", () => {
+    const s = storage(); s.setItem("stonexa-production-job-v1", JSON.stringify(job)); s.setItem("stonexa-approvals-v1", JSON.stringify([approval]));
+    decideProductionCompletionApproval(s, approval.id, approval.entity, "Approved", oneSlabSnapshot, "2027-01-02");
+    expect(readJournal(s).filter(row => row.type === "PRODUCTION_COMPLETION")).toHaveLength(1);
+    expect(JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]")).toHaveLength(1);
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") ?? "[]")[0].status).toBe("Approved");
+  });
+  it("does not post a journal or approve when slab inventory validation fails", () => {
+    const s = storage(); s.setItem("stonexa-production-job-v1", JSON.stringify(job)); s.setItem("stonexa-module-slabInventory-v1", "{broken-json"); s.setItem("stonexa-approvals-v1", JSON.stringify([approval]));
+    expect(() => decideProductionCompletionApproval(s, approval.id, approval.entity, "Approved", oneSlabSnapshot)).toThrow(/Slab inventory data is unreadable/);
+    expect(readJournal(s)).toHaveLength(0); expect(s.getItem("stonexa-module-slabInventory-v1")).toBe("{broken-json");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") ?? "[]")[0].status).toBe("Pending");
+  });
+  it("does not reopen a job or reject the approval when block-yard validation fails", () => {
+    const s = storage(); s.setItem("stonexa-production-job-v1", JSON.stringify({ ...job, completed: true, paused: true }));
+    s.setItem("stonexa-module-blockYard-v1", "{broken-json"); s.setItem("stonexa-approvals-v1", JSON.stringify([approval]));
+    expect(() => decideProductionCompletionApproval(s, approval.id, approval.entity, "Rejected")).toThrow(/Block-yard data is unreadable/);
+    expect(JSON.parse(s.getItem("stonexa-production-job-v1") ?? "{}").completed).toBe(true);
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") ?? "[]")[0].status).toBe("Pending");
   });
 });
