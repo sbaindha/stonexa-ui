@@ -158,7 +158,8 @@ export function buildSupplierAdvances(drafts: ReconciliationDraft[]): SupplierAd
   for (const d of drafts) {
     const supplier = (d.supplier || "").trim();
     if (!supplier) continue;
-    const balances = calculateAdvanceBalances(d.payments || [], d.advanceAdjustments || []);
+    const postedAdjustments = (d.advanceAdjustments || []).filter(adjustment => !adjustment.reversedAt && !!adjustment.accountingVoucherId);
+    const balances = calculateAdvanceBalances(d.payments || [], postedAdjustments);
     if (balances.received <= 0 && balances.adjusted <= 0) continue;
     const row = bySupplier.get(key(supplier)) || { supplier, purchases: 0, advanceReceived: 0, advanceAdjusted: 0, advanceAvailable: 0 };
     row.purchases += 1;
