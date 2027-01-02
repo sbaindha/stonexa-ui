@@ -27,12 +27,13 @@ type ModalProps = {
 const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
 
 export default function Modal({ title, description, icon, onClose, closeLabel, children, footer, footerNote, headerExtra, onHelp, helpLabel, className, labelledBy, describedBy, ariaLabel, onSubmit, onKeyDown }: ModalProps) {
-  const dialogRef = useRef<HTMLFormElement | HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const divRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    const dialog = dialogRef.current;
+    const dialog = formRef.current ?? divRef.current;
     if (!dialog) return;
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
@@ -57,7 +58,7 @@ export default function Modal({ title, description, icon, onClose, closeLabel, c
       onKeyDown(event as unknown as TrapEvent);
       return;
     }
-    const dialog = dialogRef.current;
+    const dialog = formRef.current ?? divRef.current;
     if (!dialog) return;
     const focusable = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)]
       .filter(element => !element.hasAttribute("hidden") && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
@@ -102,8 +103,8 @@ export default function Modal({ title, description, icon, onClose, closeLabel, c
   return (
     <div className="master-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {onSubmit
-        ? <form ref={dialogRef} className={cls} {...a11y} tabIndex={-1} onSubmit={onSubmit} onKeyDown={handleKeyDown} onInput={e => { const t = e.target as HTMLElement; t.classList?.remove("field-invalid"); t.removeAttribute?.("aria-invalid"); t.style?.removeProperty("border-color"); t.style?.removeProperty("box-shadow"); }}>{shell}</form>
-        : <div ref={dialogRef} className={cls} {...a11y} tabIndex={-1} onKeyDown={handleKeyDown}>{shell}</div>}
+        ? <form ref={formRef} className={cls} {...a11y} tabIndex={-1} onSubmit={onSubmit} onKeyDown={handleKeyDown} onInput={e => { const t = e.target as HTMLElement; t.classList?.remove("field-invalid"); t.removeAttribute?.("aria-invalid"); t.style?.removeProperty("border-color"); t.style?.removeProperty("box-shadow"); }}>{shell}</form>
+        : <div ref={divRef} className={cls} {...a11y} tabIndex={-1} onKeyDown={handleKeyDown}>{shell}</div>}
     </div>
   );
 }
