@@ -12,6 +12,7 @@ import { useDebouncedValue } from "../performance";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
 import { calculateAdvanceBalances, hasDuplicateAdvanceAdjustment, isValidAdvanceAdjustment } from "../advanceAdjustments";
+import { createBlockPurchaseAdvanceAdjustmentEntry } from "../blockPurchaseAdvanceAccounting";
 import { isValidStoredPurchaseReturn, type GstTreatment, type Phase2VoucherAction, type PurchaseReturn, type PurchaseTrip, type SupplierAdjustmentNote } from "../phase2Purchase";
 import { planPurchaseReturnInventoryMovements } from "../purchaseReturnInventory";
 import { billStatutoryAmounts, billVoucherSignature, billVoucherSpecs, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations } from "../phase2Purchase";
@@ -22,7 +23,7 @@ export type SupplierBill = { freightMode?: "purchase_bill" | "transporter_bill";
 type SupplierBillForm = Omit<SupplierBill, "savedAt">;
 export type SupplierPayment = { id: string; accountingVoucherId?: string; isAdvance?: boolean; party?: string; date: string; amount: string; mode: "Cash" | "Bank Transfer" | "UPI" | "Cheque" | "Other"; reference: string; notes: string; savedAt: string };
 type SupplierPaymentForm = Omit<SupplierPayment, "id" | "savedAt" | "isAdvance">;
-type AdvanceAdjustment = { id: string; date: string; amount: string; notes: string; createdAt: string; reversedAt?: string; reversalNote?: string };
+type AdvanceAdjustment = { id: string; date: string; amount: string; notes: string; createdAt: string; accountingVoucherId?: string; reversedAt?: string; reversalNote?: string };
 type PurchaseDocumentKind = "weighbridge" | "supplier-invoice" | "transport-bill" | "other";
 type PurchaseDocument = { id: string; kind: PurchaseDocumentKind; name: string; dataUrl: string; sizeKb: number; at: string };
 const DOC_KIND_LABELS: Record<PurchaseDocumentKind, [string, string]> = { weighbridge: ["Weighbridge Slip", "वे-ब्रिज पर्ची"], "supplier-invoice": ["Supplier Invoice", "सप्लायर इनवॉइस"], "transport-bill": ["Transport Bill", "ट्रांसपोर्ट बिल"], other: ["Other", "अन्य"] };
@@ -35,8 +36,7 @@ type PurchaseForm = Omit<PurchaseDraft, "id" | "status">;
 const emptyBlock = (): BlockMeasurement => ({ id: `TMP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`, supplierMark: "", length: "", width: "", height: "", weightTon: "", quality: "Standard", photoName: "", photoDataUrl: "", notes: "" });
 const KEY = "stonexa-block-purchase-drafts-v1";
 function effectiveSupplierPaid(row: PurchaseDraft): number {
-  // Existing payment entries already reduce supplier outstanding in this frontend ledger model.
-  return (row.payments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+  return phase2Summary(row).supplierPaid;
 }
 function tripExpenseByPermanentBlock(draft: PurchaseDraft): Record<string, number> {
   const permanentByDraftId = new Map((draft.blocks || []).map(block => [block.id, block.permanentBlockId || block.id]));
@@ -417,21 +417,54 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   const paymentPaid = paymentDraft?.payments?.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) || 0;
   const supplierAdvancePaidRaw = paymentDraft?.payments?.filter(payment => payment.isAdvance).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) || 0;
   const paymentSummary = paymentDraft ? phase2Summary(paymentDraft) : null;
-  const supplierPaymentOutstanding = paymentSummary ? Math.max(0, Math.round((paymentSummary.netSupplierPayable - paymentPaid) * 100) / 100) : 0;
   const transporterPaid = paymentDraft?.transporterPayments?.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) || 0;
   const transporterPaymentOutstanding = paymentSummary?.transporterOutstanding ?? 0;
-  const activePayments = paymentCreditor === "supplier" ? (paymentDraft?.payments || []) : (paymentDraft?.transporterPayments || []);
-  const activeOutstanding = paymentCreditor === "supplier" ? supplierPaymentOutstanding : transporterPaymentOutstanding;
-  const activePaid = paymentCreditor === "supplier" ? paymentPaid : transporterPaid;
   const advanceBalances = calculateAdvanceBalances(paymentDraft?.payments || [], paymentDraft?.advanceAdjustments || [], paymentSummary?.netSupplierPayable ?? Number.POSITIVE_INFINITY, paymentPaid - supplierAdvancePaidRaw);
   const advancePaid = advanceBalances.received;
   const advanceAdjusted = advanceBalances.adjusted;
+  const supplierPaymentOutstanding = paymentSummary?.supplierOutstanding ?? 0;
+  const activePayments = paymentCreditor === "supplier" ? (paymentDraft?.payments || []) : (paymentDraft?.transporterPayments || []);
+  const activeOutstanding = paymentCreditor === "supplier" ? supplierPaymentOutstanding : transporterPaymentOutstanding;
+  const activePaid = paymentCreditor === "supplier" ? (paymentSummary?.supplierPaid ?? 0) : transporterPaid;
   const advanceAvailable = advanceBalances.available;
   const advanceAdjustableNow = advanceBalances.adjustableNow;
+  const migrateLegacyAdvanceAdjustments = (row: PurchaseDraft) => {
+    let nextRows = [...drafts];
+    let nextRow = row;
+    let migrated = 0;
+    for (const adjustment of row.advanceAdjustments || []) {
+      if (adjustment.reversedAt) continue;
+      let journalRows = readJournal(localStorage);
+      let voucherId = adjustment.accountingVoucherId;
+      if (voucherId && !journalRows.some(item => item.id === voucherId && item.sourceId === voucherId)) throw new Error("An advance adjustment points to a missing Journal entry. No further changes were made.");
+      if (!voucherId) {
+        const source = createBlockPurchaseAdvanceAdjustmentEntry(row.id, row.supplier, row.supplierBill?.invoiceNo || row.id, adjustment);
+        voucherId = postVoucher("AADJ", row.supplier, source.description, Number(adjustment.amount), "Adjustment", adjustment.date, source.lines) || undefined;
+        if (!voucherId) throw new Error("A legacy advance adjustment could not be posted to Accounting, Ledger and Journal.");
+        journalRows = readJournal(localStorage);
+      }
+      const linkedEntry = journalRows.find(item => item.id === voucherId && item.sourceId === voucherId);
+      if (!linkedEntry) throw new Error("The advance adjustment voucher is not linked to the Journal.");
+      const existingReversal = journalRows.find(item => item.sourceModule === "blockPurchase" && item.description === `Reversal of ${linkedEntry.description} [${linkedEntry.id}]`);
+      if (adjustment.accountingVoucherId && !existingReversal) continue;
+      const updatedAdjustment = { ...adjustment, accountingVoucherId: voucherId, ...(existingReversal ? { reversedAt: existingReversal.date + "T00:00:00.000Z", reversalNote: "Previously reversed in Journal" } : {}) };
+      nextRow = { ...nextRow, advanceAdjustments: (nextRow.advanceAdjustments || []).map(item => item.id === adjustment.id ? updatedAdjustment : item) };
+      nextRows = nextRows.map(item => item.id === row.id ? nextRow : item);
+      commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextRows) }, "block-purchase.advance.adjustment.migrate", row.id);
+      migrated += 1;
+    }
+    if (migrated) {
+      setDrafts(nextRows);
+      setNotice(hi ? `${migrated} पुराने advance adjustment अब Journal में reconcile हो गए।` : `${migrated} legacy advance adjustment(s) were reconciled to the Journal.`);
+    }
+    return nextRow;
+  };
   const openPayments = (row: PurchaseDraft) => {
     if (!canDo(role, "purchase", "add") || row.status !== "Inwarded") {
       setNotice(hi ? "भुगतान दर्ज करने से पहले inward आवश्यक है।" : "An inwarded purchase is required before recording payment."); return;
     }
+    try { migrateLegacyAdvanceAdjustments(row); }
+    catch (error) { setNotice(error instanceof Error ? error.message : "Advance adjustment reconciliation failed."); return; }
     setPaymentEditingId(row.id); setPaymentForm(emptyPaymentForm()); paymentSnapshotRef.current = JSON.stringify(emptyPaymentForm()); setPaymentCreditor("supplier"); setPaymentNotice(""); setEditingPaymentId(null); setAdvanceAdjustmentAmount(""); setAdvanceAdjustmentDate(localToday()); setAdvanceAdjustmentNotes(""); newPaymentIdRef.current = `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   };
   const startEditPayment = (payment: SupplierPayment) => { const pf = { date: payment.date, amount: String(Number(payment.amount) || ""), mode: payment.mode, reference: payment.reference, notes: payment.notes }; setPaymentForm(pf); paymentSnapshotRef.current = JSON.stringify(pf); setEditingPaymentId(payment.id); setPaymentNotice(""); };
@@ -487,6 +520,8 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     });
     const paymentVids = [...(draft.payments || []), ...(draft.transporterPayments || [])].map(payment => payment.accountingVoucherId).filter(Boolean) as string[];
     if (paymentVids.length) lines.push(hi ? `भुगतान voucher पोस्ट हुए: ${paymentVids.join(", ")}` : `Payment vouchers posted: ${paymentVids.join(", ")}`);
+    const advanceAdjustmentVids = (draft.advanceAdjustments || []).map(adjustment => adjustment.accountingVoucherId).filter(Boolean) as string[];
+    if (advanceAdjustmentVids.length) lines.push(hi ? `Advance adjustment voucher: ${advanceAdjustmentVids.join(", ")}` : `Advance adjustment vouchers: ${advanceAdjustmentVids.join(", ")}`);
     const returnVids = ((draft.purchaseReturns || []) as Array<{ accountingVoucherId?: string }>).map(ret => ret.accountingVoucherId).filter(Boolean) as string[];
     if (returnVids.length) lines.push(hi ? `Purchase return voucher: ${returnVids.join(", ")}` : `Purchase return vouchers: ${returnVids.join(", ")}`);
     const noteVids = ((draft.supplierNotes || []) as Array<{ accountingVoucherId?: string }>).map(note => note.accountingVoucherId).filter(Boolean) as string[];
@@ -584,10 +619,20 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       setPaymentNotice(hi ? "यह advance adjustment पहले दर्ज है।" : "This advance adjustment is already recorded."); return;
     }
     const adjustment: AdvanceAdjustment = { id: `ADV-ADJ-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, date: advanceAdjustmentDate, amount: value.toFixed(2), notes: advanceAdjustmentNotes.trim(), createdAt: new Date().toISOString() };
-    setDrafts(old => old.map(row => row.id === paymentDraft.id ? { ...row, advanceAdjustments: [...(row.advanceAdjustments || []), adjustment] } : row));
-    logActivity(paymentDraft.id, `supplier advance adjusted ${value.toFixed(2)}`);
-    setAdvanceAdjustmentAmount(""); setAdvanceAdjustmentNotes("");
-    setPaymentNotice(hi ? "Advance adjustment record सेव हो गया। यह पहले दर्ज advance payment का allocation है; नया cash payment या voucher नहीं बनाया गया।" : "Advance adjustment saved. This allocates an existing advance payment; no new cash payment or voucher was created.");
+    try {
+      const source = createBlockPurchaseAdvanceAdjustmentEntry(paymentDraft.id, paymentDraft.supplier, paymentDraft.supplierBill.invoiceNo || paymentDraft.id, adjustment);
+      const voucherId = postVoucher("AADJ", paymentDraft.supplier, source.description, value, "Adjustment", advanceAdjustmentDate, source.lines);
+      if (!voucherId) throw new Error("Advance adjustment could not be posted to Accounting, Ledger and Journal. No adjustment was saved.");
+      const savedAdjustment = { ...adjustment, accountingVoucherId: voucherId };
+      const nextDrafts = drafts.map(row => row.id === paymentDraft.id ? { ...row, advanceAdjustments: [...(row.advanceAdjustments || []), savedAdjustment] } : row);
+      commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextDrafts) }, "block-purchase.advance.adjustment.save", adjustment.id);
+      setDrafts(nextDrafts);
+      logActivity(paymentDraft.id, `supplier advance adjusted ${value.toFixed(2)}`);
+      setAdvanceAdjustmentAmount(""); setAdvanceAdjustmentNotes("");
+      setPaymentNotice(hi ? "Advance adjustment Journal में post हो गया। Accounts Payable और Supplier Advances दोनों reconcile हुए।" : "Advance adjustment posted to Journal. Accounts Payable and Supplier Advances are reconciled.");
+    } catch (error) {
+      setPaymentNotice(error instanceof Error ? error.message : "Advance adjustment could not be posted.");
+    }
   };
   const reverseAdvanceAdjustment = (adjustmentId: string) => {
     if (storageMutationBlocked()) return;
@@ -595,10 +640,22 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const adjustment = (paymentDraft.advanceAdjustments || []).find(item => item.id === adjustmentId);
     if (!adjustment || adjustment.reversedAt) return;
     if (!window.confirm(hi ? "इस advance adjustment को reverse करें? मूल रिकॉर्ड audit history में रहेगा।" : "Reverse this advance adjustment? The original record will remain in the audit history.")) return;
-    const reversedAt = new Date().toISOString();
-    setDrafts(old => old.map(row => row.id === paymentDraft.id ? { ...row, advanceAdjustments: (row.advanceAdjustments || []).map(item => item.id === adjustmentId ? { ...item, reversedAt, reversalNote: "Reversed by authorized user" } : item) } : row));
-    logActivity(paymentDraft.id, `supplier advance adjustment reversed ${adjustmentId}`);
-    setPaymentNotice(hi ? "Advance adjustment reverse हो गया। मूल रिकॉर्ड audit history में सुरक्षित है।" : "Advance adjustment reversed. The original record remains in the audit history.");
+    if (!adjustment.accountingVoucherId) { setPaymentNotice(hi ? "इस adjustment की Journal entry नहीं मिली। पहले Payments विंडो दोबारा खोलकर legacy adjustment reconcile करें।" : "This adjustment has no linked Journal entry. Reopen Payments to reconcile the legacy adjustment first."); return; }
+    try {
+      const journalRows = readJournal(localStorage);
+      const original = journalRows.find(entry => entry.id === adjustment.accountingVoucherId && entry.sourceId === adjustment.accountingVoucherId);
+      if (!original) throw new Error("The linked advance adjustment Journal entry could not be found.");
+      const reversalId = reverseVoucher(paymentDraft.supplier, original.description, Number(adjustment.amount), localToday(), original.id, original.lines);
+      if (!reversalId) throw new Error("Advance adjustment reversal could not be posted to Accounting, Ledger and Journal. The original allocation remains active.");
+      const reversedAt = new Date().toISOString();
+      const nextDrafts = drafts.map(row => row.id === paymentDraft.id ? { ...row, advanceAdjustments: (row.advanceAdjustments || []).map(item => item.id === adjustmentId ? { ...item, reversedAt, reversalNote: "Reversed by authorized user" } : item) } : row);
+      commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextDrafts) }, "block-purchase.advance.adjustment.reverse", adjustmentId);
+      setDrafts(nextDrafts);
+      logActivity(paymentDraft.id, `supplier advance adjustment reversed ${adjustmentId}`);
+      setPaymentNotice(hi ? "Advance adjustment reverse हुआ और Journal में reversal दर्ज हुआ।" : "Advance adjustment reversed and its Journal reversal was posted.");
+    } catch (error) {
+      setPaymentNotice(error instanceof Error ? error.message : "Advance adjustment reversal failed.");
+    }
   };
   const removePayment = (row: PurchaseDraft, target: "supplier" | "transporter", paymentId: string) => {
     if (storageMutationBlocked()) return;
@@ -608,7 +665,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (!payment) return;
     if (target === "supplier" && payment.isAdvance) {
       const totalAdvance = (row.payments || []).filter(item => item.isAdvance).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
-      const adjusted = (row.advanceAdjustments || []).filter(item => !item.reversedAt).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      const adjusted = (row.advanceAdjustments || []).filter(item => !item.reversedAt && !!item.accountingVoucherId).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
       if (totalAdvance - (Number(payment.amount) || 0) < adjusted - 0.005) { setPaymentNotice(hi ? "यह advance पहले समायोजित है। पहले adjustment reverse करें।" : "This advance is already allocated. Reverse its adjustment before removing the payment."); return; }
     }
     const party = payment.party?.trim() || (target === "supplier" ? row.supplier : (row.supplierBill?.transporterName || draftBills(row).find(bill => bill.freightMode === "transporter_bill")?.transporterName || ""));
@@ -638,7 +695,8 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       return;
     }
     const bill: SupplierBill = { ...billForm, taxableAmount: billBase.toFixed(2), discount: discountNum.toFixed(2), roundOff: roundOffNum.toFixed(2), freight: computedFreight.toFixed(2), royalty: computedRoyalty.toFixed(2), invoiceNo: billForm.invoiceNo.trim(), transporterBillNo: billForm.transporterBillNo?.trim() || "", transporterName: billForm.transporterName?.trim() || "", tdsSection: billForm.tdsSection?.trim() || "", ewayBillNo: billForm.ewayBillNo?.trim() || "", notes: billForm.notes.trim(), savedAt: new Date().toISOString() };
-    const alreadyPaid = (billDraft.payments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+    const alreadyPaid = (billDraft.payments || []).filter(payment => !payment.isAdvance).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0)
+      + (billDraft.advanceAdjustments || []).filter(adjustment => !adjustment.reversedAt && !!adjustment.accountingVoucherId).reduce((sum, adjustment) => sum + (Number(adjustment.amount) || 0), 0);
     const transporterAlreadyPaid = (billDraft.transporterPayments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
     const billSummary = phase2Summary({ ...billDraft, supplierBill: bill, supplierBills: [bill, ...(billDraft.supplierBills || []).slice(1)] });
     if (billSummary.netSupplierPayable + 0.005 < alreadyPaid || billSummary.transporterPayable + 0.005 < transporterAlreadyPaid) {
@@ -1279,10 +1337,10 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       <p className="bp-inline-notice">{hi ? "दस्तावेज़ इसी खरीद रिकॉर्ड के साथ इस ब्राउज़र में सेव होते हैं।" : "Documents are stored with this purchase record in this browser."}</p>
     </Modal>}
     {paymentEditingId && paymentDraft && <Modal className="bp-bill-modal" title={hi ? "चरण 7 · Supplier Payment & Ledger" : "Step 7 · Supplier Payment & Ledger"} description={`${paymentDraft.id} · ${paymentDraft.supplier}`} labelledBy="bp-payment-title" describedBy="bp-payment-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={closePaymentGuarded} onHelp={() => setHelpTopic("payment")} helpLabel={hi ? "मदद" : "Help"} footer={<><button type="button" className="secondary-btn" onClick={closePaymentGuarded}>{hi ? "बंद करें" : "Close"}</button><button type="button" className="primary-btn" disabled={paymentCreditor === "transporter" ? activeOutstanding <= 0 : Boolean(paymentDraft.supplierBill) && activeOutstanding <= 0} onClick={savePayment}><Save size={15}/>{hi ? "भुगतान दर्ज करें" : "Record Payment"}</button></>}>
-      <div className="bp-bill-summary"><span>{hi ? "Supplier Payable" : "Supplier Payable"}<strong>₹{(paymentSummary?.supplierPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Payable" : "Transporter Payable"}<strong>₹{(paymentSummary?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "कुल देय" : "Total Payable"}<strong>₹{((paymentSummary ? paymentSummary.supplierPayable + paymentSummary.transporterPayable : 0)).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Supplier Paid" : "Supplier Paid"}<strong>₹{paymentPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Paid" : "Transporter Paid"}<strong>₹{transporterPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span className="bp-bill-grand-total">{hi ? "कुल बकाया" : "Total Outstanding"}<strong>₹{(supplierPaymentOutstanding + transporterPaymentOutstanding).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span></div>
+      <div className="bp-bill-summary"><span>{hi ? "Supplier Payable" : "Supplier Payable"}<strong>₹{(paymentSummary?.supplierPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Payable" : "Transporter Payable"}<strong>₹{(paymentSummary?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "कुल देय" : "Total Payable"}<strong>₹{((paymentSummary ? paymentSummary.supplierPayable + paymentSummary.transporterPayable : 0)).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Supplier Paid" : "Supplier Paid"}<strong>₹{(paymentSummary?.supplierPaid ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Paid" : "Transporter Paid"}<strong>₹{transporterPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span className="bp-bill-grand-total">{hi ? "कुल बकाया" : "Total Outstanding"}<strong>₹{(supplierPaymentOutstanding + transporterPaymentOutstanding).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span></div>
       <div className="bp-bill-form-grid">
         <label className="full-width">{hi ? "भुगतान किसे?" : "Pay To"}<select value={paymentCreditor} onChange={e => { setPaymentCreditor(e.target.value as "supplier" | "transporter"); setPaymentForm(emptyPaymentForm()); paymentSnapshotRef.current = JSON.stringify(emptyPaymentForm()); setPaymentNotice(""); }}><option value="supplier">Supplier · {paymentDraft.supplier}</option>{(paymentSummary?.transporterPayable || 0) > 0 && <option value="transporter">Transporter · Separate Freight Bill</option>}</select></label>
-        <div className="full-width bp-inline-notice">{!paymentDraft.supplierBill && paymentCreditor === "supplier" ? (hi ? "Advance payment: Supplier Bill आने से पहले जमा राशि दर्ज करें। Bill सेव होने पर यह राशि supplier payable से स्वतः घटेगी।" : "Advance payment: record money paid before the supplier bill arrives. Once the bill is saved, this advance is deducted from supplier outstanding.") : <>{paymentCreditor === "supplier" ? "Supplier" : "Transporter"} · {hi ? "कुल देय" : "Payable"}: ₹{(paymentCreditor === "supplier" ? paymentSummary?.netSupplierPayable ?? 0 : paymentSummary?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "भुगतान" : "Paid"}: ₹{activePaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "बकाया" : "Outstanding"}: ₹{activeOutstanding.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</>}</div>
+        <div className="full-width bp-inline-notice">{!paymentDraft.supplierBill && paymentCreditor === "supplier" ? (hi ? "Advance payment: Supplier Bill आने से पहले जमा राशि दर्ज करें। Bill सेव होने के बाद Apply Advance से इसे payable में allocate करें; तब तक यह अलग advance balance रहेगा।" : "Advance payment: record money paid before the supplier bill arrives. After the bill is saved, use Apply Advance to allocate it against the payable; until then it remains a separate advance balance.") : <>{paymentCreditor === "supplier" ? "Supplier" : "Transporter"} · {hi ? "कुल देय" : "Payable"}: ₹{(paymentCreditor === "supplier" ? paymentSummary?.netSupplierPayable ?? 0 : paymentSummary?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "भुगतान" : "Paid"}: ₹{activePaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "बकाया" : "Outstanding"}: ₹{activeOutstanding.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</>}</div>
         {paymentCreditor === "supplier" && paymentDraft.supplierBill && advancePaid > 0 && <section className="full-width bp-inline-notice" aria-label="Supplier advance adjustment">
           <strong>{hi ? "Advance Adjustment" : "Supplier Advance Adjustment"}</strong>
           <div>{hi ? "Advance जमा" : "Advance received"}: {money(advancePaid)} · {hi ? "पहले समायोजित" : "Already adjusted"}: {money(advanceAdjusted)} · {hi ? "शेष उपलब्ध" : "Available"}: {money(advanceAvailable)} · {hi ? "अभी समायोज्य" : "Adjustable now"}: {money(advanceAdjustableNow)}</div>

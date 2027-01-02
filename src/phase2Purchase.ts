@@ -48,6 +48,7 @@ export type Phase2PurchaseDraft = {
   purchaseReturns?: Array<{ id?: string; date?: string; blockId?: string; weightTon?: string | number; amount?: string | number; reason?: string; notes?: string; createdAt?: string; accountingVoucherId?: string }>;
   supplierNotes?: Array<{ id?: string; kind?: string; number?: string; date?: string; billId?: string; amount?: string | number; reason?: string; notes?: string; createdAt?: string; accountingVoucherId?: string }>;
   payments?: Array<{ amount?: string | number; isAdvance?: boolean }>;
+  advanceAdjustments?: Array<{ amount?: string | number; reversedAt?: string; accountingVoucherId?: string }>;
   transporterPayments?: Array<{ amount?: string | number }>;
 };
 
@@ -262,13 +263,17 @@ export function phase2Summary(draft: Phase2PurchaseDraft, defaults: StatutoryDef
   const creditNotes = sum((draft.supplierNotes || []).filter(n => n.kind === "CREDIT").map(n => money(n.amount)));
   const debitNotes = sum((draft.supplierNotes || []).filter(n => n.kind === "DEBIT").map(n => money(n.amount)));
   const netSupplierPayable = Math.max(0, round2(supplierPayable - purchaseReturns - creditNotes + debitNotes));
-  const supplierPaid = sum((draft.payments || []).map(p => money(p.amount)));
+  const supplierCashPaid = sum((draft.payments || []).filter(p => !p.isAdvance).map(p => money(p.amount)));
+  const supplierAdvancePaid = sum((draft.payments || []).filter(p => p.isAdvance).map(p => money(p.amount)));
+  const advanceAdjusted = sum((draft.advanceAdjustments || []).filter(adjustment => !adjustment.reversedAt && !!adjustment.accountingVoucherId).map(adjustment => money(adjustment.amount)));
+  const supplierAdvanceAvailable = Math.max(0, round2(supplierAdvancePaid - advanceAdjusted));
+  const supplierPaid = round2(supplierCashPaid + advanceAdjusted);
   const transporterPaid = sum((draft.transporterPayments || []).map(p => money(p.amount)));
   return {
     bills, grossPayable, supplierPayable, transporterPayable, gst, itc, tds,
     discount: sum(bills.map(b => b.discount)), roundOff: sum(bills.map(b => b.roundOff)),
     ownTruckFreight: sum(draftBills(draft).map(b => money(b.ownTruckFreight))),
-    purchaseReturns, creditNotes, debitNotes, netSupplierPayable, supplierPaid, transporterPaid,
+    purchaseReturns, creditNotes, debitNotes, netSupplierPayable, supplierPaid, supplierCashPaid, supplierAdvancePaid, advanceAdjusted, supplierAdvanceAvailable, transporterPaid,
     supplierOutstanding: Math.max(0, round2(netSupplierPayable - supplierPaid)),
     transporterOutstanding: Math.max(0, round2(transporterPayable - transporterPaid)),
     trips: tripAllocations(draft),
