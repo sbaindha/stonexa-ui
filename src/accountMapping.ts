@@ -3,7 +3,7 @@ export function canonicalAccountName(name: string): string {
   const n = name.trim();
   if (/^accounts payable\s*-/i.test(n)) return "Accounts Payable";
   if (/^accounts receivable\s*-/i.test(n)) return "Accounts Receivable";
-  if (/^supplier advances\\s*-/i.test(n)) return "Supplier Advances";
+  if (/^supplier advances\s*-/i.test(n)) return "Supplier Advances";
   if (/^expense\s*-/i.test(n)) return "Factory Expenses";
   if (/^cash\s*\/\s*bank$/i.test(n)) return "Cash & Bank";
   if (/^inventory\s*\/\s*purchase$/i.test(n)) return "Inventory";
