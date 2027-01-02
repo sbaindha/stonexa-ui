@@ -10,7 +10,7 @@ export type Phase2Bill = {
   loadingExpense?: string | number; royalty?: string | number; otherExpense?: string | number;
   discount?: string | number; roundOff?: string | number; ownTruckFreight?: string | number; gstInclusive?: boolean;
   transporterName?: string; transporterBillNo?: string; notes?: string; savedAt?: string;
-  ewayBillNo?: string; accountingVoucherId?: string; transporterVoucherId?: string; tdsVoucherId?: string;
+  ewayBillNo?: string; accountingVoucherId?: string; transporterVoucherId?: string; tdsVoucherId?: string; ownTruckFreightVoucherId?: string;
   voucherSignature?: string;
   gstMode?: "rate" | "manual"; gstAmount?: string | number;
 } & StatutoryDefaults;
@@ -281,9 +281,9 @@ export function phase2Summary(draft: Phase2PurchaseDraft, defaults: StatutoryDef
   };
 }
 
-export type Phase2VoucherField = "accountingVoucherId" | "transporterVoucherId" | "tdsVoucherId";
+export type Phase2VoucherField = "accountingVoucherId" | "transporterVoucherId" | "tdsVoucherId" | "ownTruckFreightVoucherId";
 export type Phase2VoucherSpec = {
-  kind: "bill" | "transporter" | "tds" | "return" | "credit-note" | "debit-note";
+  kind: "bill" | "transporter" | "tds" | "own-truck-freight" | "return" | "credit-note" | "debit-note";
   voucherField: Phase2VoucherField;
   party: string; description: string; amount: number; date: string; mode: string;
   lines: Array<{ account: string; debit: number; credit: number }>;
@@ -311,6 +311,20 @@ export function billVoucherSpecs(bill: Phase2Bill, supplier: string, purchaseId:
     const transporter = bill.transporterName.trim();
     specs.push({ kind: "transporter", voucherField: "transporterVoucherId", party: transporter, description: `Transporter bill ${bill.transporterBillNo || bill.invoiceNo || ""} purchase ${purchaseId}`, amount: a.transporterPayable, date, mode: "Credit", lines: [{ account: "Inventory / Purchase", debit: a.transporterPayable, credit: 0 }, { account: AP(transporter), debit: 0, credit: a.transporterPayable }] });
   }
+  const ownTruckFreight = money(bill.ownTruckFreight);
+  if (ownTruckFreight > 0) specs.push({
+    kind: "own-truck-freight",
+    voucherField: "ownTruckFreightVoucherId",
+    party: "Vehicle / Fuel",
+    description: `Own truck freight expense reclassification bill ${bill.invoiceNo || ""} purchase ${purchaseId}`,
+    amount: ownTruckFreight,
+    date,
+    mode: "Reclassification",
+    lines: [
+      { account: "Inventory / Purchase", debit: ownTruckFreight, credit: 0 },
+      { account: "Vehicle / Fuel Expense", debit: 0, credit: ownTruckFreight },
+    ],
+  });
   if (a.tds > 0) specs.push({ kind: "tds", voucherField: "tdsVoucherId", party: supplier, description: `TDS payment deduction bill ${bill.invoiceNo || ""} purchase ${purchaseId}`, amount: a.tds, date, mode: "TDS", lines: [{ account: AP(supplier), debit: a.tds, credit: 0 }, { account: "TDS Payable", debit: 0, credit: a.tds }] });
   return specs;
 }
