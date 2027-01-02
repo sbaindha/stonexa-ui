@@ -36,6 +36,28 @@ describe("frontend local backup", () => {
     expect(restoreLocalBackup(payload, storage).ok).toBe(true);
     expect(storage.getItem("stonexa-module-x.corrupt-backup")).toBe("not-json");
   });
+  it("rejects valid JSON with an invalid Chart of Accounts schema before replacing data", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-chart-of-accounts-v1", JSON.stringify([{ code: "1000", name: "Cash", group: "Asset", opening: 0, active: true }]));
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2027-01-02",
+      data: { "stonexa-chart-of-accounts-v1": JSON.stringify([{ code: "1000", name: "Cash", group: "Unknown", opening: 0, active: true }]) },
+    });
+    const result = restoreLocalBackup(backup, storage);
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatch(/invalid record structure/i);
+    expect(storage.getItem("stonexa-chart-of-accounts-v1")).toContain("Cash");
+    expect(storage.getItem("stonexa-chart-of-accounts-v1")).not.toContain("Unknown");
+  });
+  it("rejects non-list values for known record-list keys", () => {
+    const storage = new MemoryStorage();
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2027-01-02",
+      data: { "stonexa-general-purchases-v1": JSON.stringify({ id: "GP-1" }) },
+    });
+    expect(restoreLocalBackup(backup, storage).ok).toBe(false);
+    expect(storage.getItem("stonexa-general-purchases-v1")).toBeNull();
+  });
   it("rejects unsupported and corrupted backup data without replacing storage", () => {
     const storage = new MemoryStorage();
     storage.setItem("stonexa-module-sales-v1", JSON.stringify([["keep"]]));
