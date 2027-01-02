@@ -52,6 +52,11 @@ describe("General Purchase supplier invoice duplicate validation", () => {
     expect(hasDuplicateGeneralPurchaseBill(records, " abc stones ", " inv-100 ")).toBe(true);
   });
 
+  it("normalizes repeated internal supplier whitespace before checking duplicates", () => {
+    const spacedRecords = [{ id: "GP-3", supplier: "ABC   Stones", billNo: "INV-300" }];
+    expect(hasDuplicateGeneralPurchaseBill(spacedRecords, "abc stones", "inv-300")).toBe(true);
+  });
+
   it("allows the same invoice number for a different supplier and allows blank invoice numbers", () => {
     expect(hasDuplicateGeneralPurchaseBill(records, "Another Supplier", "INV-100")).toBe(false);
     expect(hasDuplicateGeneralPurchaseBill(records, "ABC Stones", " ")).toBe(false);
