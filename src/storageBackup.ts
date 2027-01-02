@@ -129,16 +129,16 @@ function isValidBlockPurchaseDrafts(value: unknown): boolean {
       if (hasDuplicateIds(blockIds)) return false;
     }
 
-    const optionalArray = (key: string, validator: (item: unknown) => boolean) => {
+    const optionalArray = (key: string, validator: (item: unknown) => boolean, identityField = "id") => {
       if (row[key] === undefined) return true;
       if (!Array.isArray(row[key])) return false;
       const items = row[key] as unknown[];
-      const ids = items.map(item => item && typeof item === "object" ? (item as Record<string, unknown>).id : undefined);
-      return items.every(validator) && ids.every(id => typeof id === "string")
-        && !hasDuplicateIds(ids as string[]);
+      const identities = items.map(item => item && typeof item === "object" ? (item as Record<string, unknown>)[identityField] : undefined);
+      return items.every(validator) && identities.every(identity => typeof identity === "string" && identity.trim() !== "")
+        && !hasDuplicateIds(identities as string[]);
     };
     if (row.supplierBill !== undefined && !isValidStoredSupplierBill(row.supplierBill)) return false;
-    if (!optionalArray("supplierBills", isValidStoredSupplierBill)
+    if (!optionalArray("supplierBills", isValidStoredSupplierBill, "invoiceNo")
       || !optionalArray("trips", isValidStoredPurchaseTrip)
       || !optionalArray("purchaseReturns", isValidStoredPurchaseReturn)
       || !optionalArray("supplierNotes", isValidStoredSupplierAdjustmentNote)) return false;
