@@ -16,6 +16,18 @@ describe('ERP transaction primitives', () => {
     expect(receipt?.lines[1]).toMatchObject({ account: 'Accounts Receivable - Customer A', credit: 25000 });
     expect(salary?.lines[0]).toMatchObject({ account: 'Expense - Ramesh', debit: 12000 });
   });
+  it("posts supplier advances to Supplier Advances and reverses them to the same account", () => {
+    const advance = journalEntryForVoucher(['V-ADV-1', 'Granite Supplier', 'Block purchase supplier advance payment PAY-1', '30000', 'NEFT', '29 Dec 2026']);
+    expect(advance?.lines).toEqual([
+      { account: 'Supplier Advances - Granite Supplier', debit: 30000, credit: 0 },
+      { account: 'Cash / Bank', debit: 0, credit: 30000 },
+    ]);
+    const reversal = journalEntryForVoucher(['RV-ADV-1', 'Granite Supplier', 'Reversal of Block purchase supplier advance payment PAY-1', '30000', 'Reversal', '29 Dec 2026']);
+    expect(reversal?.lines).toEqual([
+      { account: 'Supplier Advances - Granite Supplier', debit: 0, credit: 30000 },
+      { account: 'Cash / Bank', debit: 30000, credit: 0 },
+    ]);
+  });
   it("rejects malformed journal lines without throwing", () => {
     expect(validateJournalLines([null, { account: "Cash", debit: 1, credit: 0 }] as never)).toMatchObject({ ok: false });
     expect(validateJournalLines([{ account: 42, debit: 1, credit: 0 }, { account: "Bank", debit: 0, credit: 1 }] as never)).toMatchObject({ ok: false });
