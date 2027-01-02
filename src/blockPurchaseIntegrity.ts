@@ -82,7 +82,7 @@ export function isValidStoredSupplierBill(value: unknown): boolean {
   return ["invoiceNo", "billDate", "taxableAmount", "gstRate", "freight", "loadingExpense", "royalty", "otherExpense", "notes"].every(key => text(row[key]))
     && optionalText(row.transporterBillNo) && optionalText(row.transporterName) && optionalText(row.accountingVoucherId)
     && optionalText(row.transporterVoucherId) && optionalText(row.tdsVoucherId) && optionalText(row.tdsSection)
-    && optionalText(row.voucherSignature) && optionalText(row.ewayBillNo) && optionalText(row.savedAt);
+    && optionalText(row.voucherSignature) && optionalText(row.ewayBillNo) && optionalText(row.ownTruckFreightVoucherId) && optionalText(row.savedAt);
 }
 /** Validates persisted trip weights and shared expenses before landed-cost allocation. */
 export function isValidStoredPurchaseTrip(value: unknown): boolean {
