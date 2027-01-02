@@ -7,29 +7,15 @@ import { PageHeading, showToast } from "./ui";
 import { isBlank, isTenDigitMobile, isFiniteNumber, hasDuplicateValue, isValidGSTIN, isParseableDate, isValidMoney, isPositiveNumber, isNonNegativeNumber, withinMaxLength, flagInvalid, fieldByLabel, firstField } from "../validation";
 import { sanitizeText } from "../security";
 import { useDebouncedValue } from "../performance";
+import { parseMasterRecords } from "../masterStorage";
 
 const MASTER_KINDS: MasterKind[] = ["granite","parties","machines","units","employees","products","processes","thicknesses","costHeads","rates"];
 function readMasterState(): { records: Record<MasterKind,MasterRecord[]>; corrupt: boolean; unavailable: boolean } {
-  const fallback = () => Object.fromEntries(MASTER_KINDS.map(k => [k, masterConfig[k].seed])) as Record<MasterKind,MasterRecord[]>;
-  let raw: string | null;
-  try { raw = localStorage.getItem("stonexa-master-records-v1"); }
-  catch { return { records: fallback(), corrupt: false, unavailable: true }; }
-  if (raw === null) return { records: fallback(), corrupt: false, unavailable: false };
+  const seeds = Object.fromEntries(MASTER_KINDS.map(k => [k, masterConfig[k].seed])) as Record<MasterKind,MasterRecord[]>;
   try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { records: fallback(), corrupt: true, unavailable: false };
-    const source = parsed as Partial<Record<MasterKind,unknown>>;
-    const restored = fallback();
-    for (const masterKind of MASTER_KINDS) {
-      const value = source[masterKind];
-      if (value === undefined) continue;
-      if (!Array.isArray(value) || !value.every(row => !!row && typeof row === "object" && "id" in row)) {
-        return { records: fallback(), corrupt: true, unavailable: false };
-      }
-      restored[masterKind] = value as MasterRecord[];
-    }
-    return { records: restored, corrupt: false, unavailable: false };
-  } catch { return { records: fallback(), corrupt: true, unavailable: false }; }
+    const parsed = parseMasterRecords(localStorage.getItem("stonexa-master-records-v1"), seeds);
+    return { ...parsed, unavailable: false };
+  } catch { return { records: seeds, corrupt: false, unavailable: true }; }
 }
 
 export function MastersWorkspace({language,role}:{language:Language;role:Role}) {
