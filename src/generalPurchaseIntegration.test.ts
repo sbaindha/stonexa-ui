@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import {
+  postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, returnGeneralPurchaseStock,
+  reverseGeneralPurchasePostings, replaceGeneralPurchasePostings,
+} from "./generalPurchaseIntegration";
+import {
+  allocateGeneralPurchaseAdvance, generalPurchaseOutstanding, generalPurchaseSupplierAdvanceBalance,
+  postGeneralPurchaseAdvance, postGeneralPurchasePayment, reverseGeneralPurchaseSettlement,
+} from "./generalPurchasePayments";
+import { readInventoryMovements, readJournal } from "./erpTransactions";
+
+class MemoryStorage implements Storage {
+  private values = new Map<string, string>();
+  get length() { return this.values.size; }
+  clear() { this.values.clear(); }
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  key(index: number) { return [...this.values.keys()][index] ?? null; }
+  removeItem(key: string) { this.values.delete(key); }
+  setItem(key: string, value: string) { this.values.set(key, String(value)); }
+}
+
+const purchase = {
+  id: "GP-TEST-1", date: "2027-01-02", supplier: "ABC Stones", billNo: "INV-1",
+  category: "Consumables", item: "Diamond blades", quantity: 10, unit: "Nos",
+  rate: 100, gstAmount: 180, total: 1180,
+};
+
+describe("General Purchase accounting and stock lifecycle", () => {
+  it("posts a balanced bill once and receives stock separately in partial batches", () => {
+    const storage = new MemoryStorage();
+    const posted = postGeneralPurchaseAccounting(storage, purchase);
+    expect(posted.documentNo).toMatch(/^JV-\d{4}-\d{5}$/);
+    expect(readJournal(storage)).toHaveLength(1);
+    expect(() => postGeneralPurchaseAccounting(storage, purchase)).toThrow(/already posted/i);
+    receiveGeneralPurchaseStock(storage, purchase, 4);
+    receiveGeneralPurchaseStock(storage, purchase, 6);
+    expect(readInventoryMovements(storage).filter(row => row.movement === "IN")).toHaveLength(2);
+    expect(() => receiveGeneralPurchaseStock(storage, purchase, 1)).toThrow(/exceeds remaining/i);
+  });
+
+  it("records supplier payments and advances without allowing overpayment or over-adjustment", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    const payment = postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 500, mode: "Bank" });
+    expect(payment.documentNo).toMatch(/^PV-\d{4}-\d{5}$/);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(680);
+    expect(() => postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 681, mode: "Bank" })).toThrow(/exceeds outstanding/i);
+
+    const advance = postGeneralPurchaseAdvance(storage, { supplier: purchase.supplier, date: purchase.date, amount: 300, mode: "Bank" });
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(300);
+    allocateGeneralPurchaseAdvance(storage, purchase, 300, purchase.date);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(380);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(0);
+    expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 1, purchase.date)).toThrow(/available supplier advance/i);
+
+    const adjustment = readJournal(storage).find(row => row.type === "PURCHASE_ADVANCE_ADJUSTMENT");
+    expect(adjustment).toBeDefined();
+    reverseGeneralPurchaseSettlement(storage, adjustment!.id, purchase.date);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(300);
+    reverseGeneralPurchaseSettlement(storage, advance.id, purchase.date);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(0);
+  });
+
+  it("replaces an edited bill atomically and reverses prior stock and journal postings", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase, { "stonexa-general-purchases-v1": JSON.stringify([purchase]) });
+    receiveGeneralPurchaseStock(storage, purchase);
+    const revised = { ...purchase, rate: 120, gstAmount: 216, total: 1416 };
+    replaceGeneralPurchasePostings(storage, revised, { "stonexa-general-purchases-v1": JSON.stringify([revised]) });
+    expect(JSON.parse(storage.getItem("stonexa-general-purchases-v1") ?? "[]")).toEqual([revised]);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(1416);
+    expect(readInventoryMovements(storage).filter(row => row.reverses)).toHaveLength(1);
+  });
+
+  it("returns only received stock and reverses linked purchase entries append-only", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    expect(() => returnGeneralPurchaseStock(storage, purchase, 1)).toThrow(/available inward stock/i);
+    receiveGeneralPurchaseStock(storage, purchase);
+    const returned = returnGeneralPurchaseStock(storage, purchase, 2, purchase.date);
+    expect(returned.returnAmount).toBe(236);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(944);
+    const before = readJournal(storage).length;
+    const result = reverseGeneralPurchasePostings(storage, purchase.id);
+    expect(result.journalReversed).toBe(true);
+    expect(result.stockReversed).toBe(2);
+    expect(readJournal(storage).length).toBeGreaterThan(before);
+    expect(readInventoryMovements(storage).filter(row => row.reverses)).toHaveLength(2);
+  });
+});

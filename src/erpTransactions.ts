@@ -2,11 +2,11 @@
  * these helpers provide validation, rollback-on-error and an append-only local journal. */
 export type JournalLine = { account: string; debit: number; credit: number };
 export type JournalEntry = {
-  id: string; sourceId: string; sourceModule: string; type: string; date: string;
+  id: string; documentNo?: string; sourceId: string; sourceModule: string; type: string; date: string;
   description: string; lines: JournalLine[]; reverses?: string; createdAt: string;
 };
 export type InventoryMovement = {
-  id: string; sourceId: string; itemId: string; movement: 'IN' | 'OUT' | 'ADJUST'; quantity: number;
+  id: string; documentNo?: string; sourceId: string; itemId: string; movement: 'IN' | 'OUT' | 'ADJUST'; quantity: number;
   unit: string; from?: string; to?: string; reason: string; reverses?: string; createdAt: string;
 };
 export type StockTransferSnapshot = { transferId: string; itemId: string; from: string; to: string; date: string; user: string };
