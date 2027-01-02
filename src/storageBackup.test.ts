@@ -157,3 +157,64 @@ describe('backup integrity metadata', () => {
     expect(target.getItem('stonexa-module-sales-v1')).toContain('keep');
   });
 });
+
+
+describe("backup validation for Block Purchase and master records", () => {
+  const wrap = (data: Record<string, string>) => JSON.stringify({
+    format: "stonexa-local-backup", version: 1, exportedAt: "2026-12-30", data,
+  });
+
+  it("accepts a valid Journal date in YYYY-MM-DD format", () => {
+    const storage = new MemoryStorage();
+    const journal = [{
+      id: "JV-VALID", sourceId: "SRC-VALID", sourceModule: "accounting", type: "GENERAL",
+      date: "2026-12-30", description: "Balanced entry", createdAt: "2026-12-30T10:00:00.000Z",
+      lines: [{ account: "Cash", debit: 100, credit: 0 }, { account: "Sales", debit: 0, credit: 100 }],
+    }];
+    const result = restoreLocalBackup(wrap({ "stonexa-accounting-journal-v1": JSON.stringify(journal) }), storage);
+    expect(result).toMatchObject({ ok: true, restored: 1 });
+    expect(storage.getItem("stonexa-accounting-journal-v1")).toContain("JV-VALID");
+  });
+
+  it("rejects malformed Block Purchase drafts before replacing existing drafts", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-block-purchase-drafts-v1", JSON.stringify([]));
+    const malformed = [{
+      id: "PUR-1", date: "2026-12-30", supplier: "Supplier", granite: "Black",
+      location: "Quarry", rate: "100", negotiatedBy: "", paymentTerms: "Credit",
+      loading: "Supplier", transport: "Factory", notes: "", status: "Draft",
+      blocks: [{ id: "BLK-1", supplierMark: "A" }],
+    }];
+    const result = restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(malformed) }), storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-block-purchase-drafts-v1")).toBe("[]");
+  });
+
+  it("accepts a structurally valid Block Purchase draft", () => {
+    const storage = new MemoryStorage();
+    const draft = [{
+      id: "PUR-2", date: "2026-12-30", supplier: "Supplier", granite: "Black",
+      location: "Quarry", rate: "100", negotiatedBy: "", paymentTerms: "Credit",
+      loading: "Supplier", transport: "Factory", notes: "", status: "Draft", blocks: [],
+    }];
+    const result = restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(draft) }), storage);
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects malformed Master Records before replacing current master data", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-master-records-v1", JSON.stringify({ granite: [{ id: 1, name: "Keep" }] }));
+    const invalid = { granite: [{ id: "not-a-number", name: "Bad" }] };
+    const result = restoreLocalBackup(wrap({ "stonexa-master-records-v1": JSON.stringify(invalid) }), storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-master-records-v1")).toContain("Keep");
+  });
+
+  it("rejects malformed Block Purchase counters before replacing current data", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-block-purchase-counters-v1", JSON.stringify({ "BLK-2027-": 4 }));
+    const result = restoreLocalBackup(wrap({ "stonexa-block-purchase-counters-v1": JSON.stringify({ "BLK-2027-": "five" }) }), storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-block-purchase-counters-v1")).toContain("4");
+  });
+});
