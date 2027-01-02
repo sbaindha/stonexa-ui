@@ -16,6 +16,12 @@ describe('ERP transaction primitives', () => {
     expect(receipt?.lines[1]).toMatchObject({ account: 'Accounts Receivable - Customer A', credit: 25000 });
     expect(salary?.lines[0]).toMatchObject({ account: 'Expense - Ramesh', debit: 12000 });
   });
+  it("rejects malformed journal lines without throwing", () => {
+    expect(validateJournalLines([null, { account: "Cash", debit: 1, credit: 0 }] as never)).toMatchObject({ ok: false });
+    expect(validateJournalLines([{ account: 42, debit: 1, credit: 0 }, { account: "Bank", debit: 0, credit: 1 }] as never)).toMatchObject({ ok: false });
+    expect(validateJournalLines([{ account: "Cash", debit: "1", credit: 0 }, { account: "Bank", debit: 0, credit: 1 }] as never)).toMatchObject({ ok: false });
+  });
+
   it('posts balanced journal once and reverses debit/credit sides', () => {
     const s = storage(); const e = createJournalEntry({ sourceId: 'BILL-1', sourceModule: 'purchase', type: 'BILL', date: '2026-12-29', description: 'Supplier bill', lines: [{ account: 'Inventory', debit: 100, credit: 0 }, { account: 'Accounts Payable', debit: 0, credit: 100 }] });
     expect(postJournalEntry(s, e).ok).toBe(true); expect(postJournalEntry(s, e).duplicate).toBe(true);

@@ -1,5 +1,5 @@
 import { calculateAdvanceBalances } from "./advanceAdjustments";
-import { validateJournalLines, type JournalEntry } from "./erpTransactions";
+import { validateJournalLines, type JournalEntry, type JournalLine } from "./erpTransactions";
 import { billStatutoryAmounts, draftBills, type GstTreatment } from "./phase2Purchase";
 
 export type ReconciliationPayment = { amount?: string | number; isAdvance?: boolean };
@@ -243,13 +243,17 @@ export function verifyJournalBalance(journal: JournalEntry[]): JournalVerificati
   let totalDebit = 0;
   let totalCredit = 0;
   const unbalanced: JournalVerification["unbalanced"] = [];
-  for (const entry of journal) {
-    for (const line of entry.lines || []) {
-      totalDebit = round2(totalDebit + (Number(line.debit) || 0));
-      totalCredit = round2(totalCredit + (Number(line.credit) || 0));
+  for (const entry of journal as unknown[]) {
+    const row = entry && typeof entry === "object" ? entry as Partial<JournalEntry> : {};
+    const lines = Array.isArray(row.lines) ? row.lines : [];
+    for (const line of lines as unknown[]) {
+      if (!line || typeof line !== "object") continue;
+      const item = line as { debit?: unknown; credit?: unknown };
+      if (typeof item.debit === "number" && Number.isFinite(item.debit)) totalDebit = round2(totalDebit + item.debit);
+      if (typeof item.credit === "number" && Number.isFinite(item.credit)) totalCredit = round2(totalCredit + item.credit);
     }
-    const check = validateJournalLines(entry.lines || []);
-    if (!check.ok) unbalanced.push({ id: entry.id, description: entry.description || "", difference: round2(check.difference || 0) });
+    const check = validateJournalLines(lines as JournalLine[]);
+    if (!check.ok) unbalanced.push({ id: typeof row.id === "string" ? row.id : "UNKNOWN", description: typeof row.description === "string" ? row.description : "", difference: round2(check.difference || 0) });
   }
   return { entries: journal.length, totalDebit, totalCredit, balanced: unbalanced.length === 0 && Math.abs(totalDebit - totalCredit) <= 0.005, unbalanced };
 }
