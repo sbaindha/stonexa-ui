@@ -43,12 +43,12 @@ export function hasDuplicateGeneralPurchaseBill(
   billNo: string,
   excludeId = "",
 ): boolean {
-  const normalizedSupplier = supplier.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+  const normalizedSupplier = supplier.trim().toLocaleLowerCase().replace(/\s+/g, " ");
   const normalizedBillNo = billNo.trim().toLocaleLowerCase();
   if (!normalizedSupplier || !normalizedBillNo) return false;
   return records.some(row =>
     row.id !== excludeId &&
-    row.supplier.trim().toLocaleLowerCase().replace(/\\s+/g, " ") === normalizedSupplier &&
+    row.supplier.trim().toLocaleLowerCase().replace(/\s+/g, " ") === normalizedSupplier &&
     row.billNo.trim().toLocaleLowerCase() === normalizedBillNo
   );
 }
