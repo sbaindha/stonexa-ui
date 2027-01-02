@@ -1,5 +1,6 @@
 import { commitStorageTransaction, createJournalEntry, postJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
 import { moduleDemo, slabMeasurements, type ProductionCostSnapshot } from "./data";
+import { hasCorruptFinanceStorage } from "./financeStorageIntegrity";
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const validMoney = (value: number) => Number.isFinite(value) && value >= 0;
@@ -152,6 +153,34 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string, sna
   }
   storage.setItem(key, JSON.stringify(next));
   return mapped.length;
+}
+
+/** Applies a production completion decision as one local-storage transaction. */
+export function decideProductionCompletionApproval(storage: Storage, approvalId: string, jobId: string, decision: "Approved" | "Rejected", snapshot?: ProductionCostSnapshot, date = new Date().toISOString().slice(0, 10)): void {
+  if (![approvalId, jobId].every(value => typeof value === "string" && value.trim())) throw new Error("A production approval and job reference are required.");
+  const approvalKey = "stonexa-approvals-v1";
+  const approvalsRaw = storage.getItem(approvalKey);
+  if (hasCorruptFinanceStorage(approvalsRaw, "approvals")) throw new Error("Approval data is unreadable. The production decision was not saved.");
+  const approvals = approvalsRaw === null ? [] : JSON.parse(approvalsRaw) as Array<Record<string, unknown>>;
+  const approvalIndex = approvals.findIndex(row => row.id === approvalId && row.type === "Production completion" && row.entity === jobId && row.status === "Pending");
+  if (approvalIndex < 0) throw new Error("The pending production approval no longer matches this job.");
+  const stagedValues = new Map<string, string>();
+  const stagedStorage = {
+    getItem: (key: string) => stagedValues.has(key) ? stagedValues.get(key)! : storage.getItem(key),
+    setItem: (key: string, value: string) => { stagedValues.set(key, String(value)); },
+    removeItem: (key: string) => { stagedValues.delete(key); },
+    key: (index: number) => [...stagedValues.keys()][index] ?? null,
+    get length() { return stagedValues.size; }, clear: () => { stagedValues.clear(); },
+  } as Storage;
+  if (decision === "Approved") {
+    if (!snapshot) throw new Error("The production cost snapshot is missing. Approval was not saved.");
+    postProductionCompletionJournal(stagedStorage, jobId, snapshot, date);
+    syncApprovedProductionSlabs(stagedStorage, jobId, snapshot);
+  } else reopenRejectedProductionJob(stagedStorage, jobId);
+  stagedValues.set(approvalKey, JSON.stringify(approvals.map((row, index) => index === approvalIndex ? { ...row, status: decision } : row)));
+  const changes: Record<string, string> = {};
+  for (const [key, value] of stagedValues) if (key !== "stonexa-transaction-log-v1") changes[key] = value;
+  commitStorageTransaction(storage, changes, "production.approval." + decision.toLowerCase(), jobId);
 }
 
 /** Reopen a rejected job for correction without discarding its recorded work. */
