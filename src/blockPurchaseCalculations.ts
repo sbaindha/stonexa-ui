@@ -179,6 +179,8 @@ export function accountingVoucherRow(rows: string[][], prefix: string, party: st
 export type PurchaseLandedCostBlock = { id: string; weightTon: number };
 export type PurchaseLandedCostBill = {
   taxableAfterDiscount: number;
+  /** Signed invoice rounding adjustment; included in inventory landed cost, not GST base. */
+  roundOff?: number;
   freight?: number;
   loadingExpense?: number;
   royalty?: number;
@@ -193,14 +195,19 @@ export function allocatePurchaseLandedCosts(blocks: PurchaseLandedCostBlock[], b
     && blocks.every(block => block.id.trim() && block.id === block.id.trim() && Number.isFinite(block.weightTon) && block.weightTon > 0);
   const validTripExpenses = Object.entries(tripExpenseByBlock).every(([id, value]) =>
     id === id.trim() && blockIds.has(id) && Number.isFinite(value) && value >= 0);
-  const validBills = bills.length > 0 && bills.every(bill =>
-    [bill.taxableAfterDiscount, bill.freight ?? 0, bill.loadingExpense ?? 0, bill.royalty ?? 0, bill.otherExpense ?? 0, bill.ownTruckFreight ?? 0]
-      .every(value => Number.isFinite(value) && value >= 0));
+  const validBills = bills.length > 0 && bills.every(bill => {
+    const roundOff = bill.roundOff ?? 0;
+    return Number.isFinite(bill.taxableAfterDiscount) && bill.taxableAfterDiscount >= 0
+      && Number.isFinite(roundOff) && bill.taxableAfterDiscount + roundOff >= 0
+      && [bill.freight ?? 0, bill.loadingExpense ?? 0, bill.royalty ?? 0, bill.otherExpense ?? 0, bill.ownTruckFreight ?? 0]
+        .every(value => Number.isFinite(value) && value >= 0);
+  });
   const totalTon = blocks.reduce((sum, block) => sum + (Number.isFinite(block.weightTon) ? block.weightTon : 0), 0);
   if (!validBlocks || !validBills || !validTripExpenses || totalTon <= 0) {
     return { valid: false, totalTon, purchaseValue: 0, sharedExpenses: 0, landedTotal: 0, rows: [] as Array<{ id: string; allocatedPurchaseValue: number; allocatedExpenses: number; landedCost: number }> };
   }
-  const purchaseValue = Number(bills.reduce((sum, bill) => sum + bill.taxableAfterDiscount, 0).toFixed(2));
+  // Round-off changes inventory value but never changes the GST taxable base.
+  const purchaseValue = Number(bills.reduce((sum, bill) => sum + bill.taxableAfterDiscount + (bill.roundOff ?? 0), 0).toFixed(2));
   const sharedExpenses = Number(bills.reduce((sum, bill) => sum + (bill.freight ?? 0) + (bill.loadingExpense ?? 0) + (bill.royalty ?? 0) + (bill.otherExpense ?? 0) + (bill.ownTruckFreight ?? 0), 0).toFixed(2));
   const tripExpenses = Number(Object.values(tripExpenseByBlock).reduce((sum, value) => sum + value, 0).toFixed(2));
   const landedTotal = Number((purchaseValue + sharedExpenses + tripExpenses).toFixed(2));
