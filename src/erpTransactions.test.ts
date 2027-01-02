@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, decideStockAdjustment, decideStockTransfer, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
+import { commitStorageTransaction, commitInventoryMovementWithRows, commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, decideStockAdjustment, decideStockTransfer, createJournalEntry, postJournalEntry, postInventoryMovement, readInventoryMovements, readJournal, reverseInventoryMovement, createInventoryMovementEntry, reverseInventoryMovementEntry, reverseJournalEntry, isEffectivelyReversed, validateJournalLines, journalEntryForVoucher, findBankStatementMatch } from './erpTransactions';
 
 function storage(): Storage { const map = new Map<string, string>(); return { get length() { return map.size; }, clear: () => map.clear(), getItem: k => map.get(k) ?? null, key: i => [...map.keys()][i] ?? null, removeItem: k => { map.delete(k); }, setItem: (k, v) => { map.set(k, String(v)); } }; }
 
@@ -363,4 +363,28 @@ describe("signed inventory adjustments", () => {
     expect(inverse.quantity).toBe(7);
     expect(readInventoryMovements(s)).toHaveLength(2);
   });
+  it("tracks active state through reversal-of-reversal chains for journals and inventory", () => {
+    const originalJournal = createJournalEntry({
+      sourceId: "REV-CHAIN-J", sourceModule: "test", type: "PURCHASE", date: "2027-01-01", description: "Original",
+      lines: [{ account: "Inventory", debit: 100, credit: 0 }, { account: "Payable", debit: 0, credit: 100 }],
+    });
+    const journalReversal = reverseJournalEntry(originalJournal);
+    const journalRestore = reverseJournalEntry(journalReversal);
+    expect(isEffectivelyReversed([originalJournal, journalReversal], originalJournal.id)).toBe(true);
+    expect(isEffectivelyReversed([originalJournal, journalReversal, journalRestore], originalJournal.id)).toBe(false);
+
+    const originalMove = createInventoryMovementEntry({
+      sourceId: "REV-CHAIN-I", itemId: "BLK-1", movement: "IN", quantity: 5, unit: "TON", reason: "Original inward",
+    });
+    const movementReversal = reverseInventoryMovementEntry(originalMove);
+    const movementRestore = reverseInventoryMovementEntry(movementReversal);
+    expect(isEffectivelyReversed([originalMove, movementReversal], originalMove.id)).toBe(true);
+    expect(isEffectivelyReversed([originalMove, movementReversal, movementRestore], originalMove.id)).toBe(false);
+  });
+
+  it("rejects cyclic reversal chains instead of silently treating them as active", () => {
+    const rows = [{ id: "A", reverses: "B" }, { id: "B", reverses: "A" }];
+    expect(() => isEffectivelyReversed(rows, "A")).toThrow(/cycle/i);
+  });
+
 });
