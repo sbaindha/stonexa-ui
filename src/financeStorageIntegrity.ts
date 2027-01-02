@@ -1,4 +1,4 @@
-export type FinanceStorageKind = "accounts" | "bank" | "approvals";
+export type FinanceStorageKind = "accounts" | "bank" | "approvals" | "journal";
 
 const groups = new Set(["Asset", "Liability", "Equity", "Income", "Expense"]);
 
@@ -6,11 +6,42 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
+function validJournalLine(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return typeof value.account === "string" && !!value.account.trim()
+    && typeof value.debit === "number" && Number.isFinite(value.debit) && value.debit >= 0
+    && typeof value.credit === "number" && Number.isFinite(value.credit) && value.credit >= 0
+    && !(value.debit > 0 && value.credit > 0);
+}
+
+function validJournalEntry(value: unknown): boolean {
+  if (!isRecord(value)
+    || typeof value.id !== "string" || !value.id.trim()
+    || typeof value.sourceId !== "string" || !value.sourceId.trim()
+    || typeof value.sourceModule !== "string" || !value.sourceModule.trim()
+    || typeof value.type !== "string" || !value.type.trim()
+    || typeof value.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)
+    || typeof value.description !== "string"
+    || typeof value.createdAt !== "string" || !Number.isFinite(Date.parse(value.createdAt))
+    || !Array.isArray(value.lines) || value.lines.length < 2
+    || (value.reverses !== undefined && (typeof value.reverses !== "string" || !value.reverses.trim()))
+    || !value.lines.every(validJournalLine)) return false;
+  let debit = 0;
+  let credit = 0;
+  for (const line of value.lines) {
+    if (!isRecord(line)) return false;
+    debit += line.debit as number;
+    credit += line.credit as number;
+  }
+  return debit > 0 && Math.abs(Math.round((debit - credit) * 100) / 100) === 0;
+}
+
 export function hasCorruptFinanceStorage(raw: string | null, kind: FinanceStorageKind): boolean {
   if (raw === null) return false;
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return true; }
   if (!Array.isArray(value)) return true;
+  if (kind === "journal") return value.some(row => !validJournalEntry(row));
   if (kind === "accounts") {
     return value.some(row => !isRecord(row) ||
       typeof row.code !== "string" || !row.code.trim() ||
