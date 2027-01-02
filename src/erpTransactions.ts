@@ -23,17 +23,39 @@ const safeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).sl
  * A corrupt cycle is rejected instead of being treated as a valid state.
  */
 export function isEffectivelyReversed<T extends { id: string; reverses?: string }>(rows: T[], entryId: string): boolean {
-  const visit = (id: string, path: Set<string>): boolean => {
-    if (path.has(id)) throw new Error("A ledger reversal chain contains a cycle.");
-    const nextPath = new Set(path);
-    nextPath.add(id);
-    let activeReversal = false;
-    for (const reversal of rows.filter(row => row.reverses === id)) {
-      if (!visit(reversal.id, nextPath)) activeReversal = true;
+  const children = new Map<string, string[]>();
+  for (const row of rows) {
+    if (typeof row?.reverses !== "string") continue;
+    const direct = children.get(row.reverses) ?? [];
+    direct.push(row.id);
+    children.set(row.reverses, direct);
+  }
+
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const effective = new Map<string, boolean>();
+  const stack: Array<{ id: string; exit: boolean }> = [{ id: entryId, exit: false }];
+  while (stack.length) {
+    const current = stack.pop()!;
+    if (current.exit) {
+      const direct = children.get(current.id) ?? [];
+      effective.set(current.id, direct.some(id => !effective.get(id)));
+      visiting.delete(current.id);
+      visited.add(current.id);
+      continue;
     }
-    return activeReversal;
-  };
-  return visit(entryId, new Set<string>());
+    if (visiting.has(current.id)) throw new Error("A ledger reversal chain contains a cycle.");
+    if (visited.has(current.id)) continue;
+    visiting.add(current.id);
+    stack.push({ id: current.id, exit: true });
+    const direct = children.get(current.id) ?? [];
+    for (let index = direct.length - 1; index >= 0; index--) {
+      const childId = direct[index];
+      if (visiting.has(childId)) throw new Error("A ledger reversal chain contains a cycle.");
+      if (!visited.has(childId)) stack.push({ id: childId, exit: false });
+    }
+  }
+  return effective.get(entryId) ?? false;
 }
 
 function readArray<T>(storage: Storage, key: string): T[] {
@@ -129,36 +151,30 @@ function assertJournalLedgerIntegrity(rows: JournalEntry[]): void {
     if (ids.has(row.id)) throw new Error("Journal ledger contains duplicate journal IDs.");
     ids.add(row.id);
   }
-  const reversalsByOriginal = new Map<string, string[]>();
+  // Each entry points to at most one original entry. Iteratively follow
+  // parent links so validation remains linear and cannot overflow the call stack.
+  const parentById = new Map<string, string>();
   for (const row of rows) {
     if (row.reverses !== undefined) {
       if (typeof row.reverses !== "string" || !row.reverses.trim() || row.reverses === row.id
         || !ids.has(row.reverses)) {
         throw new Error("Journal ledger contains an invalid or ambiguous reversal reference.");
       }
-      const reversals = reversalsByOriginal.get(row.reverses) ?? [];
-      reversals.push(row.id);
-      reversalsByOriginal.set(row.reverses, reversals);
+      parentById.set(row.id, row.reverses);
     }
   }
-
-  // Keep posting-time validation consistent with finance-storage validation.
-  // Reversal-of-reversal chains are valid; cycles are not.
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const hasCycle = (id: string): boolean => {
-    if (visiting.has(id)) return true;
-    if (visited.has(id)) return false;
-    visiting.add(id);
-    for (const reversalId of reversalsByOriginal.get(id) ?? []) {
-      if (hasCycle(reversalId)) return true;
+  const state = new Map<string, 0 | 1 | 2>();
+  for (const startId of ids) {
+    if (state.get(startId) === 2) continue;
+    const path: string[] = [];
+    let currentId: string | undefined = startId;
+    while (currentId !== undefined && state.get(currentId) !== 2) {
+      if (state.get(currentId) === 1) throw new Error("Journal ledger contains a cyclic reversal chain.");
+      state.set(currentId, 1);
+      path.push(currentId);
+      currentId = parentById.get(currentId);
     }
-    visiting.delete(id);
-    visited.add(id);
-    return false;
-  };
-  for (const id of ids) {
-    if (hasCycle(id)) throw new Error("Journal ledger contains a cyclic reversal chain.");
+    for (const id of path) state.set(id, 2);
   }
 }
 
