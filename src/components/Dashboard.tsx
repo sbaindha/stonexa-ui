@@ -136,7 +136,7 @@ export function SupervisorDashboard({onOpenWorker,onOpenProduction,onOpenModule,
   const operators = employees.filter(row => /operator/i.test(String(row.role ?? "")));
   const displayJobs = jobs.filter(row => !["Completed", "Complete"].includes(row[7] ?? "")).slice(0, 4);
   return <div>
-    <PageHeading icon={<ClipboardCheck size={14}/>} eyebrow={isHindi ? "शिफ्ट कंट्रोल" : "SHIFT CONTROL"} title={isHindi ? "सुपरवाइजर डैशबोर्ड" : "Supervisor Dashboard"} subtitle={isHindi ? "उपलब्ध प्रोडक्शन, मशीन और QC रिकॉर्ड की निगरानी करें।" : "Monitor available production, machine and QC records."}><button className="primary-btn" onClick={onOpenProduction}><Play size={16}/>{isHindi ? "प्रोडक्शन खोलें" : "Open production"}</button></PageHeading>
+    <PageHeading icon={<ClipboardCheck size={14}/>} eyebrow={isHindi ? "शिफ्ट कंट्रोल" : "SHIFT CONTROL"} title={isHindi ? "सुपरवाइजर डैशबोर्ड" : "Supervisor Dashboard"} subtitle={isHindi ? "उपलब्ध प्रोडक्शन, मशीन और QC रिकॉर्ड की निगरानी करें।" : "Monitor available production, machine and QC records."}><button type="button" className="primary-btn" onClick={onOpenProduction}><Play size={16}/>{isHindi ? "प्रोडक्शन खोलें" : "Open production"}</button></PageHeading>
     <p className="dashboard-demo-note" role="note">{isHindi ? "आँकड़े उपलब्ध ब्राउज़र रिकॉर्ड पर आधारित हैं; उपस्थिति/लाइव मशीन टेलीमेट्री उपलब्ध नहीं है।" : "Figures use available browser records; attendance and live machine telemetry are not connected."}</p>
     <TodayCards language={language} onOpenModule={onOpenModule}/>
     <div className="stat-grid">
@@ -148,16 +148,16 @@ export function SupervisorDashboard({onOpenWorker,onOpenProduction,onOpenModule,
     <div className="dashboard-grid">
       <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "प्रोडक्शन जॉब सूची" : "Production job queue"}</h2><p>{isHindi ? "उपलब्ध जॉब रिकॉर्ड" : "Available job records"}</p></div><span className="status-pill running">{jobs.length} {isHindi ? "जॉब" : "JOBS"}</span></div>
         {displayJobs.length ? displayJobs.map((job,index)=><div className="task-card" key={job[0] ?? index}><div className="task-card-icon blue"><Blocks size={20}/></div><div className="task-card-content"><div className="task-card-title"><b>{job[0] || "—"} · {job[2] || "—"}</b><span className={`status-pill ${["Running","In Progress"].includes(job[7] ?? "") ? "running" : "pending"}`}>{job[7] || (isHindi ? "निर्धारित" : "Scheduled")}</span></div><p>{job[3] || "—"} · {job[4] || "—"}</p><small>{isHindi ? "स्लैब मात्रा" : "Slabs"}: {job[6] || "0"}</small></div></div>) : <p className="muted-note">{isHindi ? "कोई प्रोडक्शन रिकॉर्ड नहीं है।" : "No production records available."}</p>}
-        <button className="text-link" onClick={onOpenProduction}>{isHindi ? "सभी प्रोडक्शन जॉब देखें" : "View production jobs"} <ArrowUpRight size={14}/></button>
+        <button type="button" className="text-link" onClick={onOpenProduction}>{isHindi ? "सभी प्रोडक्शन जॉब देखें" : "View production jobs"} <ArrowUpRight size={14}/></button>
       </section>
-      <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "कर्मचारी सूची" : "Registered operators"}</h2><p>{isHindi ? "कर्मचारी मास्टर से" : "From employee master"}</p></div><button className="select-btn" onClick={onOpenWorker}>{isHindi ? "वर्कस्पेस खोलें" : "Open workspace"}</button></div>
+      <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "कर्मचारी सूची" : "Registered operators"}</h2><p>{isHindi ? "कर्मचारी मास्टर से" : "From employee master"}</p></div><button type="button" className="select-btn" onClick={onOpenWorker}>{isHindi ? "वर्कस्पेस खोलें" : "Open workspace"}</button></div>
         {operators.slice(0,5).map((worker,index)=><div className="machine-row" key={String(worker.id ?? worker.name ?? index)}><div className="machine-symbol green"><Users size={17}/></div><div className="machine-info"><b>{String(worker.name ?? "—")}</b><small>{String(worker.role ?? "Operator")} · {String(worker.shift ?? "—")}</small></div><span className="status-pill pending">{isHindi ? "शिफ्ट स्थिति उपलब्ध नहीं" : "Shift status unavailable"}</span></div>)}
         {operators.length===0 && <p className="muted-note">{isHindi ? "ऑपरेटर रिकॉर्ड नहीं मिले।" : "No operator records found."}</p>}
       </section>
     </div>
     <section className="panel"><div className="panel-heading"><div><h2>{isHindi ? "सुपरवाइजर के जरूरी काम" : "Supervisor action queue"}</h2><p>{isHindi ? "उपलब्ध QC और मशीन डेटा के आधार पर" : "Based on available QC and machine records"}</p></div></div>
-      {pendingQc>0 ? <div className="task-card"><div className="task-card-icon amber"><ClipboardCheck size={19}/></div><div className="task-card-content"><b>{pendingQc} {isHindi ? "QC रिकॉर्ड जाँच / रीवर्क के लिए लंबित" : "QC records pending inspection / rework"}</b><small>{isHindi ? "Quality module में विवरण देखें" : "Review details in Quality module"}</small></div><button className="secondary-btn" onClick={()=>onOpenModule?.("quality")}>{isHindi ? "जाँचें" : "Review"}</button></div> : <p className="muted-note">{isHindi ? "कोई लंबित QC रिकॉर्ड नहीं है।" : "No pending QC records."}</p>}
-      <div className="task-card"><div className="task-card-icon violet"><Gauge size={19}/></div><div className="task-card-content"><b>{isHindi ? "मशीन रखरखाव" : "Machine maintenance"}</b><small>{isHindi ? "Maintenance module में due tickets देखें।" : "Review due tickets in the Maintenance module."}</small></div><button className="secondary-btn" onClick={()=>onOpenModule?.("maintenance")}>{isHindi ? "खोलें" : "Open"}</button></div>
+      {pendingQc>0 ? <div className="task-card"><div className="task-card-icon amber"><ClipboardCheck size={19}/></div><div className="task-card-content"><b>{pendingQc} {isHindi ? "QC रिकॉर्ड जाँच / रीवर्क के लिए लंबित" : "QC records pending inspection / rework"}</b><small>{isHindi ? "Quality module में विवरण देखें" : "Review details in Quality module"}</small></div><button type="button" className="secondary-btn" onClick={()=>onOpenModule?.("quality")}>{isHindi ? "जाँचें" : "Review"}</button></div> : <p className="muted-note">{isHindi ? "कोई लंबित QC रिकॉर्ड नहीं है।" : "No pending QC records."}</p>}
+      <div className="task-card"><div className="task-card-icon violet"><Gauge size={19}/></div><div className="task-card-content"><b>{isHindi ? "मशीन रखरखाव" : "Machine maintenance"}</b><small>{isHindi ? "Maintenance module में due tickets देखें।" : "Review due tickets in the Maintenance module."}</small></div><button type="button" className="secondary-btn" onClick={()=>onOpenModule?.("maintenance")}>{isHindi ? "खोलें" : "Open"}</button></div>
     </section><ApprovalPanel role={role} language={language}/>
   </div>;
 }
@@ -223,7 +223,7 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
     <div className="slab-hero">
     <div className="ref-welcome">
       <div><h1>{isHindi ? <>फ़ैक्ट्री का हाल</> : <>Factory overview</>}</h1><p>{isHindi ? "आपके स्टोन व्यवसाय के प्रबंधन का संपूर्ण समाधान" : "Your Complete Stone Business Management Solution"}</p></div>
-      <button className="ref-date" onClick={() => { const next = !last7; setLast7(next); setPeriod(next ? "7D" : "30D"); setHoverIdx(null); }}><CalendarDays size={17}/> {period === "7D" ? (isHindi ? "पिछले 7 दिन" : "Last 7 days") : periodLabel[period] ?? period} </button>
+      <button type="button" className="ref-date" onClick={() => { const next = !last7; setLast7(next); setPeriod(next ? "7D" : "30D"); setHoverIdx(null); }}><CalendarDays size={17}/> {period === "7D" ? (isHindi ? "पिछले 7 दिन" : "Last 7 days") : periodLabel[period] ?? period} </button>
     </div>
     <div className="ref-kpis">
       {stats.map((item,idx)=>{const Icon=item.icon;return <div className={`ref-kpi ${item.tone}`} key={idx}>
@@ -237,7 +237,7 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
     <TodayCards language={language} onOpenModule={onOpenModule}/><IntelPanel language={language}/><ApprovalPanel role={role} language={language}/>
     <div className="ref-middle-grid">
       <section className="ref-panel">
-        <div className="ref-panel-head"><div><h2><ChartNoAxesCombined size={21}/> {isHindi?"प्रोडक्शन ट्रेंड":"Production Trend"}</h2></div><div className="period-tabs">{["7D","30D","3M","6M","1Y"].map(p=><button key={p} aria-pressed={period===p} className={period===p?"selected":""} onClick={()=>{setPeriod(p); setHoverIdx(null); setLast7(p === "7D");}}>{p}</button>)}</div></div>
+        <div className="ref-panel-head"><div><h2><ChartNoAxesCombined size={21}/> {isHindi?"प्रोडक्शन ट्रेंड":"Production Trend"}</h2></div><div className="period-tabs">{["7D","30D","3M","6M","1Y"].map(p=><button type="button" key={p} aria-pressed={period===p} className={period===p?"selected":""} onClick={()=>{setPeriod(p); setHoverIdx(null); setLast7(p === "7D");}}>{p}</button>)}</div></div>
         <div className="trend-legend"><span><i className="blue-dot"/> {isHindi ? "प्रोडक्शन (वर्ग फुट)" : "Production (sq.ft)"}</span><span><i className="green-dot"/> {isHindi ? "लक्ष्य" : "Target"}</span></div>
         <div className="ref-chart">
           <div className="ref-y-axis">{yLabels.map(l => <span key={l}>{l}</span>)}</div>
@@ -269,11 +269,11 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
     </div>
     <div className="ref-bottom-grid">
       <section className="ref-panel">
-        <div className="ref-panel-head"><h2><Factory size={20}/> {isHindi?"हाल के प्रोडक्शन बैच":"Recent Production Batches"}</h2><button className="ref-link" onClick={onOpenProduction}>{isHindi ? "सभी देखें" : "View All"} <ArrowUpRight size={15}/></button></div>
+        <div className="ref-panel-head"><h2><Factory size={20}/> {isHindi?"हाल के प्रोडक्शन बैच":"Recent Production Batches"}</h2><button type="button" className="ref-link" onClick={onOpenProduction}>{isHindi ? "सभी देखें" : "View All"} <ArrowUpRight size={15}/></button></div>
         <div className="ref-table-wrap"><table className="ref-table"><thead><tr><th scope="col">{isHindi ? "बैच नंबर" : "Batch No."}</th><th scope="col">{isHindi ? "ब्लॉक ID" : "Block ID"}</th><th scope="col">{isHindi ? "मशीन" : "Machine"}</th><th scope="col">{isHindi ? "आउटपुट क्षेत्र" : "Output Area"}</th><th scope="col">{isHindi ? "स्थिति" : "Status"}</th><th scope="col">{isHindi ? "तारीख" : "Date"}</th></tr></thead><tbody>{batches.map((row)=><tr key={row[0]}><td><b>{row[0]}</b></td><td>{row[1]}</td><td>{row[2]}</td><td>{row[3]}</td><td><span className={`ref-status ${row[4]==="Completed"?"done":row[4]==="In Progress"?"progressing":"qc"}`}><i/>{isHindi ? (row[4] === "Completed" ? "पूरा" : row[4] === "In Progress" ? "चालू" : "लंबित QC") : row[4]}</span></td><td>{row[5]}</td></tr>)}</tbody></table></div>
       </section>
       <section className="ref-panel">
-        <div className="ref-panel-head"><h2><Network size={20}/> {isHindi ? "ब्लॉक-से-स्लैब प्रक्रिया" : "Block-to-Slab Process"}</h2><button className="ref-link" onClick={onOpenProduction}>{isHindi ? "विवरण देखें" : "View Details"} <ArrowUpRight size={15}/></button></div>
+        <div className="ref-panel-head"><h2><Network size={20}/> {isHindi ? "ब्लॉक-से-स्लैब प्रक्रिया" : "Block-to-Slab Process"}</h2><button type="button" className="ref-link" onClick={onOpenProduction}>{isHindi ? "विवरण देखें" : "View Details"} <ArrowUpRight size={15}/></button></div>
         <div className="process-track">
           {(isHindi ? ["ब्लॉक आवक","ब्लॉक कटिंग","स्लैब निर्माण","पॉलिशिंग","QC और स्टॉक"] : ["Block Inward","Block Cutting","Slab Generation","Polishing","QC & Stock"]).map((step,i)=><div className={`process-step ${i<3?"done":i===3?"current":""}`} key={step}><div className="step-node">{i<3?<Check size={16}/>:i===3?<span/>:null}</div><span>{step}</span></div>)}
         </div>

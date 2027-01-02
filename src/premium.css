@@ -1,6 +1,7 @@
 /* Stonexa premium layer: granite + brass. Remove the import in main.tsx to undo. */
 :root { --brand:#7a5c24; --brand-dark:#634a1c; --brass:#c9a35b; }
-:root:not([data-theme="dark"]) { --ink:#17191c; --text-strong:#22252a; --text-body:#3d4148; --muted:#61666d; --line:#e1e3e4; --border-soft:#e8e9ea; background:#f3f4f4; }
+:root:not([data-theme="dark"]) { --ink:#17191c; --text-strong:#22252a; --text-body:#3d4148; --muted:#4d545e; --line:#e1e3e4; --border-soft:#e8e9ea; background:#f3f4f4; }
+:root[data-theme="dark"] { --muted:#a7b0bd; }
 h1,h2,h3 { font-family:Manrope,"DM Sans",system-ui,sans-serif !important; letter-spacing:-.015em; }
 body { font-variant-numeric:tabular-nums; }
 
@@ -684,3 +685,86 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .cell-date { white-space:nowrap; }
 .module-table-wrap, .general-purchase-table-wrap { scrollbar-gutter:auto !important; }
 .module-table-wrap > table, .general-purchase-table-wrap > table { width:100% !important; }
+
+/* === Audit fixes (UI/UX pass) === */
+/* Tables: never clip — scroll horizontally with the wrap (styles.css had an overflow:visible !important override). */
+.module-table-wrap, .ref-table-wrap, .master-table-wrap { overflow-x:auto !important; max-width:100%; }
+.module-table:not(.dt) th { color:#4c5663 !important; }
+.module-table td.num, .module-table th.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+/* Tablet dead zone (761-1100px): icon-only sidebar, like the existing collapsed mode. */
+@media (min-width:761px) and (max-width:1100px) {
+  .sidebar { width:76px; padding:23px 10px; }
+  .main-area { margin-left:76px; }
+  .sidebar .brand { flex-direction:column; align-items:center; gap:8px; padding:0 0 20px; }
+  .sidebar .brand > div:nth-child(2), .sidebar .nav-caption, .sidebar .nav-group-title,
+  .sidebar .nav-item span, .sidebar .user-mini-text, .sidebar .collapse-toggle { display:none !important; }
+  .sidebar .nav-item, .sidebar .user-mini { justify-content:center; }
+  .sidebar .user-mini { flex-direction:column; gap:8px; }
+  .sidebar .bottom-action { width:44px; height:44px; display:grid; place-items:center; }
+}
+/* Modal: theme-consistent header/tabs/steps + footer shadow affordance (was blue, clashing with premium theme). */
+.app-modal .master-modal-head { background:linear-gradient(120deg,#17181a,#2a2c31) !important; }
+.purchase-tabs button.selected { background:#17191c !important; border-color:#17191c !important; box-shadow:none !important; }
+.bp-purchase-modal .bp-step-num { background:#edf1f7; color:#2457d6; border:1px solid #c4d3ea; }
+.bp-purchase-modal .bp-stepnav button.is-active { background:#17191c; border-color:#17191c; }
+.bp-purchase-modal .bp-stepnav button.is-active .bp-step-num { background:#fff; color:#17181a; border-color:#fff; }
+.bp-purchase-modal .bp-stepnav button.is-done .bp-step-num { background:#2e7d46; border-color:#2e7d46; color:#fff; }
+.app-modal-footer { box-shadow:0 -14px 28px rgba(13,18,32,.14); }
+.app-modal { scroll-padding-bottom:96px; }
+/* Touch targets + toolbar alignment. */
+.icon-btn { min-width:44px; min-height:44px; }
+.master-row-actions button { min-width:40px; min-height:40px; }
+.master-tabs button { min-height:42px; flex:0 0 auto; white-space:nowrap; }
+.master-tabs { flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:thin; }
+.master-toolbar input:not([type="checkbox"]):not([type="radio"]), .master-toolbar select { min-height:42px; }
+.block-purchase-search, .bp-status-filter { min-height:42px; }
+.pagination button, .pager button { min-height:42px; padding:0 14px; }
+/* Long page subtitles: clamp (Modules descriptions are paragraph-length). */
+.page-heading p { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+/* Skip link + main focus target. */
+.skip-link { position:absolute; left:-9999px; top:8px; z-index:2000; padding:10px 16px; border-radius:8px; background:#17191c; color:#fff; font-weight:600; }
+.skip-link:focus { left:8px; }
+main:focus { outline:none; }
+/* Topbar search suggestions dropdown. */
+.search-box { position:relative; }
+.search-suggestions { position:absolute; top:calc(100% + 6px); left:0; right:0; z-index:80; max-height:320px; overflow:auto; padding:6px; border:1px solid var(--line,#e3e6e8); border-radius:12px; background:var(--white,#fff); box-shadow:0 18px 44px rgba(13,18,32,.18); }
+.search-suggestions button { display:flex; align-items:center; gap:9px; width:100%; padding:10px 11px; border:0; border-radius:8px; background:transparent; color:inherit; font:inherit; text-align:left; cursor:pointer; }
+.search-suggestions button:hover, .search-suggestions button:focus-visible { background:#f2f4f6; }
+/* Page-shaped skeleton (was 3 identical blocks for every page). */
+.skeleton-head { height:58px; }
+.skeleton-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+.skeleton-row .skeleton-block { height:110px; }
+.skeleton-lines { display:flex; flex-direction:column; gap:10px; }
+.skeleton-lines .skeleton-block { height:34px; }
+@media (max-width:760px) { .skeleton-row { grid-template-columns:1fr; } }
+/* Toast close button. */
+.toast { display:flex; align-items:center; gap:10px; }
+.toast-close { flex:0 0 auto; width:26px; height:26px; display:grid; place-items:center; border:0; border-radius:7px; background:rgba(255,255,255,.16); color:#fff; cursor:pointer; font-size:15px; line-height:1; }
+/* Login art panel: feature points so the left half is not empty. */
+.login-art-points { list-style:none; margin:26px 0 0; padding:0; display:grid; gap:13px; }
+.login-art-points li { display:flex; align-items:center; gap:11px; color:#d9dce3; font-size:15px; font-weight:550; }
+.login-art-points li svg { color:var(--brass,#c9a35b); flex:0 0 auto; }
+/* Block Purchase tab heading (replaces duplicate H1 under the Purchase H1). */
+.purchase-tab-head { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:14px; }
+.purchase-tab-head h2 { margin:0; font-size:22px; }
+.purchase-tab-head p { margin:5px 0 0; color:var(--muted,#4d545e); font-size:14px; line-height:1.5; max-width:72ch; }
+/* Contrast fixes (Lighthouse): muted blue-greys on white were 2.3-4.0:1. */
+.breadcrumb span { color:var(--muted,#4d545e) !important; }
+.search-box kbd { color:var(--muted,#4d545e) !important; }
+.search-suggestions button { color:var(--text-body,#3d4148) !important; }
+.role-toolbar > span { color:var(--muted,#4d545e) !important; }
+.today-card span { color:var(--muted,#4d545e) !important; }
+.today-card small { color:var(--muted,#4d545e) !important; }
+.panel-heading p { color:var(--muted,#4d545e) !important; }
+.ref-panel p, .machine-panel p { color:var(--muted,#4d545e) !important; }
+:root[data-theme="dark"] .text-link { color:#8ab4ff !important; }
+:root[data-theme="dark"] .ref-status.done { color:#4cc38a !important; }
+:root[data-theme="dark"] .ref-status.qc { color:#f0a04b !important; }
+:root[data-theme="dark"] .ref-status.progressing { color:#8ab4ff !important; }
+:root[data-theme="dark"] .module-table th, :root[data-theme="dark"] .module-table.dt thead th, :root[data-theme="dark"] .ref-table-wrap th, :root[data-theme="dark"] .master-table-wrap th, :root[data-theme="dark"] .general-purchase-table-wrap th { color:#a7b0bd !important; }
+.text-link { color:#1a56b8 !important; }
+.ref-status.done { color:#0e6b4a !important; }
+.ref-status.qc { color:#a85a08 !important; }
+.ref-status.progressing { color:#1a56b8 !important; }
+.module-table.dt thead th, .module-table th, .ref-table-wrap th, .master-table-wrap th, .general-purchase-table-wrap th { color:#454f5c !important; font-size:12px !important; }
+.footer, .footer span { color:var(--muted,#4d545e) !important; }

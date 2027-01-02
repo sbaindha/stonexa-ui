@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
 /* Shared page header: eyebrow + title + subtitle on the left, primary action on the right. */
@@ -48,7 +48,19 @@ export function KanbanBoard({ columns, items }: { columns: { id: string; title: 
 export function showToast(msg: string) { window.dispatchEvent(new CustomEvent("stonexa-toast", { detail: msg })); }
 export function Toast() {
   const [msg, setMsg] = useState("");
-  useEffect(() => { const on = (e: Event) => setMsg((e as CustomEvent<string>).detail); window.addEventListener("stonexa-toast", on); return () => window.removeEventListener("stonexa-toast", on); }, []);
-  useEffect(() => { if (!msg) return; const id = setTimeout(() => setMsg(""), 3000); return () => clearTimeout(id); }, [msg]);
-  return msg ? <div className="toast" role="status">{msg}</div> : null;
+  const queueRef = useRef<string[]>([]);
+  const timerRef = useRef<number | null>(null);
+  const advance = () => {
+    if (timerRef.current !== null) { window.clearTimeout(timerRef.current); timerRef.current = null; }
+    const next = queueRef.current.shift();
+    setMsg(next ?? "");
+    if (next) timerRef.current = window.setTimeout(advance, 3000);
+  };
+  useEffect(() => {
+    const on = (e: Event) => { queueRef.current.push((e as CustomEvent<string>).detail); if (timerRef.current === null) advance(); };
+    window.addEventListener("stonexa-toast", on);
+    return () => { window.removeEventListener("stonexa-toast", on); if (timerRef.current !== null) window.clearTimeout(timerRef.current); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!msg) return null;
+  return <div className="toast" role="status"><span>{msg}</span><button type="button" className="toast-close" aria-label="Dismiss" onClick={advance}>×</button></div>;
 }

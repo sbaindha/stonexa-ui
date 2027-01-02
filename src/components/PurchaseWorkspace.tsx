@@ -214,12 +214,12 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   };
   return <section className="purchase-hub">
     <header className="purchase-hub-heading">
-      <div><span className="purchase-eyebrow">{hi ? "खरीद प्रबंधन" : "PURCHASE MANAGEMENT"}</span><h1>{hi ? "Purchase" : "Purchase"}</h1><p>{hi ? "ब्लॉक खरीद और फैक्ट्री की अन्य खरीद को अलग-अलग व्यवस्थित करें।" : "Manage block purchases and all other factory purchases separately."}</p></div>
+      <div><span className="purchase-eyebrow">{hi ? "खरीद प्रबंधन" : "PURCHASE MANAGEMENT"}</span><h1>{hi ? "खरीद" : "Purchase"}</h1><p>{hi ? "ब्लॉक खरीद और फैक्ट्री की अन्य खरीद को अलग-अलग व्यवस्थित करें।" : "Manage block purchases and all other factory purchases separately."}</p></div>
     </header>
     <div className="purchase-tabs" role="tablist" aria-label={hi ? "खरीद सेक्शन" : "Purchase sections"}>
-      <button type="button" role="tab" aria-selected={tab === "overview"} className={tab === "overview" ? "selected" : ""} onClick={() => {setTab("overview");setNotice("");}}><BarChart3 size={17}/>{hi ? "Purchase Dashboard" : "Purchase Dashboard"}</button>
-      <button type="button" role="tab" aria-selected={tab === "block"} className={tab === "block" ? "selected" : ""} onClick={() => {setTab("block");setNotice("");}}><Mountain size={17}/>{hi ? "Block Purchase" : "Block Purchase"}</button>
-      <button type="button" role="tab" aria-selected={tab === "general"} className={tab === "general" ? "selected" : ""} onClick={() => {setTab("general");setNotice("");}}><Package size={17}/>{hi ? "General Purchase" : "General Purchase"}</button>
+      <button type="button" role="tab" aria-selected={tab === "overview"} className={tab === "overview" ? "selected" : ""} onClick={() => {setTab("overview");setNotice("");}}><BarChart3 size={17}/>{hi ? "खरीद डैशबोर्ड" : "Purchase Dashboard"}</button>
+      <button type="button" role="tab" aria-selected={tab === "block"} className={tab === "block" ? "selected" : ""} onClick={() => {setTab("block");setNotice("");}}><Mountain size={17}/>{hi ? "ब्लॉक खरीद" : "Block Purchase"}</button>
+      <button type="button" role="tab" aria-selected={tab === "general"} className={tab === "general" ? "selected" : ""} onClick={() => {setTab("general");setNotice("");}}><Package size={17}/>{hi ? "सामान्य खरीद" : "General Purchase"}</button>
     </div>
     {notice && <div className="purchase-hub-notice" role="status">{notice}</div>}
     {storageCorrupt && <div className="purchase-hub-notice" role="alert">{hi ? "General Purchase का पुराना browser data corrupt है। Backup restore किए बिना नया रिकॉर्ड सेव नहीं किया जाएगा।" : "Existing General Purchase browser data is corrupted. New records are blocked until a backup is restored."}</div>}
@@ -227,10 +227,10 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       <div className="purchase-overview-intro"><div><h2>{hi ? "Purchase Overview" : "Purchase Overview"}</h2><p>{hi ? "सभी खरीद का संक्षिप्त सारांश। रिकॉर्ड खोलने के लिए संबंधित सेक्शन चुनें।" : "A summary of purchase activity. Open the relevant section to view or manage records."}</p></div><span><CalendarDays size={15}/>{new Date().toLocaleDateString(hi ? "en-IN" : "en-IN", { day:"2-digit", month:"short", year:"numeric" })}</span></div>
       <div className="purchase-overview-grid">
         <article className="purchase-overview-card"><span><Wallet size={18}/>{hi ? "कुल खरीद मूल्य" : "Total Purchase Value"}</span><strong>{money(blockValue + generalValue)}</strong><small>{hi ? "Block + General Purchase" : "Block + General Purchase"}</small></article>
-        <article className="purchase-overview-card"><span><Mountain size={18}/>{hi ? "Block Purchase" : "Block Purchase"}</span><strong>{money(blockValue)}</strong><small>{blockRows.length} {hi ? "रिकॉर्ड" : "records"}</small></article>
-        <article className="purchase-overview-card"><span><Package size={18}/>{hi ? "General Purchase" : "General Purchase"}</span><strong>{money(generalValue)}</strong><small>{generalRows.length} {hi ? "बिल / रिकॉर्ड" : "bills / records"}</small></article>
+        <article className="purchase-overview-card"><span><Mountain size={18}/>{hi ? "ब्लॉक खरीद" : "Block Purchase"}</span><strong>{money(blockValue)}</strong><small>{blockRows.length} {hi ? "रिकॉर्ड" : "records"}</small></article>
+        <article className="purchase-overview-card"><span><Package size={18}/>{hi ? "सामान्य खरीद" : "General Purchase"}</span><strong>{money(generalValue)}</strong><small>{generalRows.length} {hi ? "बिल / रिकॉर्ड" : "bills / records"}</small></article>
         <article className="purchase-overview-card"><span><ReceiptText size={18}/>{hi ? "इस माह की खरीद" : "Purchases This Month"}</span><strong>{money(monthValue)}</strong><small>{hi ? "वर्तमान माह" : "Current month"}</small></article>
-        <article className="purchase-overview-card"><span><Boxes size={18}/>{hi ? "Block Purchase Entries" : "Block Purchase Entries"}</span><strong>{blockRows.length}</strong><small>{hi ? "खरीद ड्राफ्ट / रिकॉर्ड" : "Purchase drafts / records"}</small></article>
+        <article className="purchase-overview-card"><span><Boxes size={18}/>{hi ? "ब्लॉक खरीद प्रविष्टियाँ" : "Block Purchase Entries"}</span><strong>{blockRows.length}</strong><small>{hi ? "खरीद ड्राफ्ट / रिकॉर्ड" : "Purchase drafts / records"}</small></article>
         <article className="purchase-overview-card"><span><FilePlus2 size={18}/>{hi ? "General Purchase Entries" : "General Purchase Entries"}</span><strong>{generalRows.length}</strong><small>{hi ? "दर्ज किए गए रिकॉर्ड" : "Saved records"}</small></article>
       </div>
       <div className="purchase-overview-actions"><button type="button" className="secondary-btn" onClick={() => setTab("block")}><Mountain size={16}/>{hi ? "Block Purchase खोलें" : "Open Block Purchase"}</button><button type="button" className="primary-btn" onClick={() => setTab("general")}><Plus size={16}/>{hi ? "General Purchase खोलें" : "Open General Purchase"}</button></div>

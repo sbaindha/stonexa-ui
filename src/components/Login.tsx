@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, Eye, EyeOff, Globe2, ShieldCheck } from "lucide-react";
+import { ArrowUpRight, Check, Eye, EyeOff, Globe2, ShieldCheck } from "lucide-react";
 import type { Language } from "../types";
 import { copy } from "../copy";
 
@@ -9,8 +9,8 @@ export function Login({language,setLanguage,onLogin}:{language:Language;setLangu
   return <div className="login-page">
     <div className="login-art">
       <div className="login-brand"><div className="brand-mark">S</div><strong>STONEXA</strong></div>
-      <div className="login-art-copy">{language === "hi" ? <><span>स्टोन उद्योग प्रबंधन</span><h1>फैक्ट्री चलाएँ।<br/>स्पष्टता के साथ।</h1><p>प्रोडक्शन, इन्वेंटरी और बिजनेस ऑपरेशंस के लिए एक जुड़ा वर्कस्पेस।</p></> : <><span>STONE INDUSTRY MANAGEMENT</span><h1>Run your factory.<br/>With clarity.</h1><p>One connected workspace for production, inventory and business operations.</p></>}</div>
-      <div className="login-art-foot">© 2027 Stonexa ERP</div>
+      <div className="login-art-copy">{language === "hi" ? <><span>स्टोन उद्योग प्रबंधन</span><h1>फैक्ट्री चलाएँ।<br/>स्पष्टता के साथ।</h1><p>प्रोडक्शन, इन्वेंटरी और बिजनेस ऑपरेशंस के लिए एक जुड़ा वर्कस्पेस।</p></> : <><span>STONE INDUSTRY MANAGEMENT</span><h1>Run your factory.<br/>With clarity.</h1><p>One connected workspace for production, inventory and business operations.</p></>}<ul className="login-art-points">{(language === "hi" ? ["ब्लॉक से स्लैब तक पूरी ट्रैकिंग", "खरीद, उत्पादन और भुगतान एक जगह", "Owner, Supervisor और Worker व्यू"] : ["Complete tracking from block to slab", "Purchase, production and payments in one place", "Owner, Supervisor and Worker views"]).map(p => <li key={p}><Check size={17}/>{p}</li>)}</ul></div>
+      <div className="login-art-foot">© {new Date().getFullYear()} Stonexa ERP</div>
     </div>
     <div className="login-form-wrap">
       <button type="button" className="language-btn login-language" onClick={()=>setLanguage(language==="en"?"hi":"en")} aria-label={language === "hi" ? "Switch language to English" : "भाषा हिंदी करें"}><Globe2 size={16}/>{language.toUpperCase()}</button>
