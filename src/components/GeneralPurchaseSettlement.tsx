@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import type { Language, Role } from "../types";
 import { returnGeneralPurchaseStock, type GeneralPurchasePosting } from "../generalPurchaseIntegration";
+import { canDo } from "../data";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
 import { buildCsv } from "../csvExport";
 import {
@@ -15,7 +16,7 @@ const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "curren
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
 export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames = [], language, role, version }: { purchases: PurchaseRow[]; suppliers?: string[]; language: Language; role: Role; version: number }) {
-  const hi = language === "hi", editable = role !== "worker";
+  const hi = language === "hi", editable = canDo(role, "purchase", "add"), canReverse = canDo(role, "purchase", "delete");
   const [refresh, setRefresh] = useState(0), [activeId, setActiveId] = useState("");
   const [date, setDate] = useState(today), [amount, setAmount] = useState("");
   const [mode, setMode] = useState<GeneralPurchasePaymentMode>("Bank"), [reference, setReference] = useState("");
@@ -208,7 +209,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     <section className="panel module-records stonexa-print-target-history">
       <div className="module-records-head"><div><h2>Complete Purchase Transaction History</h2><p>Original bills, returns, payments, advance adjustments and reversals · {journal.filter(entry=>entry.sourceModule==="general-purchase").length} journal entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("history")}><Download size={15}/> Export Full History</button><button type="button" className="secondary-btn" onClick={printPurchaseHistory}><Printer size={15}/> Print / PDF</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Type</th><th>Journal No.</th><th>Purchase / Source</th><th>Supplier / Account</th><th>Description</th><th>Debit</th><th>Credit</th><th>Action</th></tr></thead><tbody>
-        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);const reversible=["PURCHASE_PAYMENT","PURCHASE_ADVANCE","PURCHASE_ADVANCE_ADJUSTMENT"].includes(entry.type);const reversed=journal.some(row=>row.type==="REVERSAL"&&row.reverses===entry.id);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td><td>{editable&&reversible&&!reversed?<button type="button" className="secondary-btn" disabled={saving} onClick={()=>reverseSettlement(entry.id)}>Reverse</button>:reversed?"Reversed":"—"}</td></tr>;})}
+        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);const reversible=["PURCHASE_PAYMENT","PURCHASE_ADVANCE","PURCHASE_ADVANCE_ADJUSTMENT"].includes(entry.type);const reversed=journal.some(row=>row.type==="REVERSAL"&&row.reverses===entry.id);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td><td>{canReverse&&reversible&&!reversed?<button type="button" className="secondary-btn" disabled={saving} onClick={()=>reverseSettlement(entry.id)}>Reverse</button>:reversed?"Reversed":"—"}</td></tr>;})}
         {!journal.some(entry=>entry.sourceModule==="general-purchase")&&<tr><td colSpan={9} className="module-no-results">No General Purchase history found.</td></tr>}
       </tbody></table></div>
     </section>
