@@ -263,7 +263,7 @@ describe("General Purchase edit and delete linked transaction integrity", () => 
 
     const journal = readJournal(storage);
     const reversedIds = new Set(journal.filter(row => row.type === "REVERSAL").map(row => row.reverses));
-    expect(reversedIds).toEqual(expect.arrayContaining([
+    expect([...reversedIds]).toEqual(expect.arrayContaining([
       payment.id, allocation.id, returned.journal.id,
       journal.find(row => row.sourceId === `GENERAL-PURCHASE:${purchase.id}` && row.type === "PURCHASE")!.id,
     ]));
