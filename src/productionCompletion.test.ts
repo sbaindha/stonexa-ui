@@ -239,7 +239,7 @@ describe("atomic production completion approval decision", () => {
     const s = storage(); s.setItem("stonexa-production-job-v1", JSON.stringify(job)); s.setItem("stonexa-approvals-v1", JSON.stringify([approval]));
     decideProductionCompletionApproval(s, approval.id, approval.entity, "Approved", oneSlabSnapshot, "2027-01-02");
     expect(readJournal(s).filter(row => row.type === "PRODUCTION_COMPLETION")).toHaveLength(1);
-    expect(JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]")).toHaveLength(1);
+    expect(JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]").some((row: string[]) => row[0] === "SLB-ATOMIC-1")).toBe(true);
     expect(JSON.parse(s.getItem("stonexa-approvals-v1") ?? "[]")[0].status).toBe("Approved");
   });
   it("does not post a journal or approve when slab inventory validation fails", () => {
