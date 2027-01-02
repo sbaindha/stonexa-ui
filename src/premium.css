@@ -58,3 +58,98 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .topbar { background:#ffffffd9; backdrop-filter:blur(12px); }
 :root[data-theme="dark"] .topbar { background:#17181ad9; }
 @media (max-width:600px){ .slab-hero{padding:20px 16px 12px} .slab-hero .ref-kpis{grid-template-columns:1fr 1fr;row-gap:18px} .slab-hero .ref-kpi-content strong{font-size:34px} }
+
+
+/* Premium data tables: readable ledger density, not decorative chrome. */
+.module-table-wrap {
+  border: 0 !important;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.module-table.dt {
+  width: 100%;
+  border-collapse: separate !important;
+  border-spacing: 0;
+  border: 0 !important;
+  font-variant-numeric: tabular-nums;
+}
+.module-table.dt th,
+.module-table.dt td {
+  border-left: 0 !important;
+  border-right: 0 !important;
+  padding: 13px 18px !important;
+  min-height: 48px;
+  vertical-align: middle;
+}
+.module-table.dt thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--white, #fff) !important;
+  color: var(--muted, #73777e) !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  white-space: nowrap;
+  border-top: 0 !important;
+  border-bottom: 1px solid var(--line, #e5e7eb) !important;
+}
+:root[data-theme="dark"] .module-table.dt thead th {
+  background: #202226 !important;
+}
+.module-table.dt .table-heading-label,
+.module-table.dt .table-sort-button {
+  color: inherit !important;
+  font: inherit !important;
+  letter-spacing: inherit !important;
+  text-transform: none !important;
+}
+.module-table.dt .table-sort-button {
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+.module-table.dt tbody td {
+  border-bottom: 1px solid var(--line, #e5e7eb) !important;
+  border-top: 0 !important;
+  color: var(--text-body, inherit);
+  font-size: 13px;
+}
+.module-table.dt tbody tr:last-child td {
+  border-bottom-color: transparent !important;
+}
+.module-table.dt .dt-numeric {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.module-table.dt .dt-center {
+  text-align: center !important;
+}
+.module-table.dt tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: #f5f2eb !important;
+  color: var(--text-strong, #22252a) !important;
+  font-weight: 700 !important;
+  border-top: 1px solid #c9a35b88 !important;
+  border-bottom: 0 !important;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-theme="dark"] .module-table.dt tfoot td {
+  background: #292722 !important;
+  color: #f4efe4 !important;
+}
+.module-table.dt .module-no-results {
+  padding: 28px 18px !important;
+  text-align: center;
+}
+@media (max-width: 760px) {
+  /* Keep the existing accessible stacked-card treatment on phones. */
+  .module-table.dt th,
+  .module-table.dt td {
+    padding: 12px 14px !important;
+  }
+}
