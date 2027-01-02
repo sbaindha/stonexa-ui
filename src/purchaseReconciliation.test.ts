@@ -106,7 +106,7 @@ describe("v0.69 reconciliation closure", () => {
 
   it("aggregates supplier advances across drafts, excluding reversed adjustments", () => {
     const advances = buildSupplierAdvances([
-      { status: "Draft", supplier: "ABC Stones", payments: [{ amount: "400", isAdvance: true }], advanceAdjustments: [{ amount: "150" }, { amount: "50", reversedAt: "2026-01-05" }] },
+      { status: "Draft", supplier: "ABC Stones", payments: [{ amount: "400", isAdvance: true }], advanceAdjustments: [{ amount: "150", accountingVoucherId: "AADJ-1" }, { amount: "50", accountingVoucherId: "AADJ-2", reversedAt: "2026-01-05" }] },
       { status: "Inwarded", supplier: "ABC Stones", payments: [{ amount: "100", isAdvance: true }] },
       { status: "Inwarded", supplier: "No Advance", payments: [{ amount: "10" }] },
     ]);
