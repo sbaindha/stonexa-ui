@@ -1,9 +1,10 @@
 import { formatDate, money } from "../format";
+import { assignDocumentNumber } from "../documentNumbering";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert, Scale, IndianRupee, Wallet, Layers, TrendingUp, Receipt } from "lucide-react";
 import type { Language, Role } from "../types";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById } from "../data";
-import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, type InventoryMovement, type JournalLine } from "../erpTransactions";
+import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, reverseJournalEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, effectiveGstRateFromAmount, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
@@ -12,6 +13,7 @@ import { useDebouncedValue } from "../performance";
 import Modal from "./Modal";
 import { PageHeading, StatCard } from "./ui";
 import { calculateAdvanceBalances, hasDuplicateAdvanceAdjustment, isValidAdvanceAdjustment } from "../advanceAdjustments";
+import { createBlockPurchaseAdvanceAdjustmentEntry } from "../blockPurchaseAdvanceAccounting";
 import { isValidStoredPurchaseReturn, type GstTreatment, type Phase2VoucherAction, type PurchaseReturn, type PurchaseTrip, type SupplierAdjustmentNote } from "../phase2Purchase";
 import { planPurchaseReturnInventoryMovements } from "../purchaseReturnInventory";
 import { billStatutoryAmounts, billVoucherSignature, billVoucherSpecs, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations } from "../phase2Purchase";
@@ -22,7 +24,7 @@ export type SupplierBill = { freightMode?: "purchase_bill" | "transporter_bill";
 type SupplierBillForm = Omit<SupplierBill, "savedAt">;
 export type SupplierPayment = { id: string; accountingVoucherId?: string; isAdvance?: boolean; party?: string; date: string; amount: string; mode: "Cash" | "Bank Transfer" | "UPI" | "Cheque" | "Other"; reference: string; notes: string; savedAt: string };
 type SupplierPaymentForm = Omit<SupplierPayment, "id" | "savedAt" | "isAdvance">;
-type AdvanceAdjustment = { id: string; date: string; amount: string; notes: string; createdAt: string; reversedAt?: string; reversalNote?: string };
+type AdvanceAdjustment = { id: string; date: string; amount: string; notes: string; createdAt: string; accountingVoucherId?: string; reversedAt?: string; reversalNote?: string };
 type PurchaseDocumentKind = "weighbridge" | "supplier-invoice" | "transport-bill" | "other";
 type PurchaseDocument = { id: string; kind: PurchaseDocumentKind; name: string; dataUrl: string; sizeKb: number; at: string };
 const DOC_KIND_LABELS: Record<PurchaseDocumentKind, [string, string]> = { weighbridge: ["Weighbridge Slip", "वे-ब्रिज पर्ची"], "supplier-invoice": ["Supplier Invoice", "सप्लायर इनवॉइस"], "transport-bill": ["Transport Bill", "ट्रांसपोर्ट बिल"], other: ["Other", "अन्य"] };
@@ -35,8 +37,7 @@ type PurchaseForm = Omit<PurchaseDraft, "id" | "status">;
 const emptyBlock = (): BlockMeasurement => ({ id: `TMP-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`, supplierMark: "", length: "", width: "", height: "", weightTon: "", quality: "Standard", photoName: "", photoDataUrl: "", notes: "" });
 const KEY = "stonexa-block-purchase-drafts-v1";
 function effectiveSupplierPaid(row: PurchaseDraft): number {
-  // Existing payment entries already reduce supplier outstanding in this frontend ledger model.
-  return (row.payments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+  return phase2Summary(row).supplierPaid;
 }
 function tripExpenseByPermanentBlock(draft: PurchaseDraft): Record<string, number> {
   const permanentByDraftId = new Map((draft.blocks || []).map(block => [block.id, block.permanentBlockId || block.id]));
@@ -417,15 +418,15 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
   const paymentPaid = paymentDraft?.payments?.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) || 0;
   const supplierAdvancePaidRaw = paymentDraft?.payments?.filter(payment => payment.isAdvance).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) || 0;
   const paymentSummary = paymentDraft ? phase2Summary(paymentDraft) : null;
-  const supplierPaymentOutstanding = paymentSummary ? Math.max(0, Math.round((paymentSummary.netSupplierPayable - paymentPaid) * 100) / 100) : 0;
   const transporterPaid = paymentDraft?.transporterPayments?.reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0) || 0;
   const transporterPaymentOutstanding = paymentSummary?.transporterOutstanding ?? 0;
-  const activePayments = paymentCreditor === "supplier" ? (paymentDraft?.payments || []) : (paymentDraft?.transporterPayments || []);
-  const activeOutstanding = paymentCreditor === "supplier" ? supplierPaymentOutstanding : transporterPaymentOutstanding;
-  const activePaid = paymentCreditor === "supplier" ? paymentPaid : transporterPaid;
   const advanceBalances = calculateAdvanceBalances(paymentDraft?.payments || [], paymentDraft?.advanceAdjustments || [], paymentSummary?.netSupplierPayable ?? Number.POSITIVE_INFINITY, paymentPaid - supplierAdvancePaidRaw);
   const advancePaid = advanceBalances.received;
   const advanceAdjusted = advanceBalances.adjusted;
+  const supplierPaymentOutstanding = paymentSummary?.supplierOutstanding ?? 0;
+  const activePayments = paymentCreditor === "supplier" ? (paymentDraft?.payments || []) : (paymentDraft?.transporterPayments || []);
+  const activeOutstanding = paymentCreditor === "supplier" ? supplierPaymentOutstanding : transporterPaymentOutstanding;
+  const activePaid = paymentCreditor === "supplier" ? (paymentSummary?.supplierPaid ?? 0) : transporterPaid;
   const advanceAvailable = advanceBalances.available;
   const advanceAdjustableNow = advanceBalances.adjustableNow;
   const openPayments = (row: PurchaseDraft) => {
@@ -638,7 +639,8 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       return;
     }
     const bill: SupplierBill = { ...billForm, taxableAmount: billBase.toFixed(2), discount: discountNum.toFixed(2), roundOff: roundOffNum.toFixed(2), freight: computedFreight.toFixed(2), royalty: computedRoyalty.toFixed(2), invoiceNo: billForm.invoiceNo.trim(), transporterBillNo: billForm.transporterBillNo?.trim() || "", transporterName: billForm.transporterName?.trim() || "", tdsSection: billForm.tdsSection?.trim() || "", ewayBillNo: billForm.ewayBillNo?.trim() || "", notes: billForm.notes.trim(), savedAt: new Date().toISOString() };
-    const alreadyPaid = (billDraft.payments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
+    const alreadyPaid = (billDraft.payments || []).filter(payment => !payment.isAdvance).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0)
+      + (billDraft.advanceAdjustments || []).filter(adjustment => !adjustment.reversedAt && !!adjustment.accountingVoucherId).reduce((sum, adjustment) => sum + (Number(adjustment.amount) || 0), 0);
     const transporterAlreadyPaid = (billDraft.transporterPayments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
     const billSummary = phase2Summary({ ...billDraft, supplierBill: bill, supplierBills: [bill, ...(billDraft.supplierBills || []).slice(1)] });
     if (billSummary.netSupplierPayable + 0.005 < alreadyPaid || billSummary.transporterPayable + 0.005 < transporterAlreadyPaid) {
@@ -1279,7 +1281,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       <p className="bp-inline-notice">{hi ? "दस्तावेज़ इसी खरीद रिकॉर्ड के साथ इस ब्राउज़र में सेव होते हैं।" : "Documents are stored with this purchase record in this browser."}</p>
     </Modal>}
     {paymentEditingId && paymentDraft && <Modal className="bp-bill-modal" title={hi ? "चरण 7 · Supplier Payment & Ledger" : "Step 7 · Supplier Payment & Ledger"} description={`${paymentDraft.id} · ${paymentDraft.supplier}`} labelledBy="bp-payment-title" describedBy="bp-payment-description" closeLabel={hi ? "बंद करें" : "Close"} onClose={closePaymentGuarded} onHelp={() => setHelpTopic("payment")} helpLabel={hi ? "मदद" : "Help"} footer={<><button type="button" className="secondary-btn" onClick={closePaymentGuarded}>{hi ? "बंद करें" : "Close"}</button><button type="button" className="primary-btn" disabled={paymentCreditor === "transporter" ? activeOutstanding <= 0 : Boolean(paymentDraft.supplierBill) && activeOutstanding <= 0} onClick={savePayment}><Save size={15}/>{hi ? "भुगतान दर्ज करें" : "Record Payment"}</button></>}>
-      <div className="bp-bill-summary"><span>{hi ? "Supplier Payable" : "Supplier Payable"}<strong>₹{(paymentSummary?.supplierPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Payable" : "Transporter Payable"}<strong>₹{(paymentSummary?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "कुल देय" : "Total Payable"}<strong>₹{((paymentSummary ? paymentSummary.supplierPayable + paymentSummary.transporterPayable : 0)).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Supplier Paid" : "Supplier Paid"}<strong>₹{paymentPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Paid" : "Transporter Paid"}<strong>₹{transporterPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span className="bp-bill-grand-total">{hi ? "कुल बकाया" : "Total Outstanding"}<strong>₹{(supplierPaymentOutstanding + transporterPaymentOutstanding).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span></div>
+      <div className="bp-bill-summary"><span>{hi ? "Supplier Payable" : "Supplier Payable"}<strong>₹{(paymentSummary?.supplierPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Payable" : "Transporter Payable"}<strong>₹{(paymentSummary?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "कुल देय" : "Total Payable"}<strong>₹{((paymentSummary ? paymentSummary.supplierPayable + paymentSummary.transporterPayable : 0)).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Supplier Paid" : "Supplier Paid"}<strong>₹{(paymentSummary?.supplierPaid ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span>{hi ? "Transporter Paid" : "Transporter Paid"}<strong>₹{transporterPaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span><span className="bp-bill-grand-total">{hi ? "कुल बकाया" : "Total Outstanding"}<strong>₹{(supplierPaymentOutstanding + transporterPaymentOutstanding).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</strong></span></div>
       <div className="bp-bill-form-grid">
         <label className="full-width">{hi ? "भुगतान किसे?" : "Pay To"}<select value={paymentCreditor} onChange={e => { setPaymentCreditor(e.target.value as "supplier" | "transporter"); setPaymentForm(emptyPaymentForm()); paymentSnapshotRef.current = JSON.stringify(emptyPaymentForm()); setPaymentNotice(""); }}><option value="supplier">Supplier · {paymentDraft.supplier}</option>{(paymentSummary?.transporterPayable || 0) > 0 && <option value="transporter">Transporter · Separate Freight Bill</option>}</select></label>
         <div className="full-width bp-inline-notice">{!paymentDraft.supplierBill && paymentCreditor === "supplier" ? (hi ? "Advance payment: Supplier Bill आने से पहले जमा राशि दर्ज करें। Bill सेव होने पर यह राशि supplier payable से स्वतः घटेगी।" : "Advance payment: record money paid before the supplier bill arrives. Once the bill is saved, this advance is deducted from supplier outstanding.") : <>{paymentCreditor === "supplier" ? "Supplier" : "Transporter"} · {hi ? "कुल देय" : "Payable"}: ₹{(paymentCreditor === "supplier" ? paymentSummary?.netSupplierPayable ?? 0 : paymentSummary?.transporterPayable ?? 0).toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "भुगतान" : "Paid"}: ₹{activePaid.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})} · {hi ? "बकाया" : "Outstanding"}: ₹{activeOutstanding.toLocaleString("en-IN", {minimumFractionDigits:2,maximumFractionDigits:2})}</>}</div>
