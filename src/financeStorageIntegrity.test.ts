@@ -18,6 +18,11 @@ describe("Accounting local storage integrity", () => {
     }
   });
 
+  it("rejects approval rows missing required fields instead of treating them as an empty list", () => {
+    expect(hasCorruptFinanceStorage(JSON.stringify([{ id: "APR-1", type: "Payment approval", entity: "PV-1", status: "Pending" }]), "approvals")).toBe(true);
+    expect(hasCorruptFinanceStorage(JSON.stringify([{ id: "APR-1", type: "Payment approval", entity: "PV-1", detail: "₹ 2,00,000", status: "Pending", at: "2027-01-02T00:00:00.000Z" }]), "approvals")).toBe(false);
+  });
+
   it("accepts absent storage as a new empty dataset", () => {
     expect(hasCorruptFinanceStorage(null, "accounts")).toBe(false);
     expect(hasCorruptFinanceStorage(null, "bank")).toBe(false);
