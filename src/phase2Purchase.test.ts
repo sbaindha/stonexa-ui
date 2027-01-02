@@ -58,6 +58,25 @@ describe("Phase 2 complete purchase operations", () => {
     expect(validatePhase2(row)).toEqual([]);
   });
 
+  it("posts own-truck freight as inventory reclassification without creating a supplier or transporter payable", () => {
+    const billWithOwnTruck = bill({ ownTruckFreight: "12000" });
+    const actions = planPhase2Vouchers(empty(), { ...empty(), supplierBills: [billWithOwnTruck] });
+    const ownTruck = actions.find(action => action.kind === "own-truck-freight");
+    expect(ownTruck).toMatchObject({
+      voucherField: "ownTruckFreightVoucherId",
+      party: "Vehicle / Fuel",
+      amount: 12000,
+      mode: "Reclassification",
+      lines: [
+        { account: "Inventory / Purchase", debit: 12000, credit: 0 },
+        { account: "Vehicle / Fuel Expense", debit: 0, credit: 12000 },
+      ],
+    });
+    expect(actions.filter(action => action.kind === "own-truck-freight")).toHaveLength(1);
+    expect(actions.some(action => action.party === "Vehicle / Fuel" && /Accounts Payable/.test(JSON.stringify(action.lines)))).toBe(false);
+    expect(actions.every(action => Math.abs(action.lines.reduce((sum, line) => sum + line.debit - line.credit, 0)) < 0.005)).toBe(true);
+  });
+
   it("uses a manually entered GST amount without recalculating it from the percentage", () => {
     const amounts = billStatutoryAmounts({ invoiceNo: "MANUAL", billDate: "2026-01-03", taxableAmount: "100000", gstRate: "5", gstMode: "manual", gstAmount: "12345" });
     expect(amounts.gst).toBe(12345);
