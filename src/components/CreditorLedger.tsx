@@ -126,7 +126,7 @@ function makeEntries(drafts: Draft[], parties: Party[], journal: ReturnType<type
         narration: entry.description,
         debit: Math.max(0, advance.debit),
         credit: Math.max(0, advance.credit),
-        purchaseId: parts[1] || "",
+        purchaseId: sourceEntry?.type === "PURCHASE_ADVANCE" ? "" : (parts[1] || ""),
         mode: entry.type,
       });
     }
