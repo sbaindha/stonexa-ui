@@ -678,10 +678,13 @@ export function stockValuation(rows: string[][], ratePerSqFt = 120): number {
 export type ProductionCostSnapshot = { blockCost: number; processingCost: number; totalCost: number; slabCount: number; totalArea: number; machineCost: number; electricityCost: number; labourCost: number; wastageCost: number };
 export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; productionCost?: ProductionCostSnapshot; inventoryTransfer?: StockTransferSnapshot; inventoryAdjustment?: StockAdjustmentSnapshot };
 
-export function readApprovals(): Approval[] {
-  const raw = localStorage.getItem("stonexa-approvals-v1");
-  if (hasCorruptFinanceStorage(raw, "approvals")) return [];
-  try { return raw === null ? [] : JSON.parse(raw) as Approval[]; } catch { return []; }
+export function readApprovals(storage?: Pick<Storage, "getItem">): Approval[] {
+  try {
+    const target = storage ?? localStorage;
+    const raw = target.getItem("stonexa-approvals-v1");
+    if (hasCorruptFinanceStorage(raw, "approvals")) return [];
+    return raw === null ? [] : JSON.parse(raw) as Approval[];
+  } catch { return []; }
 }
 
 export function createApprovalWithChanges(
