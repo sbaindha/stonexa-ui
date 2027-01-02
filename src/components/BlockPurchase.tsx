@@ -568,7 +568,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const reference = paymentForm.reference.trim();
     if (paymentForm.mode !== "Cash" && !reference) { setPaymentNotice(hi ? "गैर-नकद भुगतान के लिए संदर्भ संख्या जरूरी है।" : "A transaction reference is required for non-cash payments."); return; }
     if (paymentForm.mode === "UPI" && reference.includes("@") && !isValidUpiId(reference)) { setPaymentNotice(hi ? "सही UPI ID डालें (जैसे name@okbank) या transaction reference डालें।" : "Enter a valid UPI ID (e.g. name@okbank) or a transaction reference."); return; }
-    const allRefs = collectPurchasePaymentReferences(drafts, editingPaymentId);
+    const allRefs = collectPurchasePaymentReferences(drafts, editingPaymentId ?? undefined);
     if (hasDuplicatePaymentReference(reference, allRefs)) { setPaymentNotice(hi ? "यह transaction reference पहले दर्ज है।" : "This transaction reference is already recorded."); return; }
     if (editingOld?.isAdvance && advanceAdjusted > advancePaid - (Number(editingOld.amount) || 0) + amount + 0.005) {
       setPaymentNotice(hi ? "इस advance का कुछ हिस्सा पहले समायोजित हो चुका है। पहले adjustment reverse करें।" : "Part of this advance is already allocated. Reverse the adjustment before reducing this payment."); return;
