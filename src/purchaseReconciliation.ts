@@ -199,7 +199,7 @@ export function buildSupplierLedgerMatches(rows: ReconciliationRow[], journal: J
   const withModuleRows = new Set<string>();
   for (const entry of journal) {
     const sourceModule = String(entry.sourceModule || "").toLowerCase();
-    if (sourceModule !== "blockpurchase" && sourceModule !== "purchase" && !/purchase|transporter/i.test(entry.description || "")) continue;
+    if (sourceModule !== "blockpurchase" && sourceModule !== "purchase" && sourceModule !== "general-purchase" && !/purchase|transporter/i.test(entry.description || "")) continue;
     if (entry.sourceId) purchaseVoucherIds.add(entry.sourceId);
     for (const line of entry.lines || []) {
       const supplier = /^accounts payable - (.+)$/i.exec((line.account || "").trim())?.[1].trim();

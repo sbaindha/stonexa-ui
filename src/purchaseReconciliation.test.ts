@@ -98,6 +98,34 @@ describe("v0.69 reconciliation closure", () => {
     expect(xyz.difference).toBe(-50);
   });
 
+  it("includes General Purchase payment and advance-allocation journal entries in supplier matching", () => {
+    const generalPurchaseEntries: JournalEntry[] = [
+      {
+        id: "GP-PAY-1", sourceId: "GENERAL-PURCHASE-PAYMENT:GP-1:PAY-1",
+        sourceModule: "general-purchase", type: "PURCHASE_PAYMENT", date: "2026-01-04",
+        description: "Supplier payment for bill GP-1 · Bank · Ref UTR-100",
+        createdAt: "2026-01-04T00:00:00.000Z",
+        lines: [{ account: "Accounts Payable - ABC Stones", debit: 100, credit: 0 }, { account: "Cash & Bank", debit: 0, credit: 100 }],
+      },
+      {
+        id: "GP-ADJ-1", sourceId: "GENERAL-PURCHASE-ADVANCE-ALLOCATION:GP-1:ADJ-1",
+        sourceModule: "general-purchase", type: "PURCHASE_ADVANCE_ADJUSTMENT", date: "2026-01-05",
+        description: "Supplier advance adjusted against bill GP-1",
+        createdAt: "2026-01-05T00:00:00.000Z",
+        lines: [{ account: "Accounts Payable - ABC Stones", debit: 50, credit: 0 }, { account: "Supplier Advances - ABC Stones", debit: 0, credit: 50 }],
+      },
+    ];
+    const [abc] = buildSupplierLedgerMatches(rows, [...journal, ...generalPurchaseEntries]);
+    expect(abc).toMatchObject({
+      supplier: "ABC Stones",
+      ledgerCredit: 1000,
+      ledgerDebit: 550,
+      ledgerNet: 450,
+      difference: -150,
+      matched: false,
+    });
+  });
+
   it("verifies debit/credit balance and lists exceptions", () => {
     const verification = verifyJournalBalance(journal);
     expect(verification.entries).toBe(3);
