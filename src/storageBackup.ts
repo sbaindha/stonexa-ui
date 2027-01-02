@@ -147,7 +147,7 @@ function isValidBlockPurchaseDrafts(value: unknown): boolean {
       || !optionalArray("purchaseReturns", isValidStoredPurchaseReturn)
       || !optionalArray("supplierNotes", isValidStoredSupplierAdjustmentNote)) return false;
 
-    const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+    const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
     const supplierKey = normalize(row.supplier as string);
     const bills = Array.isArray(row.supplierBills) && row.supplierBills.length
       ? row.supplierBills as Array<Record<string, unknown>>
