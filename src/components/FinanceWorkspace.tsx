@@ -3,7 +3,7 @@ import { StatCard } from "./ui";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, RefreshCw, Save, ShieldAlert } from "lucide-react";
 import type { Language, Page } from "../types";
-import { createJournalEntry, postJournalEntry, readJournal, readInventoryMovements, postInventoryMovement, findBankStatementMatch, type JournalEntry, type InventoryMovement } from "../erpTransactions";
+import { commitJournalEntryWithChanges, createJournalEntry, journalEntryForVoucher, postJournalEntry, readJournal, readInventoryMovements, postInventoryMovement, findBankStatementMatch, type JournalEntry, type InventoryMovement } from "../erpTransactions";
 import { accountGroupFor, canonicalAccountName } from "../accountMapping";
 import { hasCorruptFinanceStorage } from "../financeStorageIntegrity";
 import { validateNewAccount } from "../accountIntegrity";
