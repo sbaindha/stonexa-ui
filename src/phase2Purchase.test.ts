@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { billStatutoryAmounts, billVoucherSignature, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations, validatePhase2, type Phase2Bill, type Phase2PurchaseDraft } from "./phase2Purchase";
 import { buildPurchaseReconciliation } from "./purchaseReconciliation";
 import { isValidStoredPurchaseReturn } from "./phase2Purchase";
+import { allocatePurchaseLandedCosts } from "./blockPurchaseCalculations";
 
 const draft = (): Phase2PurchaseDraft => ({
   id: "BP-2026-0001", date: "2026-01-02", supplier: "ABC Stones", rate: "1000", status: "Inwarded",
@@ -239,6 +240,24 @@ describe("planPhase2Vouchers", () => {
   });
   const balanced = (lines: Array<{ debit: number; credit: number }>) =>
     expect(lines.reduce((s, l) => s + l.debit, 0)).toBeCloseTo(lines.reduce((s, l) => s + l.credit, 0), 2);
+
+  it("includes own-truck freight in landed cost without adding supplier or transporter payable", () => {
+    const baseBill = bill({ freight: "600", freightMode: "purchase_bill" });
+    const ownTruckBill = bill({ freight: "600", freightMode: "purchase_bill", ownTruckFreight: "500" });
+    const baseSummary = phase2Summary({ ...empty(), supplierBills: [baseBill] });
+    const ownTruckSummary = phase2Summary({ ...empty(), supplierBills: [ownTruckBill] });
+    expect(ownTruckSummary.ownTruckFreight).toBe(500);
+    expect(ownTruckSummary.supplierPayable).toBe(baseSummary.supplierPayable);
+    expect(ownTruckSummary.transporterPayable).toBe(0);
+
+    const landed = allocatePurchaseLandedCosts(
+      [{ id: "B1", weightTon: 10 }],
+      [{ taxableAfterDiscount: 10000, freight: 600, ownTruckFreight: 500 }],
+    );
+    expect(landed.valid).toBe(true);
+    expect(landed.landedTotal).toBe(11100);
+    expect(landed.rows[0].allocatedExpenses).toBe(1100);
+  });
 
   it("posts bill JV with ITC split plus TDS entry for a newly added bill", () => {
     const actions = planPhase2Vouchers(empty(), { ...empty(), supplierBills: [bill()] });

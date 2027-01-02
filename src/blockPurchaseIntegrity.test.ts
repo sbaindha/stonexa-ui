@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isBillTotalSufficientForPayments, isValidDateOnly } from "./blockPurchaseIntegrity";
+import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isBillTotalSufficientForPayments, isValidDateOnly, isValidStoredSupplierBill, isValidStoredPurchaseTrip, isValidStoredSupplierAdjustmentNote } from "./blockPurchaseIntegrity";
 
 describe("Block Purchase data integrity", () => {
   it("accepts real calendar dates and rejects impossible dates", () => {
@@ -39,5 +39,46 @@ describe("transporter bill uniqueness", () => {
   it("allows same bill number for another transporter and current record edits", () => {
     expect(hasDuplicateTransporterBill(rows, "P-2", "Other Freight", "TR-001")).toBe(false);
     expect(hasDuplicateTransporterBill(rows, "P-1", "Fast Freight", "TR-001")).toBe(false);
+  });
+});
+describe("stored Block Purchase supplier bill integrity", () => {
+  const bill = {
+    invoiceNo: "INV-1", billDate: "2027-01-02", taxableAmount: "100000", gstRate: "18",
+    freight: "1000", loadingExpense: "500", royalty: "200", otherExpense: "100",
+    notes: "", savedAt: "2027-01-02T00:00:00.000Z", ownTruckFreight: "750",
+  };
+  it("accepts valid bill amounts including own-truck freight", () => {
+    expect(isValidStoredSupplierBill(bill)).toBe(true);
+    expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: undefined })).toBe(true);
+  });
+  it("rejects malformed own-truck freight and other optional cost fields", () => {
+    expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: "-750" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: "NaN" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, freightRate: "-2" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, transportKm: "not-a-number" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, discount: "100001" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, gstRate: "101" })).toBe(false);
+  });
+  it("rejects invalid bill dates and inconsistent manual GST", () => {
+    expect(isValidStoredSupplierBill({ ...bill, billDate: "2027-02-30" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, gstMode: "manual", gstInclusive: true, gstAmount: "100001" })).toBe(false);
+  });
+});
+describe("stored Block Purchase trip and supplier note integrity", () => {
+  it("rejects invalid trip dates, expenses, weights and duplicate block references", () => {
+    const trip = { id: "TR-1", date: "2027-01-02", vehicleNo: "RJ-01", blockIds: ["B1", "B2"], freight: "500", grossWeightTon: "20", tareWeightTon: "5" };
+    expect(isValidStoredPurchaseTrip(trip)).toBe(true);
+    expect(isValidStoredPurchaseTrip({ ...trip, freight: "-500" })).toBe(false);
+    expect(isValidStoredPurchaseTrip({ ...trip, grossWeightTon: "NaN" })).toBe(false);
+    expect(isValidStoredPurchaseTrip({ ...trip, date: "2027-02-30" })).toBe(false);
+    expect(isValidStoredPurchaseTrip({ ...trip, blockIds: ["B1", "b1"] })).toBe(false);
+  });
+  it("rejects supplier notes with invalid dates, amounts or missing reasons", () => {
+    const note = { id: "NOTE-1", kind: "CREDIT", number: "CN-1", date: "2027-01-02", amount: "500", reason: "Rate difference" };
+    expect(isValidStoredSupplierAdjustmentNote(note)).toBe(true);
+    expect(isValidStoredSupplierAdjustmentNote({ ...note, date: "2027-02-30" })).toBe(false);
+    expect(isValidStoredSupplierAdjustmentNote({ ...note, amount: "-1" })).toBe(false);
+    expect(isValidStoredSupplierAdjustmentNote({ ...note, reason: " " })).toBe(false);
+    expect(isValidStoredSupplierAdjustmentNote({ ...note, number: " " })).toBe(false);
   });
 });
