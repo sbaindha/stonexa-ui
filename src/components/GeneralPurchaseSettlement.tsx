@@ -114,7 +114,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const accountLine = (entry: typeof journal[number]) => entry.lines.find(line => line.account.startsWith("Accounts Payable - ") || line.account.startsWith("Supplier Advances - "));
   // Human-readable numbers are presentation-only; original IDs remain unchanged for accounting links.
   const purchaseNumbers = useMemo(() => new Map(purchases.map(purchase => [purchase.id, purchase.documentNo || "—"])), [purchases]);
-  const journalNumbers = useMemo(() => new Map(journal.map(entry => [entry.id, entry.documentNo || "—"])), [journal]);
+  const journalNumbers = useMemo(() => new Map(journal.map(entry => [entry.id, entry.documentNo ?? "—"])), [journal]);
   const journalNumber = (id: string) => journalNumbers.get(id) ?? "—";
   const purchaseNumberForSource = (sourceId: string) => purchaseNumbers.get(purchaseForEntry(sourceId)) ?? "—";
   return <div className="general-purchase-settlement">
