@@ -53,7 +53,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
         [isHindi ? "पॉलिशिंग स्थिति" : "Polishing Status", slabRow[8] ?? "—"],
         [isHindi ? "क्वालिटी ग्रेड" : "Quality Grade", slabRow[9] ?? "—"],
         [isHindi ? "मौजूदा लोकेशन" : "Current Location", slabRow[10] ?? "—"],
-        [isHindi ? "लागत प्रति वर्ग फुट" : "Cost per Sq.ft", slabRow[11] ?? "—"],
+        [isHindi ? "लागत प्रति वर्ग फुट" : "Cost per Sq.ft", slabRow[12] ?? "—"],
         [isHindi ? "बिक्री स्थिति" : "Sale / Reservation Status", slabRow[5] ?? "—"],
       ]);
     } else setScanDetail([]);
