@@ -78,7 +78,7 @@ export function setDraftBillVoucherReference(
   const target = key(invoiceNo);
   const update = (bill: Phase2Bill): Phase2Bill => key(bill.invoiceNo || "") === target ? { ...bill, [field]: voucherId } : bill;
   const supplierBills = draft.supplierBills?.map(bill => bill ? update(bill) : bill);
-  const supplierBill = draft.supplierBill ? update(draft.supplierBill) : draft.supplierBill;
+  const supplierBill = supplierBills?.length ? { ...supplierBills[0] } : draft.supplierBill ? update(draft.supplierBill) : draft.supplierBill;
   return { ...draft, ...(supplierBills !== undefined ? { supplierBills } : {}), ...(supplierBill ? { supplierBill } : {}) };
 }
 
@@ -96,7 +96,7 @@ export function clearDraftBillVoucherReferences(draft: Phase2PurchaseDraft, invo
     return next;
   };
   const supplierBills = draft.supplierBills?.map(bill => bill ? clear(bill) : bill);
-  const supplierBill = draft.supplierBill ? clear(draft.supplierBill) : draft.supplierBill;
+  const supplierBill = supplierBills?.length ? { ...supplierBills[0] } : draft.supplierBill ? clear(draft.supplierBill) : draft.supplierBill;
   return { ...draft, ...(supplierBills !== undefined ? { supplierBills } : {}), ...(supplierBill ? { supplierBill } : {}) };
 }
 
