@@ -8,7 +8,7 @@ export function isNumericTableColumn(label: string): boolean {
 
 /** Running balances and per-unit rates are not additive and must not be totalled. */
 export function isSummableTableColumn(label: string): boolean {
-  return SUMMABLE_COLUMN.test(label) && !/RATE|BALANCE|COST\s*\//i.test(label);
+  return SUMMABLE_COLUMN.test(label) && !/RATE|BALANCE/i.test(label) && !(/COST/i.test(label) && label.includes("/"));
 }
 
 /** Sum a complete filtered result set, not just the currently visible page. */
