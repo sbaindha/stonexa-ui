@@ -10,7 +10,7 @@ export function toDateKey(value: string): string | null {
     }
     return null;
   }
-  const numeric = input.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
+  const numeric = input.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
   if (numeric) {
     const [, day, month, year] = numeric;
     const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
