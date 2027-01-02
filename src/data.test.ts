@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, isDownstreamLockedRecord, isStoredRowsPayload, hasStoredRowsConflict, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, readStoredRowsStrict } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, isDownstreamLockedRecord, isStoredRowsPayload, hasStoredRowsConflict, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, readStoredRowsStrict, readApprovals } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
 
@@ -1039,5 +1039,19 @@ describe('attendance deep-check (v0.47)', () => {
     expect(metricValueFor('Present today', stale)).toBe('2');
     expect(metricValueFor('On leave today', stale)).toBe('1');
     expect(metricValueFor('Total employees', stale)).toBe('5');
+  });
+});
+
+
+describe("readApprovals storage access", () => {
+  it("returns an empty list when browser storage access is blocked", () => {
+    const storage = { getItem: () => { throw new Error("storage access denied"); } };
+    expect(readApprovals(storage)).toEqual([]);
+  });
+
+  it("reads valid approvals when storage is available", () => {
+    const approval = { id: "APR-1", type: "Purchase", entity: "GP-1", detail: "Test", status: "Pending", at: "2027-01-02T00:00:00.000Z" };
+    const storage = { getItem: (key: string) => key === "stonexa-approvals-v1" ? JSON.stringify([approval]) : null };
+    expect(readApprovals(storage)).toEqual([approval]);
   });
 });
