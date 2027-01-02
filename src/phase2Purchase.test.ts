@@ -185,6 +185,8 @@ describe("Phase 2 complete purchase operations", () => {
 
   it("shows supplier credit separately when a paid bill is reduced by a return", () => {
     const row = draft();
+    row.purchaseReturns = [];
+    row.supplierNotes = [];
     const payableBeforeReturn = phase2Summary(row).netSupplierPayable;
     row.payments = [{ amount: String(payableBeforeReturn), isAdvance: false }];
     row.purchaseReturns = [{ id: "RET-PAID", date: "2026-01-05", amount: "1000" }];
