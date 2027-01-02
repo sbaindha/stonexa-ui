@@ -274,6 +274,39 @@ describe("object-shaped backup records", () => {
     expect(storage.getItem("stonexa-master-records-v1")).toContain("Keep");
   });
 
+  it("rejects trips that reference unknown blocks or assign a block twice", () => {
+    const storage = new MemoryStorage();
+    const baseDraft = {
+      id: "PUR-TRIP", date: "2026-12-30", supplier: "Supplier", granite: "Black",
+      location: "Quarry", rate: "100", negotiatedBy: "", paymentTerms: "Credit",
+      loading: "Supplier", transport: "Factory", notes: "", status: "Draft",
+      blocks: [{ id: "BLK-A", supplierMark: "A", length: "1", width: "1", height: "1", weightTon: "10", quality: "Standard", photoName: "", photoDataUrl: "", notes: "" }],
+    };
+    const unknown = [{ ...baseDraft, trips: [{ id: "T1", date: "2026-12-30", vehicleNo: "RJ01AB1234", blockIds: ["BLK-MISSING"] }] }];
+    expect(restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(unknown) }), storage).ok).toBe(false);
+    const duplicate = [{ ...baseDraft, trips: [
+      { id: "T1", date: "2026-12-30", vehicleNo: "RJ01AB1234", blockIds: ["BLK-A"] },
+      { id: "T2", date: "2026-12-30", vehicleNo: "RJ01AB5678", blockIds: ["BLK-A"] },
+    ] }];
+    expect(restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(duplicate) }), storage).ok).toBe(false);
+  });
+
+  it("rejects returns for unknown blocks and cumulative returns above purchased weight or value", () => {
+    const storage = new MemoryStorage();
+    const baseDraft = {
+      id: "PUR-RET", date: "2026-12-30", supplier: "Supplier", granite: "Black",
+      location: "Quarry", rate: "100", negotiatedBy: "", paymentTerms: "Credit",
+      loading: "Supplier", transport: "Factory", notes: "", status: "Draft",
+      blocks: [{ id: "BLK-A", supplierMark: "A", length: "1", width: "1", height: "1", weightTon: "10", quality: "Standard", photoName: "", photoDataUrl: "", notes: "" }],
+    };
+    const unknown = [{ ...baseDraft, purchaseReturns: [{ id: "R1", date: "2026-12-30", blockId: "BLK-MISSING", weightTon: "1", amount: "100", reason: "Return" }] }];
+    expect(restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(unknown) }), storage).ok).toBe(false);
+    const overWeight = [{ ...baseDraft, purchaseReturns: [{ id: "R1", date: "2026-12-30", blockId: "BLK-A", weightTon: "11", amount: "1000", reason: "Return" }] }];
+    expect(restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(overWeight) }), storage).ok).toBe(false);
+    const overValue = [{ ...baseDraft, purchaseReturns: [{ id: "R1", date: "2026-12-30", blockId: "BLK-A", weightTon: "2", amount: "1001", reason: "Return" }] }];
+    expect(restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(overValue) }), storage).ok).toBe(false);
+  });
+
   it("restores valid Block Purchase counters stored as an object", () => {
     const storage = new MemoryStorage();
     const counters = { "BLK-2027-": 4, "PUR-2027-": 12 };
