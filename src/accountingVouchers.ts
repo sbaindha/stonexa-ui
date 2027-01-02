@@ -15,7 +15,8 @@ export function buildVoucherJournalLines(
   if (!selectedAccount.trim() || !cashAccount.trim()) throw new Error("Both ledger accounts are required.");
   if (selectedAccount === cashAccount) throw new Error("Select two different accounts.");
   if (!groups.has(selectedAccount) || !groups.has(cashAccount)) throw new Error("Both accounts must exist in the active chart of accounts.");
-  if (kind === "CONTRA" && (groups.get(selectedAccount) !== "Asset" || groups.get(cashAccount) !== "Asset")) {
+  if (groups.get(cashAccount) !== "Asset") throw new Error("Cash/Bank ledger must be an Asset account.");
+  if (kind === "CONTRA" && groups.get(selectedAccount) !== "Asset") {
     throw new Error("Contra voucher requires two Cash/Bank asset accounts.");
   }
   const debitAccount = kind === "RECEIPT" ? cashAccount : selectedAccount;
