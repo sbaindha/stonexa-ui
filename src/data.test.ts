@@ -222,7 +222,14 @@ describe("v0.7 UI pages", () => {
       expect(special.includes(item.id) || moduleDemo[item.id], item.id).toBeTruthy();
     }
   });
-  it("Accounting is a separate owner-only navigation group", () => {\n    const accounting = navGroups.find(g => g.title === "ACCOUNTING");\n    const business = navGroups.find(g => g.title === "BUSINESS");\n    expect(accounting?.items.map(i => i.id)).toEqual(["accounting", "chartOfAccounts", "journal", "ledger", "financialStatements", "bankReconciliation", "productionCostReconciliation", "inventoryLedger", "gst"]);\n    expect(business?.items.some(i => ["accounting", "ledger", "gst"].includes(i.id))).toBe(false);\n    expect(accounting?.items.every(i => i.roles.includes("owner"))).toBe(true);\n  });\n  it("new metric keywords count correctly", () => {
+  it("Accounting is a separate owner-only navigation group", () => {
+    const accounting = navGroups.find(g => g.title === "ACCOUNTING");
+    const business = navGroups.find(g => g.title === "BUSINESS");
+    expect(accounting?.items.map(i => i.id)).toEqual(["accounting", "chartOfAccounts", "journal", "ledger", "financialStatements", "bankReconciliation", "productionCostReconciliation", "inventoryLedger", "gst"]);
+    expect(business?.items.some(i => ["accounting", "ledger", "gst"].includes(i.id))).toBe(false);
+    expect(accounting?.items.every(i => i.roles.includes("owner"))).toBe(true);
+  });
+  it("new metric keywords count correctly", () => {
     expect(metricValueFor("Delivered today", [["LR-1", "Delivered", "27 Dec 2026"], ["LR-2", "Pending", "27 Dec 2026"]])).toBe("1");
     expect(metricValueFor("Present today", [["A", "Present"], ["B", "On Leave"]])).toBe("1");
     expect(metricValueFor("GST payable (₹)", [["GSTR-1"]])).toBe("—");
