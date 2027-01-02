@@ -3,7 +3,7 @@ import { Download, Printer } from "lucide-react";
 import type { Language, Role } from "../types";
 import { generalPurchaseTotalOutstanding, returnGeneralPurchaseStock, reverseGeneralPurchaseReturn, type GeneralPurchasePosting } from "../generalPurchaseIntegration";
 import { canDo } from "../data";
-import { readInventoryMovements, readJournal } from "../erpTransactions";
+import { readInventoryMovements, readJournal, isEffectivelyReversed } from "../erpTransactions";
 import { buildCsv } from "../csvExport";
 import { hasCorruptFinanceStorage } from "../financeStorageIntegrity";
 import {
@@ -31,12 +31,12 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const journalStorageCorrupt = hasCorruptFinanceStorage(localStorage.getItem("stonexa-accounting-journal-v1"), "journal");
   const journal = journalStorageCorrupt ? [] : readJournal(localStorage);
   const movements = readInventoryMovements(localStorage);
-  const returns = useMemo(() => journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
+  const returns = useMemo(() => journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_RETURN" && !isEffectivelyReversed(journal, entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
   const advances = useMemo(() => listGeneralPurchaseAdvances(journal), [journal]);
   const suppliers = [...new Set([...supplierNames, ...purchases.map(p => p.supplier.trim())].map(name=>name.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   const outstandingRows = purchases.map(purchase => {
-    const inwardRows = movements.filter(row => row.itemId === purchase.id && row.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchase.id}`) && row.movement === "IN" && !movements.some(reversal => reversal.reverses === row.id));
+    const inwardRows = movements.filter(row => row.itemId === purchase.id && row.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchase.id}`) && row.movement === "IN" && !isEffectivelyReversed(movements, row.id));
     const received = inwardRows.reduce((sum, row) => sum + row.quantity, 0);
     const returnRows = movements.filter(row => row.itemId === purchase.id && row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`));
     const returned = returnRows.reduce((sum, row) => sum + (row.movement === "OUT" ? row.quantity : row.movement === "IN" ? -row.quantity : 0), 0);
@@ -216,7 +216,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     <section className="panel module-records stonexa-print-target-history">
       <div className="module-records-head"><div><h2>Complete Purchase Transaction History</h2><p>Original bills, returns, payments, advance adjustments and reversals · {journal.filter(entry=>entry.sourceModule==="general-purchase").length} journal entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("history")}><Download size={15}/> Export Full History</button><button type="button" className="secondary-btn" onClick={printPurchaseHistory}><Printer size={15}/> Print / PDF</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Type</th><th>Journal No.</th><th>Purchase / Source</th><th>Supplier / Account</th><th>Description</th><th>Debit</th><th>Credit</th><th>Action</th></tr></thead><tbody>
-        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);const reversible=["PURCHASE_PAYMENT","PURCHASE_ADVANCE","PURCHASE_ADVANCE_ADJUSTMENT","PURCHASE_RETURN"].includes(entry.type);const reversed=journal.some(row=>row.type==="REVERSAL"&&row.reverses===entry.id);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td><td>{canReverse&&reversible&&!reversed?<button type="button" className="secondary-btn" disabled={saving} onClick={()=>reverseSettlement(entry.id)}>Reverse</button>:reversed?"Reversed":"—"}</td></tr>;})}
+        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);const reversible=["PURCHASE_PAYMENT","PURCHASE_ADVANCE","PURCHASE_ADVANCE_ADJUSTMENT","PURCHASE_RETURN"].includes(entry.type);const reversed=isEffectivelyReversed(journal,entry.id);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td><td>{canReverse&&reversible&&!reversed?<button type="button" className="secondary-btn" disabled={saving} onClick={()=>reverseSettlement(entry.id)}>Reverse</button>:reversed?"Reversed":"—"}</td></tr>;})}
         {!journal.some(entry=>entry.sourceModule==="general-purchase")&&<tr><td colSpan={9} className="module-no-results">No General Purchase history found.</td></tr>}
       </tbody></table></div>
     </section>
