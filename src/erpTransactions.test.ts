@@ -486,3 +486,40 @@ describe("stock approval identity integrity", () => {
     expect(readInventoryMovements(s)).toHaveLength(0);
   });
 });
+
+
+describe("inventory movement ledger identity integrity", () => {
+  const movement = { id: "MOVE-DUP", sourceId: "SRC-1", itemId: "BLK-1", movement: "IN" as const, quantity: 2, unit: "TON", reason: "Purchase inward", createdAt: "2027-01-01T00:00:00.000Z" };
+
+  it("rejects new movement posting when stored movement IDs are duplicated", () => {
+    const s = storage();
+    s.setItem("stonexa-inventory-movements-v1", JSON.stringify([movement, { ...movement, sourceId: "SRC-2", itemId: "BLK-2" }]));
+    expect(() => postInventoryMovement(s, { sourceId: "SRC-3", itemId: "BLK-3", movement: "IN", quantity: 1, unit: "TON", reason: "Inward" })).toThrow(/duplicate movement IDs/i);
+    expect(readInventoryMovements(s)).toHaveLength(2);
+  });
+
+  it("refuses to reverse an ambiguous duplicate movement ID", () => {
+    const s = storage();
+    s.setItem("stonexa-inventory-movements-v1", JSON.stringify([movement, { ...movement, sourceId: "SRC-2", itemId: "BLK-2" }]));
+    expect(() => reverseInventoryMovement(s, movement)).toThrow(/duplicate movement IDs/i);
+    expect(readInventoryMovements(s)).toHaveLength(2);
+  });
+
+  it("rejects an inventory batch without changing related rows when the ledger identity is corrupt", () => {
+    const s = storage();
+    s.setItem("stonexa-inventory-movements-v1", JSON.stringify([movement, { ...movement, sourceId: "SRC-2", itemId: "BLK-2" }]));
+    s.setItem("stonexa-module-blockYard-v1", '[["BLK-OLD","Granite"]]');
+    expect(() => commitInventoryMovementsWithChanges(s, {
+      "stonexa-module-blockYard-v1": '[["BLK-NEW","Granite"]]',
+    }, [{ sourceId: "SRC-3", itemId: "BLK-3", movement: "IN", quantity: 1, unit: "TON", reason: "Inward" }])).toThrow(/duplicate movement IDs/i);
+    expect(s.getItem("stonexa-module-blockYard-v1")).toContain("BLK-OLD");
+    expect(readInventoryMovements(s)).toHaveLength(2);
+  });
+
+  it("rejects stored movement rows with missing identity fields", () => {
+    const s = storage();
+    s.setItem("stonexa-inventory-movements-v1", JSON.stringify([{ ...movement, id: " " }]));
+    expect(() => postInventoryMovement(s, { sourceId: "SRC-3", itemId: "BLK-3", movement: "IN", quantity: 1, unit: "TON", reason: "Inward" })).toThrow(/missing or invalid movement identity/i);
+    expect(readInventoryMovements(s)).toHaveLength(1);
+  });
+});
