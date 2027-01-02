@@ -79,5 +79,6 @@ describe("stored Block Purchase trip and supplier note integrity", () => {
     expect(isValidStoredSupplierAdjustmentNote({ ...note, date: "2027-02-30" })).toBe(false);
     expect(isValidStoredSupplierAdjustmentNote({ ...note, amount: "-1" })).toBe(false);
     expect(isValidStoredSupplierAdjustmentNote({ ...note, reason: " " })).toBe(false);
+    expect(isValidStoredSupplierAdjustmentNote({ ...note, number: " " })).toBe(false);
   });
 });
