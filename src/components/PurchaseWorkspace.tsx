@@ -66,7 +66,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const hi = language === "hi";
   const [tab, setTab] = useState<"overview" | "block" | "general">("overview");
   const [generalRows, setGeneralRows] = useState<GeneralPurchase[]>(readGeneralPurchases);
-  const [storageCorrupt] = useState(isGeneralPurchaseStorageCorrupt);
+  const [storageCorrupt, setStorageCorrupt] = useState(isGeneralPurchaseStorageCorrupt);
   const [generalVersion, setGeneralVersion] = useState(0);
   const [form, setForm] = useState<GeneralForm>(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
@@ -76,7 +76,25 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const [inwardForm, setInwardForm] = useState<{ purchaseId: string; quantity: string } | null>(null);
   const blockRows = useMemo(readBlockPurchases, [tab]);
   useEffect(() => {
-    if (storageCorrupt) return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== GENERAL_KEY) return;
+      const corrupt = isGeneralPurchaseStorageCorrupt();
+      setStorageCorrupt(corrupt);
+      if (!corrupt) setGeneralRows(readGeneralPurchases());
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
+  useEffect(() => {
+    if (storageCorrupt || isGeneralPurchaseStorageCorrupt()) {
+      setStorageCorrupt(true);
+      return;
+    }
+    const latestRows = readGeneralPurchases();
+    if (JSON.stringify(latestRows) !== JSON.stringify(generalRows)) {
+      setGeneralRows(latestRows);
+      return;
+    }
     try { localStorage.setItem(GENERAL_KEY, JSON.stringify(generalRows)); }
     catch { setNotice(hi ? "ब्राउज़र स्टोरेज में रिकॉर्ड सेव नहीं हो पाया।" : "Could not save the record to browser storage."); }
   }, [generalRows, hi, storageCorrupt]);
@@ -90,10 +108,24 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const gst = form.gstMode === "manual" ? Math.max(0, Number(form.gstAmount) || 0) : taxable * Math.max(0, Number(form.gstRate) || 0) / 100;
   const total = taxable + gst;
   const update = <K extends keyof GeneralForm,>(key: K, value: GeneralForm[K]) => setForm(old => ({ ...old, [key]: value }));
+  const hasExternalStorageConflict = () => {
+    if (isGeneralPurchaseStorageCorrupt()) {
+      setStorageCorrupt(true);
+      setNotice(hi ? "General Purchase डेटा खराब है। Backup restore किए बिना बदलाव नहीं किया गया।" : "General Purchase storage is malformed. No changes were made; restore a verified backup first.");
+      return true;
+    }
+    const latestRows = readGeneralPurchases();
+    if (JSON.stringify(latestRows) !== JSON.stringify(generalRows)) {
+      setGeneralRows(latestRows);
+      setNotice(hi ? "दूसरे टैब में Purchase डेटा बदला है। नवीनतम सूची जाँचकर फिर प्रयास करें।" : "Purchase data changed in another tab. The latest list has been loaded; review it and retry.");
+      return true;
+    }
+    return false;
+  };
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (storageCorrupt) {
-      setNotice(hi ? "पुराना General Purchase डेटा पढ़ा नहीं जा रहा। डेटा overwrite से बचाने के लिए पहले backup restore करें।" : "Existing General Purchase data is unreadable. Restore a backup before saving to avoid overwriting it.");
+    if (storageCorrupt || hasExternalStorageConflict()) {
+      if (storageCorrupt) setNotice(hi ? "पुराना General Purchase डेटा पढ़ा नहीं जा रहा। डेटा overwrite से बचाने के लिए पहले backup restore करें।" : "Existing General Purchase data is unreadable. Restore a backup before saving to avoid overwriting it.");
       return;
     }
     const quantity = Number(form.quantity), rate = Number(form.rate), gstRate = Number(form.gstRate), manualGst = Number(form.gstAmount);
@@ -128,7 +160,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     }
   };
   const remove = (id: string) => {
-    if (storageCorrupt) { setNotice(hi ? "डेटा में खराब रिकॉर्ड हैं। पहले backup restore करें; कोई रिकॉर्ड overwrite नहीं किया गया।" : "Malformed purchase data detected. Restore a backup before changing records; stored data has been preserved."); return; }
+    if (storageCorrupt || hasExternalStorageConflict()) { if (storageCorrupt) setNotice(hi ? "डेटा में खराब रिकॉर्ड हैं। पहले backup restore करें; कोई रिकॉर्ड overwrite नहीं किया गया।" : "Malformed purchase data detected. Restore a backup before changing records; stored data has been preserved."); return; }
     if (!window.confirm(hi ? "क्या यह Purchase रिकॉर्ड हटाना है? संबंधित accounting और stock entries reverse होंगी।" : "Delete this purchase record? Linked accounting and stock entries will be reversed.")) return;
     try {
       const nextRows = generalRows.filter(row => row.id !== id);
