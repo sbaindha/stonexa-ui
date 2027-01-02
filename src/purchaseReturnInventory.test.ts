@@ -21,7 +21,7 @@ describe("purchase return inventory safety", () => {
     const oldOut = move("BP-1:PURCHASE-RETURN:RET-1", "BLK-1", "OUT", 1);
     const duplicate = { ...move("BP-1:PURCHASE-RETURN:RET-1", "BLK-1", "OUT", 1), id: "OUT-DUP" };
     const ret = { id: "RET-1", blockId: "TEMP-1", weightTon: "1" };
-    expect(() => planPurchaseReturnInventoryMovements([inward, oldOut, duplicate], "BP-1", [], [ret], blockMap)).toThrow(/duplicate movement identity/i);
+    expect(() => planPurchaseReturnInventoryMovements([inward, oldOut, duplicate], "BP-1", [], [ret], blockMap)).toThrow(/multiple original inventory movements/i);
     expect(() => planPurchaseReturnInventoryMovements([inward, oldOut], "BP-1", [], [ret, ret], blockMap)).toThrow(/duplicate return ID/i);
     expect(() => planPurchaseReturnInventoryMovements([inward, oldOut], "BP-1", [ret, ret], [], blockMap)).toThrow(/duplicate return ID/i);
   });
