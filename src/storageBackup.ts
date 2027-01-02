@@ -76,6 +76,8 @@ function isValidMasterRecords(value: unknown): boolean {
   const records = value as Record<string, unknown>;
   return Object.entries(records).every(([kind, rows]) => {
     if (!MASTER_KINDS.includes(kind as MasterKind) || !Array.isArray(rows)) return false;
+    const ids = rows.map(item => item && typeof item === "object" ? (item as Record<string, unknown>).id : undefined);
+    if (ids.some(id => typeof id !== "number") || new Set(ids).size !== ids.length) return false;
     return rows.every(item => {
       if (!item || typeof item !== "object" || Array.isArray(item)) return false;
       const row = item as Record<string, unknown>;
@@ -246,8 +248,7 @@ export function restoreLocalBackup(raw: string, storage: Storage): { ok: boolean
       if ((key === "stonexa-chart-of-accounts-v1" || key === "stonexa-bank-reconciliation-v1" ||
           key === "stonexa-approvals-v1" || key === "stonexa-general-purchases-v1" ||
           key === "stonexa-accounting-journal-v1" || key === "stonexa-inventory-movements-v1" ||
-          key === "stonexa-block-purchase-drafts-v1" || key === "stonexa-master-records-v1" ||
-          key === "stonexa-block-purchase-counters-v1" ||
+          key === "stonexa-block-purchase-drafts-v1" ||
           key.startsWith("stonexa-module-")) && !Array.isArray(decoded)) {
         return { ok: false, restored: 0, error: `Backup entry ${key} must contain a record list.` };
       }

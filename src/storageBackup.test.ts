@@ -218,3 +218,51 @@ describe("backup validation for Block Purchase and master records", () => {
     expect(storage.getItem("stonexa-block-purchase-counters-v1")).toContain("4");
   });
 });
+
+
+describe("object-shaped backup records", () => {
+  const wrap = (data: Record<string, string>) => JSON.stringify({
+    format: "stonexa-local-backup", version: 1, exportedAt: "2027-01-02", data,
+  });
+
+  it("restores valid Master Records stored as an object", () => {
+    const storage = new MemoryStorage();
+    const records = {
+      granite: [{ id: 1, name: "Black Galaxy", color: "Black", origin: "Andhra Pradesh", thickness: "18, 20 mm" }],
+      parties: [{ id: 2, name: "Supplier A", type: "Supplier", mobile: "9876543210", gst: "", openingBalance: "0" }],
+    };
+    const result = restoreLocalBackup(wrap({ "stonexa-master-records-v1": JSON.stringify(records) }), storage);
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(storage.getItem("stonexa-master-records-v1") || "null")).toEqual(records);
+  });
+
+  it("rejects duplicate master record IDs", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-master-records-v1", JSON.stringify({ granite: [{ id: 1, name: "Keep" }] }));
+    const duplicate = { granite: [{ id: 1, name: "A" }, { id: 1, name: "B" }] };
+    const result = restoreLocalBackup(wrap({ "stonexa-master-records-v1": JSON.stringify(duplicate) }), storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-master-records-v1")).toContain("Keep");
+  });
+
+  it("restores valid Block Purchase counters stored as an object", () => {
+    const storage = new MemoryStorage();
+    const counters = { "BLK-2027-": 4, "PUR-2027-": 12 };
+    const result = restoreLocalBackup(wrap({ "stonexa-block-purchase-counters-v1": JSON.stringify(counters) }), storage);
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(storage.getItem("stonexa-block-purchase-counters-v1") || "null")).toEqual(counters);
+  });
+
+  it("rejects array-shaped Master Records and counters", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-master-records-v1", JSON.stringify({ granite: [] }));
+    storage.setItem("stonexa-block-purchase-counters-v1", JSON.stringify({ "BLK-2027-": 2 }));
+    const result = restoreLocalBackup(wrap({
+      "stonexa-master-records-v1": JSON.stringify([]),
+      "stonexa-block-purchase-counters-v1": JSON.stringify([2]),
+    }), storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-master-records-v1")).toContain("granite");
+    expect(storage.getItem("stonexa-block-purchase-counters-v1")).toContain("2");
+  });
+});
