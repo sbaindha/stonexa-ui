@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, returnGeneralPurchaseStock,
-  reverseGeneralPurchasePostings,
+  reverseGeneralPurchasePostings, replaceGeneralPurchasePostings,
 } from "./generalPurchaseIntegration";
 import {
   allocateGeneralPurchaseAdvance, generalPurchaseOutstanding, generalPurchaseSupplierAdvanceBalance,
@@ -59,6 +59,17 @@ describe("General Purchase accounting and stock lifecycle", () => {
     expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(300);
     reverseGeneralPurchaseSettlement(storage, advance.id, purchase.date);
     expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(0);
+  });
+
+  it("replaces an edited bill atomically and reverses prior stock and journal postings", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase, { "stonexa-general-purchases-v1": JSON.stringify([purchase]) });
+    receiveGeneralPurchaseStock(storage, purchase);
+    const revised = { ...purchase, rate: 120, total: 1416 };
+    replaceGeneralPurchasePostings(storage, revised, { "stonexa-general-purchases-v1": JSON.stringify([revised]) });
+    expect(JSON.parse(storage.getItem("stonexa-general-purchases-v1") ?? "[]")).toEqual([revised]);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(1416);
+    expect(readInventoryMovements(storage).filter(row => row.reverses)).toHaveLength(1);
   });
 
   it("returns only received stock and reverses linked purchase entries append-only", () => {
