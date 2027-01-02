@@ -76,6 +76,8 @@ function isValidMasterRecords(value: unknown): boolean {
   const records = value as Record<string, unknown>;
   return Object.entries(records).every(([kind, rows]) => {
     if (!MASTER_KINDS.includes(kind as MasterKind) || !Array.isArray(rows)) return false;
+    const ids = rows.map(item => item && typeof item === "object" ? (item as Record<string, unknown>).id : undefined);
+    if (ids.some(id => typeof id !== "number") || new Set(ids).size !== ids.length) return false;
     return rows.every(item => {
       if (!item || typeof item !== "object" || Array.isArray(item)) return false;
       const row = item as Record<string, unknown>;
