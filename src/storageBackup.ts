@@ -246,8 +246,7 @@ export function restoreLocalBackup(raw: string, storage: Storage): { ok: boolean
       if ((key === "stonexa-chart-of-accounts-v1" || key === "stonexa-bank-reconciliation-v1" ||
           key === "stonexa-approvals-v1" || key === "stonexa-general-purchases-v1" ||
           key === "stonexa-accounting-journal-v1" || key === "stonexa-inventory-movements-v1" ||
-          key === "stonexa-block-purchase-drafts-v1" || key === "stonexa-master-records-v1" ||
-          key === "stonexa-block-purchase-counters-v1" ||
+          key === "stonexa-block-purchase-drafts-v1" ||
           key.startsWith("stonexa-module-")) && !Array.isArray(decoded)) {
         return { ok: false, restored: 0, error: `Backup entry ${key} must contain a record list.` };
       }
