@@ -302,13 +302,16 @@ export function phase2Summary(draft: Phase2PurchaseDraft, defaults: StatutoryDef
   const advanceAdjusted = sum((draft.advanceAdjustments || []).filter(adjustment => !adjustment.reversedAt && !!adjustment.accountingVoucherId).map(adjustment => money(adjustment.amount)));
   const supplierAdvanceAvailable = Math.max(0, round2(supplierAdvancePaid - advanceAdjusted));
   const supplierPaid = round2(supplierCashPaid + advanceAdjusted);
+  const supplierNetBalance = round2(supplierPayable - purchaseReturns - creditNotes + debitNotes - supplierPaid);
+  const supplierOutstanding = Math.max(0, supplierNetBalance);
+  const supplierCredit = Math.max(0, round2(-supplierNetBalance));
   const transporterPaid = sum((draft.transporterPayments || []).map(p => money(p.amount)));
   return {
     bills, grossPayable, supplierPayable, transporterPayable, gst, itc, tds,
     discount: sum(bills.map(b => b.discount)), roundOff: sum(bills.map(b => b.roundOff)),
     ownTruckFreight: sum(draftBills(draft).map(b => money(b.ownTruckFreight))),
     purchaseReturns, creditNotes, debitNotes, netSupplierPayable, supplierPaid, supplierCashPaid, supplierAdvancePaid, advanceAdjusted, supplierAdvanceAvailable, transporterPaid,
-    supplierOutstanding: Math.max(0, round2(netSupplierPayable - supplierPaid)),
+    supplierOutstanding, supplierCredit,
     transporterOutstanding: Math.max(0, round2(transporterPayable - transporterPaid)),
     trips: tripAllocations(draft),
     warnings: validatePhase2(draft),
