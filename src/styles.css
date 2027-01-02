@@ -4583,14 +4583,13 @@ html[data-theme="dark"] .module-table-wrap td:first-child,
 html[data-theme="dark"] .master-table-wrap td:first-child,
 html[data-theme="dark"] .general-purchase-table-wrap td:first-child,
 html[data-theme="dark"] .ref-table-wrap td:first-child {
-  background: #171f2c;
+  background: var(--surface);
 }
 html[data-theme="dark"] .module-table tbody tr:hover td,
 html[data-theme="dark"] .module-table-wrap tbody tr:hover td,
 html[data-theme="dark"] .master-table-wrap tbody tr:hover td,
 html[data-theme="dark"] .general-purchase-table-wrap tbody tr:hover td,
-html[data-theme="dark"] .ref-table-wrap tbody tr:hover td,
-html[data-theme="dark"] .module-table tbody tr:hover td:first-child {
+html[data-theme="dark"] .ref-table-wrap tbody tr:hover td {
   background: #243247;
 }
 html[data-theme="dark"] .module-table thead th:first-child,
