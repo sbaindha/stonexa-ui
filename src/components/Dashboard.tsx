@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import { ArrowUpRight, Blocks, Boxes, Check, CalendarDays, ClipboardCheck, ClipboardList, Factory, Gauge, Warehouse, Network, Play, Settings, ShieldCheck, ChartNoAxesCombined, Users } from "lucide-react";
 import type { Language, Role } from "../types";
 import type { T } from "../copy";
@@ -217,11 +217,8 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
   const activeDiff = activeVal - TARGET;
   const pickTrendPoint = (clientX: number, el: HTMLElement) => { const rect = el.getBoundingClientRect(); const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width)); setHoverIdx(Math.round(ratio * (trend.values.length - 1))); };
   const moveTrendSelection = (delta: number) => setHoverIdx(current => Math.max(0, Math.min(trend.values.length - 1, (current ?? trend.values.length - 1) + delta)));
-  const machines = [
-    { en: "Single Blade Cutter", hi: "सिंगल ब्लेड कटर", pct: 82, delta: "↑ 6%", dot: "blue-dot", illoClass: "" },
-    { en: "Multi Blade Cutter", hi: "मल्टी ब्लेड कटर", pct: 74, delta: "↑ 4%", dot: "green-dot", illoClass: "multi-machine" }
-  ];
-  const overallPct = Math.round(machines.reduce((s, m) => s + m.pct, 0) / machines.length);
+  // Machine utilization cannot be calculated from master records alone.
+  // Do not present illustrative percentages as operational telemetry.
   return <div className="reference-dashboard">
     <p className="dashboard-demo-note" role="note">{isHindi ? "जहाँ ब्राउज़र में सेव रिकॉर्ड उपलब्ध नहीं हैं, वहाँ नमूना डेटा दिखाया जाता है। प्रोडक्शन ट्रेंड और मशीन उपयोग के आँकड़े उदाहरण मात्र हैं।" : "Sample data is shown where saved browser records are unavailable. Production trend and machine-utilization figures are illustrative only."}</p>
     <div className="ref-welcome">
@@ -260,12 +257,11 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
         </div>
       </section>
       <section className="ref-panel utilization-panel">
-        <div className="ref-panel-head"><h2><Settings size={21}/> {isHindi?"मशीन उपयोग":"Machine Utilization"}</h2><div className="machine-legend"><span><i className="blue-dot"/> {isHindi ? "सिंगल ब्लेड" : "Single Blade"}</span><span><i className="green-dot"/> {isHindi ? "मल्टी ब्लेड" : "Multi Blade"}</span></div></div>
-        <div className="util-content">
-          <div className="donut-wrap"><div className="donut" style={{ "--donut-pct": `${overallPct}%` } as CSSProperties}><div><strong>{overallPct}%</strong><span>{isHindi ? <>कुल<br/>उपयोग</> : <>Overall<br/>Utilization</>}</span></div></div></div>
-          <div className="machine-util-list">
-            {machines.map(m => <div className="machine-util-card" key={m.en}><div><span><i className={m.dot}/> {isHindi ? m.hi : m.en}</span><strong>{m.pct}% <small>{m.delta}</small></strong></div><div className={`machine-illustration ${m.illoClass}`}><Factory size={43}/></div></div>)}
-          </div>
+        <div className="ref-panel-head"><h2><Settings size={21}/> {isHindi?"मशीन उपयोग":"Machine Utilization"}</h2></div>
+        <div className="empty-state">
+          <b>{isHindi ? "मशीन उपयोग डेटा उपलब्ध नहीं है" : "Machine utilization data unavailable"}</b>
+          <p>{isHindi ? "वास्तविक उपयोग प्रतिशत के लिए मशीन रन-टाइम और शिफ्ट अवधि के रिकॉर्ड आवश्यक हैं। मशीन मास्टर की सक्रिय स्थिति को उपयोग प्रतिशत नहीं माना गया है।" : "Actual utilization requires machine run-time and shift-duration records. Active status in the machine master is not a utilization percentage."}</p>
+          <button type="button" className="text-link" onClick={() => onOpenModule?.("machines")}>{isHindi ? "मशीन मास्टर खोलें" : "Open machine master"} <ArrowUpRight size={14}/></button>
         </div>
       </section>
     </div>
@@ -279,7 +275,7 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
         <div className="process-track">
           {(isHindi ? ["ब्लॉक आवक","ब्लॉक कटिंग","स्लैब निर्माण","पॉलिशिंग","QC और स्टॉक"] : ["Block Inward","Block Cutting","Slab Generation","Polishing","QC & Stock"]).map((step,i)=><div className={`process-step ${i<3?"done":i===3?"current":""}`} key={step}><div className="step-node">{i<3?<Check size={16}/>:i===3?<span/>:null}</div><span>{step}</span></div>)}
         </div>
-        <div className="process-notice"><div><Check size={18}/></div><p><b>{isHindi ? "डेमो बैच CUT-2026-0157 पॉलिशिंग चरण में है" : "Demo batch CUT-2026-0157 is in the polishing stage"}</b><small>{isHindi ? "नमूना डैशबोर्ड डेटा · वास्तविक मशीन या लाइव स्टॉक से कनेक्ट नहीं है।" : "Sample dashboard data · not connected to live machine or stock status."}</small></p></div>
+        <div className="process-notice"><div><Network size={18}/></div><p><b>{isHindi ? "यह फैक्ट्री की सामान्य प्रक्रिया है" : "This is the standard factory workflow"}</b><small>{isHindi ? "किसी विशेष बैच का वर्तमान चरण देखने के लिए Production Batches खोलें।" : "Open Production Batches to view the current stage of an individual batch."}</small></p></div>
       </section>
     </div>
   </div>;
