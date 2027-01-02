@@ -5,7 +5,7 @@ import type { Language, Role } from "../types";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, readStoredRowsStrict, upsertRowById } from "../data";
 import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, effectiveGstRateFromAmount, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
-import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly, isValidStoredSupplierBill } from "../blockPurchaseIntegrity";
+import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly, isValidStoredSupplierBill, isValidStoredPurchaseTrip, isValidStoredSupplierAdjustmentNote } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
 import { sanitizeText } from "../security";
 import { useDebouncedValue } from "../performance";
@@ -105,17 +105,13 @@ function isStoredPhase2Bill(value: unknown): value is SupplierBill {
   return isValidStoredSupplierBill(value);
 }
 function isStoredTrip(value: unknown): value is PurchaseTrip {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Partial<PurchaseTrip>;
-  return typeof row.id === "string" && row.id.trim() !== "" && typeof row.date === "string" && typeof row.vehicleNo === "string" && Array.isArray(row.blockIds);
+  return isValidStoredPurchaseTrip(value);
 }
 function isStoredReturn(value: unknown): value is PurchaseReturn {
   return isValidStoredPurchaseReturn(value);
 }
 function isStoredNote(value: unknown): value is SupplierAdjustmentNote {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Partial<SupplierAdjustmentNote>;
-  return typeof row.id === "string" && row.id.trim() !== "" && (row.kind === "DEBIT" || row.kind === "CREDIT") && typeof row.number === "string" && Number.isFinite(Number(row.amount)) && Number(row.amount) > 0 && (row.accountingVoucherId === undefined || typeof row.accountingVoucherId === "string");
+  return isValidStoredSupplierAdjustmentNote(value);
 }
 let droppedDraftCount = 0;
 function quarantineCorrupt() { try { const raw = localStorage.getItem(KEY); if (raw && !localStorage.getItem(KEY + ".corrupt-backup")) localStorage.setItem(KEY + ".corrupt-backup", raw); } catch { /* ignore */ } if (droppedDraftCount === 0) droppedDraftCount = 1; }
