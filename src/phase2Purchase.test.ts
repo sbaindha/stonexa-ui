@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { billStatutoryAmounts, billVoucherSignature, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations, validatePhase2, type Phase2Bill, type Phase2PurchaseDraft } from "./phase2Purchase";
 import { buildPurchaseReconciliation } from "./purchaseReconciliation";
 import { isValidStoredPurchaseReturn } from "./phase2Purchase";
+import { todayISO } from "./validation";
 import { allocatePurchaseLandedCosts } from "./blockPurchaseCalculations";
 
 const draft = (): Phase2PurchaseDraft => ({
@@ -32,7 +33,9 @@ describe("persisted purchase return integrity", () => {
   });
   it.each([
     ["missing date", { ...valid, date: "" }],
+    ["array-shaped record", []],
     ["invalid date", { ...valid, date: "2026-02-30" }],
+    ["future date", { ...valid, date: (() => { const date = new Date(`${todayISO()}T00:00:00`); date.setDate(date.getDate() + 1); return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`; })() }],
     ["missing block", { ...valid, blockId: " " }],
     ["zero weight", { ...valid, weightTon: "0" }],
     ["negative weight", { ...valid, weightTon: "-1" }],
