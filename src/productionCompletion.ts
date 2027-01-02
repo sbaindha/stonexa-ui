@@ -1,4 +1,4 @@
-import { createJournalEntry, postJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
+import { commitStorageTransaction, createJournalEntry, postJournalEntry, readJournal, type JournalEntry } from "./erpTransactions";
 import { moduleDemo, slabMeasurements, type ProductionCostSnapshot } from "./data";
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -160,12 +160,23 @@ export function reopenRejectedProductionJob(storage: Storage, jobId: string): vo
   try { job = JSON.parse(storage.getItem("stonexa-production-job-v1") ?? "null") as Record<string, unknown>; }
   catch { throw new Error("Saved production job data is unreadable. It was not reopened."); }
   if (!job || job.blockCode !== jobId) return;
-  storage.setItem("stonexa-production-job-v1", JSON.stringify({ ...job, completed: false, paused: false }));
-  const key = "stonexa-module-blockYard-v1", raw = storage.getItem(key);
-  if (raw === null) return;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed) || !parsed.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"))) return;
-    storage.setItem(key, JSON.stringify((parsed as string[][]).map(row => row[0] === jobId ? [...row.slice(0, 5), "Reserved", ...row.slice(6)] : row)));
-  } catch { throw new Error("Block-yard data is unreadable. Production was reopened but block status needs review."); }
+
+  const jobKey = "stonexa-production-job-v1";
+  const yardKey = "stonexa-module-blockYard-v1";
+  const changes: Record<string, string> = {
+    [jobKey]: JSON.stringify({ ...job, completed: false, paused: false }),
+  };
+  const raw = storage.getItem(yardKey);
+  if (raw !== null) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); }
+    catch { throw new Error("Block-yard data is unreadable. Production was not reopened."); }
+    if (!Array.isArray(parsed) || !parsed.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"))) {
+      throw new Error("Block-yard data is invalid. Production was not reopened.");
+    }
+    changes[yardKey] = JSON.stringify((parsed as string[][]).map(row =>
+      row[0] === jobId ? [...row.slice(0, 5), "Reserved", ...row.slice(6)] : row
+    ));
+  }
+  commitStorageTransaction(storage, changes, "production.reopen-rejected-job", jobId);
 }
