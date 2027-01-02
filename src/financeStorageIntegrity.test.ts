@@ -1,20 +1,46 @@
 import { describe, expect, it } from "vitest";
 import { hasCorruptFinanceStorage } from "./financeStorageIntegrity";
 
+const validJournalEntry = {
+  id: "J-1", sourceId: "PUR-1", sourceModule: "purchase", type: "PURCHASE",
+  date: "2027-01-02", description: "Purchase posting",
+  lines: [
+    { account: "Inventory", debit: 100, credit: 0 },
+    { account: "Accounts Payable", debit: 0, credit: 100 },
+  ],
+  createdAt: "2027-01-02T08:00:00.000Z",
+};
+
 describe("Accounting local storage integrity", () => {
-  it("accepts valid account and bank statement arrays", () => {
+  it("accepts valid account, bank statement and balanced journal arrays", () => {
     expect(hasCorruptFinanceStorage(JSON.stringify([
       { code: "1000", name: "Cash & Bank", group: "Asset", opening: 100, active: true },
     ]), "accounts")).toBe(false);
     expect(hasCorruptFinanceStorage(JSON.stringify([
       { id: "B-1", date: "2027-01-02", description: "Bank debit", amount: -100, reference: "R1", matched: "" },
     ]), "bank")).toBe(false);
+    expect(hasCorruptFinanceStorage(JSON.stringify([validJournalEntry]), "journal")).toBe(false);
+    expect(hasCorruptFinanceStorage("[]", "journal")).toBe(false);
   });
 
   it("rejects malformed JSON, non-array roots and invalid rows", () => {
     for (const raw of ["{bad", JSON.stringify({}), JSON.stringify([null]), JSON.stringify([{}])]) {
       expect(hasCorruptFinanceStorage(raw, "accounts")).toBe(true);
       expect(hasCorruptFinanceStorage(raw, "bank")).toBe(true);
+      expect(hasCorruptFinanceStorage(raw, "journal")).toBe(true);
+    }
+  });
+
+  it("rejects unbalanced, malformed and invalid journal lines", () => {
+    const invalidEntries = [
+      { ...validJournalEntry, lines: [{ account: "Cash", debit: 100, credit: 0 }, { account: "Sales", debit: 0, credit: 90 }] },
+      { ...validJournalEntry, lines: [{ account: "Cash", debit: 100, credit: 0 }, { account: "Sales", debit: 0, credit: -100 }] },
+      { ...validJournalEntry, lines: [{ account: "Cash", debit: 100, credit: 0 }] },
+      { ...validJournalEntry, lines: [{ account: "", debit: 100, credit: 0 }, { account: "Sales", debit: 0, credit: 100 }] },
+      { ...validJournalEntry, createdAt: "not-a-date" },
+    ];
+    for (const entry of invalidEntries) {
+      expect(hasCorruptFinanceStorage(JSON.stringify([entry]), "journal")).toBe(true);
     }
   });
 
@@ -26,5 +52,6 @@ describe("Accounting local storage integrity", () => {
   it("accepts absent storage as a new empty dataset", () => {
     expect(hasCorruptFinanceStorage(null, "accounts")).toBe(false);
     expect(hasCorruptFinanceStorage(null, "bank")).toBe(false);
+    expect(hasCorruptFinanceStorage(null, "journal")).toBe(false);
   });
 });
