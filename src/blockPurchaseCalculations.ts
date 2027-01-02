@@ -73,6 +73,22 @@ export function purchaseGst(totalTon: number, negotiatedRate: number, gstRate: n
   return Number((base * gstRate / 100).toFixed(2));
 }
 
+/** Flat freight/royalty amounts are shared costs; rate-based amounts are already calculated per TON. */
+export function flatBlockPurchaseSharedExpenses(input: {
+  freightAmount: number;
+  freightRate: number;
+  royaltyAmount: number;
+  royaltyRate: number;
+  loadingExpense: number;
+  otherExpense: number;
+  ownTruckFreight: number;
+}): number {
+  const safe = (value: number) => Number.isFinite(value) && value > 0 ? value : 0;
+  const flatFreight = safe(input.freightRate) > 0 ? 0 : safe(input.freightAmount);
+  const flatRoyalty = safe(input.royaltyRate) > 0 ? 0 : safe(input.royaltyAmount);
+  return Number((flatFreight + flatRoyalty + safe(input.loadingExpense) + safe(input.otherExpense) + safe(input.ownTruckFreight)).toFixed(2));
+}
+
 /** Royalty is calculated per TON, then multiplied by total block weight. */
 export function royaltyAmount(totalTon: number, royaltyRatePerTon: number): number {
   if (![totalTon, royaltyRatePerTon].every(Number.isFinite) || totalTon < 0 || royaltyRatePerTon < 0) return 0;
