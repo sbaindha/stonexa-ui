@@ -188,13 +188,23 @@ export function decideStockTransfer(
   const transferKey = "stonexa-module-stockTransfer-v1";
   const approvalKey = "stonexa-approvals-v1";
   const transferRows = readArray<string[]>(storage, transferKey);
-  const transferIndex = transferRows.findIndex(row => row[0] === transferId);
+  const matchingTransfers = transferRows.reduce<number[]>((matches, row, index) => {
+    if (Array.isArray(row) && row[0] === transferId) matches.push(index);
+    return matches;
+  }, []);
+  if (matchingTransfers.length !== 1) {
+    throw new Error("Stock transfer ID must identify exactly one transfer row.");
+  }
+  const transferIndex = matchingTransfers[0];
   const transfer = transferRows[transferIndex];
-  if (!transfer || transfer[1] !== itemId || transfer[2] !== from || transfer[3] !== to || transfer[4] !== date || transfer[5] !== user || transfer[6] !== "Pending") {
+  if (!Array.isArray(transfer) || transfer[1] !== itemId || transfer[2] !== from || transfer[3] !== to || transfer[4] !== date || transfer[5] !== user || transfer[6] !== "Pending") {
     throw new Error("Pending stock transfer row does not match its approval snapshot.");
   }
-  const approval = approvals.find(row => row.type === "Stock transfer" && row.entity === transferId && row.status === "Pending");
-  if (!approval) throw new Error("Pending stock transfer approval was not found.");
+  const matchingApprovals = approvals.filter(row => row.type === "Stock transfer" && row.entity === transferId && row.status === "Pending");
+  if (matchingApprovals.length !== 1) {
+    throw new Error("Stock transfer must have exactly one pending approval.");
+  }
+  const approval = matchingApprovals[0];
   const nextApprovals = approvals.map(row => row.id === approval.id ? { ...row, status: decision } : row);
   const nextTransferRows = transferRows.map((row, index) => index === transferIndex
     ? [...row.slice(0, 6), decision, decision === "Approved" ? "Approved by Owner" : "Rejected by Owner", ...row.slice(8)]
