@@ -17,6 +17,25 @@ const TX_LOG_KEY = 'stonexa-transaction-log-v1';
 const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const safeId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`;
 
+/**
+ * Returns whether a ledger entry currently has an active reversal.
+ * Reversal-of-reversal chains toggle the original entry back to active.
+ * A corrupt cycle is rejected instead of being treated as a valid state.
+ */
+export function isEffectivelyReversed<T extends { id: string; reverses?: string }>(rows: T[], entryId: string): boolean {
+  const visit = (id: string, path: Set<string>): boolean => {
+    if (path.has(id)) throw new Error("A ledger reversal chain contains a cycle.");
+    const nextPath = new Set(path);
+    nextPath.add(id);
+    let activeReversal = false;
+    for (const reversal of rows.filter(row => row.reverses === id)) {
+      if (!visit(reversal.id, nextPath)) activeReversal = true;
+    }
+    return activeReversal;
+  };
+  return visit(entryId, new Set<string>());
+}
+
 function readArray<T>(storage: Storage, key: string): T[] {
   const raw = storage.getItem(key);
   if (raw === null) return [];
@@ -233,7 +252,7 @@ export function reverseInventoryMovement(storage: Storage, movement: InventoryMo
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
   const original = rows.find(row => row.id === movement.id);
   if (!original) throw new Error("Inventory movement to reverse was not found in the stored ledger.");
-  if (rows.some(row => row.reverses === original.id)) throw new Error("Inventory movement has already been reversed.");
+  if (isEffectivelyReversed(rows, original.id)) throw new Error("Inventory movement has already been reversed.");
   const inverse = reverseInventoryMovementEntry(original);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, inverse]) }, "inventory.reverse", original.sourceId);
   return inverse;

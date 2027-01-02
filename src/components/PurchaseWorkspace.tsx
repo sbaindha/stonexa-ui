@@ -5,7 +5,7 @@ import { BlockPurchaseWorkspace } from "./BlockPurchase";
 import { GeneralPurchaseSettlement } from "./GeneralPurchaseSettlement";
 import { postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, replaceGeneralPurchasePostings, reverseGeneralPurchasePostings } from "../generalPurchaseIntegration";
 import { assignDocumentNumber } from "../documentNumbering";
-import { readInventoryMovements } from "../erpTransactions";
+import { readInventoryMovements, isEffectivelyReversed } from "../erpTransactions";
 import { hasCorruptGeneralPurchaseStorage, hasDuplicateGeneralPurchaseBill, isValidGeneralPurchaseDate, isValidGeneralPurchaseRecord } from "../generalPurchaseStorage";
 import { canDo } from "../data";
 
@@ -57,7 +57,7 @@ function generalPurchaseRemainingStock(purchase: GeneralPurchase): number | null
       movement.itemId === purchase.id &&
       movement.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchase.id}`) &&
       movement.movement === "IN" &&
-      !movements.some(reversal => reversal.reverses === movement.id)
+      !isEffectivelyReversed(movements, movement.id)
     );
     const received = activeInwards.reduce((sum, movement) => sum + movement.quantity, 0);
     return Math.max(0, Math.round((purchase.quantity - received) * 1000) / 1000);
