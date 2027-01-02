@@ -129,7 +129,7 @@ export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: Gener
   if (!Number.isFinite(value) || value <= 0) throw new Error("Adjustment amount must be greater than zero.");
   const rows = readJournal(storage);
   const purchasePosting = rows.find(entry => entry.sourceId === `GENERAL-PURCHASE:${purchase.id}` && entry.type === "PURCHASE" &&
-    !rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id));
+    !isEffectivelyReversed(rows, entry.id));
   if (!purchasePosting) throw new Error("Advance allocation requires an active posted purchase bill.");
   const payable = purchasePosting.lines.find(line => line.account.startsWith("Accounts Payable - "));
   if (!payable || normalizeSupplier(payable.account.slice("Accounts Payable - ".length)) !== normalizeSupplier(purchase.supplier)) {
@@ -152,7 +152,7 @@ export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: Gener
 
 export function listGeneralPurchaseAdvances(journal: JournalEntry[]): JournalEntry[] {
   return journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_ADVANCE" &&
-    !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)
+    !isEffectivelyReversed(journal, entry.id)
   ).sort((a, b) => b.date.localeCompare(a.date));
 }
 
