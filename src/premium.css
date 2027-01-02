@@ -64,6 +64,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
 .module-table-wrap {
   border: 0 !important;
   overflow: auto;
+  max-height: min(72vh, 760px);
   scrollbar-width: thin;
 }
 .module-table.dt {
