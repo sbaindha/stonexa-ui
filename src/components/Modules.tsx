@@ -194,7 +194,26 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   const [formValues,setFormValues] = useState<string[]>([]);
   const [confirmRow,setConfirmRow] = useState<number|null>(null);
   useEffect(()=>{ if(!formOpen && viewIdx === null) return; const onKey=(e:KeyboardEvent)=>{ if(e.key==="Escape") { setFormOpen(false); setViewIdx(null); } }; window.addEventListener("keydown",onKey); return ()=>window.removeEventListener("keydown",onKey); },[formOpen,viewIdx]);
-  const trapTab = (e:{key:string;shiftKey:boolean;preventDefault:()=>void;currentTarget:HTMLFormElement}) => { if(e.key!=="Tab") return; const els=[...e.currentTarget.querySelectorAll<HTMLElement>("input,select,textarea,button,[tabindex]:not([tabindex='-1'])")].filter(el=>!el.hasAttribute("disabled")); if(!els.length) return; const first=els[0], last=els[els.length-1]; if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); } else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); } };
+  const trapTab = (e:{key:string;shiftKey:boolean;preventDefault:()=>void;currentTarget:HTMLFormElement}) => {
+    if (e.key !== "Tab") return;
+    const els = [...e.currentTarget.querySelectorAll<HTMLElement>("a[href],button,input:not([type='hidden']),select,textarea,[tabindex]:not([tabindex='-1'])")]
+      .filter(el =>
+        !el.hasAttribute("disabled") &&
+        el.getAttribute("aria-disabled") !== "true" &&
+        el.getAttribute("aria-hidden") !== "true" &&
+        !el.closest("[hidden],[inert]") &&
+        el.getClientRects().length > 0
+      );
+    if (!els.length) return;
+    const first = els[0], last = els[els.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
   const openAdd = () => { if (!canDo(role, page, "add")) return; setEditIdx(null); setFormValues(columns.map((_, index) => page === "stockTransfer" && index >= 6 ? "Pending" : page === "stockAdjustment" && index === 5 ? "Pending" : "")); setFormOpen(true); };
   const openEdit = (idx:number) => { if (!canDo(role, page, "edit")) return; setEditIdx(idx); setFormValues(columns.map((_,j) => localRows[idx]?.[j] ?? "")); setFormOpen(true); };
   const saveForm = (e:FormEvent) => {
