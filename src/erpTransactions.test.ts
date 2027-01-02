@@ -473,6 +473,25 @@ describe("signed inventory adjustments", () => {
     expect(() => postJournalEntry(s, next)).toThrow(/cyclic reversal chain/i);
     expect(s.getItem("stonexa-accounting-journal-v1")).toBe(before);
   });
+  it("posts safely with a 5,000-entry reversal chain without recursive traversal", () => {
+    const s = storage();
+    const rows = Array.from({ length: 5000 }, (_, index) => ({
+      ...createJournalEntry({
+        sourceId: `LONG-${index}`, sourceModule: "test", type: index ? "REVERSAL" : "PURCHASE",
+        date: "2027-01-02", description: `Long chain ${index}`,
+        lines: [{ account: "Inventory", debit: 100, credit: 0 }, { account: "Payable", debit: 0, credit: 100 }],
+      }),
+      ...(index > 0 ? { reverses: `LONG-ID-${index - 1}` } : {}),
+      id: `LONG-ID-${index}`,
+    }));
+    s.setItem("stonexa-accounting-journal-v1", JSON.stringify(rows));
+    const next = createJournalEntry({
+      sourceId: "LONG-CHAIN-NEXT", sourceModule: "test", type: "PURCHASE", date: "2027-01-02",
+      description: "Next entry",
+      lines: [{ account: "Inventory", debit: 50, credit: 0 }, { account: "Payable", debit: 0, credit: 50 }],
+    });
+    expect(postJournalEntry(s, next).ok).toBe(true);
+  });
 
 });
 

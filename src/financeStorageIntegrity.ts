@@ -51,21 +51,22 @@ function hasCorruptJournalLedger(value: unknown[]): boolean {
     if (typeof entry.reverses !== "string" || !byId.has(entry.reverses) || entry.reverses === entry.id) return true;
   }
 
-  // Reversal-of-reversal is valid, but a cycle makes the effective state ambiguous.
-  const visiting = new Set<string>();
-  const visited = new Set<string>();
-  const hasCycle = (id: string): boolean => {
-    if (visiting.has(id)) return true;
-    if (visited.has(id)) return false;
-    visiting.add(id);
-    for (const entry of value) {
-      if (isRecord(entry) && entry.reverses === id && typeof entry.id === "string" && hasCycle(entry.id)) return true;
+  // Each journal row has at most one parent (the entry it reverses).
+  // Walk parent links once per row: O(n) time and no recursive stack growth.
+  const state = new Map<string, 0 | 1 | 2>();
+  for (const startId of ids) {
+    if (state.get(startId) === 2) continue;
+    const path: string[] = [];
+    let currentId: string | undefined = startId;
+    while (currentId !== undefined && state.get(currentId) !== 2) {
+      if (state.get(currentId) === 1) return true;
+      state.set(currentId, 1);
+      path.push(currentId);
+      const current = byId.get(currentId);
+      currentId = typeof current?.reverses === "string" ? current.reverses : undefined;
     }
-    visiting.delete(id);
-    visited.add(id);
-    return false;
-  };
-  for (const id of ids) if (hasCycle(id)) return true;
+    for (const id of path) state.set(id, 2);
+  }
   return false;
 }
 
