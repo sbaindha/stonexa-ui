@@ -106,6 +106,22 @@ describe("General Purchase settlement reversal and supplier isolation", () => {
     expect(replacementPayment.type).toBe("PURCHASE_PAYMENT");
   });
 
+  it("rejects future and pre-purchase transaction dates", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    const futureDate = new Date();
+    futureDate.setDate(futureDate.getDate() + 1);
+    const future = new Date(futureDate.getTime() - futureDate.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const beforePurchase = "2027-01-01";
+
+    expect(() => postGeneralPurchasePayment(storage, purchase, { date: future, amount: 100, mode: "Bank" })).toThrow(/not in the future/i);
+    expect(() => postGeneralPurchasePayment(storage, purchase, { date: beforePurchase, amount: 100, mode: "Bank" })).toThrow(/before the purchase date/i);
+    expect(() => postGeneralPurchaseAdvance(storage, { supplier: purchase.supplier, date: future, amount: 100, mode: "Bank" })).toThrow(/not in the future/i);
+    expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 100, beforePurchase)).toThrow(/before the purchase date/i);
+    expect(() => returnGeneralPurchaseStock(storage, purchase, 1, future)).toThrow(/not in the future/i);
+    expect(() => returnGeneralPurchaseStock(storage, purchase, 1, beforePurchase)).toThrow(/before the purchase date/i);
+  });
+
   it("does not allow an advance belonging to another supplier to settle this bill", () => {
     const storage = new MemoryStorage();
     postGeneralPurchaseAccounting(storage, purchase);
