@@ -8,6 +8,7 @@ import { assignDocumentNumber } from "../documentNumbering";
 import { readInventoryMovements, isEffectivelyReversed } from "../erpTransactions";
 import { hasCorruptGeneralPurchaseStorage, hasDuplicateGeneralPurchaseBill, isValidGeneralPurchaseDate, isValidGeneralPurchaseRecord } from "../generalPurchaseStorage";
 import { canDo } from "../data";
+import { getBrowserStorage, readBrowserStorageItem } from "../browserStorage";
 
 type GeneralPurchase = {
   id: string;
@@ -36,23 +37,25 @@ const emptyForm = (): GeneralForm => ({
 });
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 function isGeneralPurchaseStorageCorrupt(): boolean {
-  return hasCorruptGeneralPurchaseStorage(localStorage.getItem(GENERAL_KEY));
+  return hasCorruptGeneralPurchaseStorage(readBrowserStorageItem(GENERAL_KEY));
 }
 function readGeneralPurchases(): GeneralPurchase[] {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem(GENERAL_KEY) || "[]");
+    const value: unknown = JSON.parse(readBrowserStorageItem(GENERAL_KEY) || "[]");
     return Array.isArray(value) ? value.filter(isValidGeneralPurchaseRecord) as GeneralPurchase[] : [];
   } catch { return []; }
 }
 function readBlockPurchases() {
   try {
-    const value: unknown = JSON.parse(localStorage.getItem("stonexa-block-purchase-drafts-v1") || "[]");
+    const value: unknown = JSON.parse(readBrowserStorageItem("stonexa-block-purchase-drafts-v1") || "[]");
     return Array.isArray(value) ? value as Array<{id?:string;date?:string;rate?:string|number;blocks?:Array<{weightTon?:string|number}>}> : [];
   } catch { return []; }
 }
 function generalPurchaseRemainingStock(purchase: GeneralPurchase): number | null {
   try {
-    const movements = readInventoryMovements(localStorage);
+    const storage = getBrowserStorage();
+    if (!storage) return null;
+    const movements = readInventoryMovements(storage);
     const activeInwards = movements.filter(movement =>
       movement.itemId === purchase.id &&
       movement.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchase.id}`) &&
