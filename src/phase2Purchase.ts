@@ -172,6 +172,13 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
   }
   warnings.push(...tripAllocations(draft).warnings);
   const blocks = draft.blocks || [];
+  if (hasDuplicateIds(blocks.map(block => typeof block?.id === "string" ? block.id : ""))) {
+    warnings.push("Duplicate or missing block ID");
+  }
+  for (const block of blocks) {
+    const weight = Number(block.weightTon);
+    if (!Number.isFinite(weight) || weight <= 0) warnings.push(`Invalid block weight: ${block.id || "unknown"}`);
+  }
   const returns = draft.purchaseReturns || [];
   if (hasDuplicateIds(returns.map(ret => ret.id || ""))) warnings.push("Duplicate or missing purchase return ID");
   const returnedTon = new Map<string, number>();
