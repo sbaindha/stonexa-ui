@@ -37,38 +37,26 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   const knownCodes: [string, string][] = [...productionRows.map(row=>[row[0] ?? "",t.cutting] as [string,string]),...polishingRows.map(row=>[row[0] ?? "",t.polishing] as [string,string]),...qualityRows.map(row=>[row[0] ?? "",t.quality] as [string,string]),...slabRows.map(row=>[row[0] ?? "",t.slabInventory] as [string,string])];
   const checkScan = () => {
     const code = scanCode.trim().toUpperCase();
-    const invRows = code.startsWith("SLB-") ? readStoredRowsOrSeed("stonexa-module-slabInventory-v1", (moduleDemo.slabInventory?.rows ?? []).map(r => [...r])) : [];
-    const slabRow = invRows.find(r => r[0] === code);
-    const hit = knownCodes.find(([c]) => c === code) ?? (slabRow ? [code, t.slabInventory] as [string, string] : undefined);
+    const slabRow = code.startsWith("SLB-") ? slabRows.find(row => row[0] === code) : undefined;
+    const hit = knownCodes.find(([candidate]) => candidate === code);
     setScanResult(isBlank(code) ? "" : hit ? `${isHindi ? "मिला" : "Found"}: ${hit[0]} — ${hit[1]}` : isHindi ? "इस कोड का कोई रिकॉर्ड नहीं मिला।" : "No record found for this code.");
     if (slabRow) {
       const thickVal = parseFloat((slabRow[4] ?? "").replace(/[^0-9.]/g, "")) || 0;
+      const productionBatch = productionRows.find(row => row[0] === slabRow[7]);
       setScanDetail([
         [isHindi ? "स्लैब ID" : "Slab ID", slabRow[0] ?? code],
         [isHindi ? "मूल ब्लॉक" : "Original Block", slabRow[6] ?? "—"],
         [isHindi ? "प्रोडक्शन बैच" : "Production Batch", slabRow[7] ?? "—"],
-        [isHindi ? "कटिंग मशीन" : "Cutting Machine", "Multi Blade Cutter 01"],
+        [isHindi ? "कटिंग मशीन" : "Cutting Machine", productionBatch?.[3] ?? "—"],
         [isHindi ? "वास्तविक माप" : "Actual Dimensions", slabRow[3] ?? "—"],
-        [isHindi ? "मोटाई" : "Thickness", `${slabRow[4] ?? "—"} (${formatThickness(thickVal, "cm")})`],
-        [isHindi ? "पॉलिशिंग स्थिति" : "Polishing Status", (slabRow[2] ?? "").startsWith("Polished") ? (isHindi ? `${slabRow[8] ?? "मैन्युअल"} · पूर्ण` : `${slabRow[8] ?? "Manual"} · Done`) : slabRow[8] ?? "—"],
+        [isHindi ? "मोटाई" : "Thickness", slabRow[4] ? `${slabRow[4]} (${formatThickness(thickVal, "cm")})` : "—"],
+        [isHindi ? "पॉलिशिंग स्थिति" : "Polishing Status", slabRow[8] ?? "—"],
         [isHindi ? "क्वालिटी ग्रेड" : "Quality Grade", slabRow[9] ?? "—"],
         [isHindi ? "मौजूदा लोकेशन" : "Current Location", slabRow[10] ?? "—"],
-        [isHindi ? "लागत प्रति वर्ग फुट" : "Cost per Sq.ft", slabRow[12] ?? "—"],
-        [isHindi ? "बिक्री स्थिति" : "Sale / Reservation Status", (slabRow[5] ?? "") === "Available" ? (isHindi ? "उपलब्ध" : "Available") : slabRow[5] ?? "—"],
+        [isHindi ? "लागत प्रति वर्ग फुट" : "Cost per Sq.ft", slabRow[11] ?? "—"],
+        [isHindi ? "बिक्री स्थिति" : "Sale / Reservation Status", slabRow[5] ?? "—"],
       ]);
-    } else setScanDetail(code === "SLB-0421" ? [
-      [isHindi ? "स्लैब ID" : "Slab ID", "SLB-0421"],
-      [isHindi ? "मूल ब्लॉक" : "Original Block", "BLK-0012"],
-      [isHindi ? "प्रोडक्शन बैच" : "Production Batch", "CUT-2026-0141"],
-      [isHindi ? "कटिंग मशीन" : "Cutting Machine", "Multi Blade Cutter 01"],
-      [isHindi ? "वास्तविक माप" : "Actual Dimensions", "10.2 × 5.4 ft"],
-      [isHindi ? "मोटाई" : "Thickness", "18 mm (1.8 cm)"],
-      [isHindi ? "पॉलिशिंग स्थिति" : "Polishing Status", isHindi ? "मैन्युअल · पूर्ण" : "Manual · Done"],
-      [isHindi ? "क्वालिटी ग्रेड" : "Quality Grade", "A"],
-      [isHindi ? "मौजूदा लोकेशन" : "Current Location", "Row-A · Rack A1"],
-      [isHindi ? "लागत प्रति वर्ग फुट" : "Cost per Sq.ft", "₹111"],
-      [isHindi ? "बिक्री स्थिति" : "Sale / Reservation Status", isHindi ? "उपलब्ध" : "Available"]
-    ] : []);
+    } else setScanDetail([]);
   };
   const saveReport = () => {
     if (isBlank(reportText)) {
@@ -90,7 +78,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   };
   const closeModal = () => { setModal(null); setScanResult(""); setScanDetail([]); };
   return <div className="worker-page">
-    <PageHeading icon={<Activity size={14}/>} eyebrow={isHindi ? "वर्कर वर्कस्पेस" : "WORKER WORKSPACE"} title={t.workerTitle} subtitle={<>{t.assigned} · Shift A · 08:00–17:00</>}><span className="online-pill"><i/> {t.online}</span></PageHeading>
+    <PageHeading icon={<Activity size={14}/>} eyebrow={isHindi ? "वर्कर वर्कस्पेस" : "WORKER WORKSPACE"} title={t.workerTitle} subtitle={isHindi ? "उपलब्ध कार्य रिकॉर्ड · शिफ्ट विवरण उपलब्ध नहीं" : "Available work records · Shift details unavailable"}><span className="online-pill"><i/> {isHindi ? "स्थानीय रिकॉर्ड" : "Local records"}</span></PageHeading>
     <p className="dashboard-demo-note" role="note">{isHindi ? "टास्क उपलब्ध ब्राउज़र रिकॉर्ड से दिखाए गए हैं। ये लॉग-इन कर्मचारी के व्यक्तिगत असाइनमेंट नहीं हैं।" : "Tasks are drawn from available browser records; they are not personal assignments to an authenticated employee."}</p>
     <div className="worker-stats"><div><span>{t.tasks}</span><b>{taskQueue.length.toLocaleString("en-IN")}</b></div><div><span>{t.done}</span><b className="green-text">{completedCount.toLocaleString("en-IN")}</b></div><div><span>{isHindi ? "रिकॉर्डेड स्लैब" : "Recorded slabs"}</span><b>{recordedSlabs.toLocaleString("en-IN")} <small>{t.area}</small></b></div></div>
     <div className="quick-actions"><button onClick={onOpenTask}><span className="quick-icon blue"><Play size={20}/></span><b>{t.start}</b></button><button onClick={() => setModal("scan")}><span className="quick-icon green"><ScanLine size={20}/></span><b>{t.scan}</b></button><button onClick={() => { setNotice(""); setNoticeError(false); setModal("report"); }}><span className="quick-icon amber"><ClipboardCheck size={20}/></span><b>{t.report}</b></button></div>
@@ -98,7 +86,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
     <section className="panel task-panel"><div className="panel-heading"><div><h2>{isHindi ? "उपलब्ध कार्य सूची" : "Available work queue"}</h2><p>{isHindi ? "Production, polishing और QC रिकॉर्ड" : "Production, polishing and QC records"}</p></div><span className="count-badge">{taskQueue.length}</span></div>
       {taskQueue.length ? taskQueue.slice(0,8).map((task,index)=><div className="task-card" key={`${task.page}-${task.id}-${index}`}><div className={`task-card-icon ${task.page==="production"?"blue":task.page==="polishing"?"violet":"green"}`}>{task.page==="production"?<Blocks size={20}/>:task.page==="polishing"?<Sparkles size={20}/>:<ShieldCheck size={20}/>}</div><div className="task-card-content"><div className="task-card-title"><b>{task.title}</b><span className={`status-pill ${["Running","In Progress"].includes(task.status)?"running":"pending"}`}>{task.status}</span></div><p>{task.id} · {task.detail}</p></div><button className="round-arrow" onClick={()=>task.page==="production"?onOpenTask():task.page==="quality"&&role==="worker"?setNotice(t.qualityRestricted):onOpenModule(task.page)} aria-label={t.open}>›</button></div>) : <p className="muted-note">{isHindi ? "अभी कोई खुला कार्य रिकॉर्ड नहीं है।" : "There are no open work records right now."}</p>}
     </section>
-    {modal === "scan" ? <Modal title={t.scan} description={isHindi ? "ब्लॉक/बैच/स्लैब कोड डालकर चेक करें।" : "Enter a block, batch or slab code to check."} ariaLabel={t.scan} closeLabel={isHindi ? "बंद करें" : "Close"} onClose={closeModal} onSubmit={e=>{e.preventDefault();checkScan();}} footer={<><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ScanLine size={15}/>{isHindi ? "चेक करें" : "Check"}</button></>} footerNote={isHindi ? "डेमो: असाइन किए गए टास्क के कोड यहाँ चेक होते हैं।" : "Demo: checks codes of your assigned tasks."}><div className="master-form-grid"><label>{isHindi ? "कोड" : "Code"}<input autoFocus value={scanCode} placeholder="BLK-2026-0012" onChange={e=>setScanCode(e.target.value)} required/></label></div>{scanResult && <p className="master-form-error" role="status">{scanResult}</p>}{scanDetail.length>0 && <div className="detail-list">{scanDetail.map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div>}</Modal>
+    {modal === "scan" ? <Modal title={t.scan} description={isHindi ? "ब्लॉक/बैच/स्लैब कोड डालकर चेक करें।" : "Enter a block, batch or slab code to check."} ariaLabel={t.scan} closeLabel={isHindi ? "बंद करें" : "Close"} onClose={closeModal} onSubmit={e=>{e.preventDefault();checkScan();}} footer={<><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ScanLine size={15}/>{isHindi ? "चेक करें" : "Check"}</button></>} footerNote={isHindi ? "उपलब्ध प्रोडक्शन, पॉलिशिंग, QC और स्लैब रिकॉर्ड में कोड खोजें।" : "Search codes in available production, polishing, QC and slab records."}><div className="master-form-grid"><label>{isHindi ? "कोड" : "Code"}<input autoFocus value={scanCode} placeholder="BLK-2026-0012" onChange={e=>setScanCode(e.target.value)} required/></label></div>{scanResult && <p className="master-form-error" role="status">{scanResult}</p>}{scanDetail.length>0 && <div className="detail-list">{scanDetail.map(([k,v])=><div key={k}><span>{k}</span><b>{v}</b></div>)}</div>}</Modal>
       : modal === "report" ? <Modal title={t.report} description={isHindi ? "समस्या लिखें, यह ब्राउज़र में सेव होगी।" : "Describe the issue; it is saved in this browser."} ariaLabel={t.report} closeLabel={isHindi ? "बंद करें" : "Close"} onClose={closeModal} onSubmit={e=>{e.preventDefault();saveReport();}} footer={<><button type="button" className="secondary-btn" onClick={closeModal}>{isHindi ? "रद्द करें" : "Cancel"}</button><button type="submit" className="primary-btn"><ClipboardCheck size={15}/>{isHindi ? "सेव करें" : "Save report"}</button></>}><div className="master-form-grid"><label>{isHindi ? "समस्या" : "Issue"}<textarea autoFocus rows={4} value={reportText} onChange={e=>setReportText(e.target.value)} required/></label></div></Modal> : null}
   </div>;
 }
