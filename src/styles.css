@@ -4568,3 +4568,35 @@ html[data-theme="dark"] .module-table-wrap tbody tr:hover td,
 html[data-theme="dark"] .master-table-wrap tbody tr:hover td,
 html[data-theme="dark"] .general-purchase-table-wrap tbody tr:hover td,
 html[data-theme="dark"] .ref-table-wrap tbody tr:hover td { background: #202c3d; }
+
+
+/* Dark table surfaces: keep zebra striping and sticky first columns in theme. */
+html[data-theme="dark"] .module-table tbody tr:nth-child(even) td,
+html[data-theme="dark"] .module-table-wrap tbody tr:nth-child(even) td,
+html[data-theme="dark"] .master-table-wrap tbody tr:nth-child(even) td,
+html[data-theme="dark"] .general-purchase-table-wrap tbody tr:nth-child(even) td,
+html[data-theme="dark"] .ref-table-wrap tbody tr:nth-child(even) td {
+  background: #1b2635;
+}
+html[data-theme="dark"] .module-table td:first-child,
+html[data-theme="dark"] .module-table-wrap td:first-child,
+html[data-theme="dark"] .master-table-wrap td:first-child,
+html[data-theme="dark"] .general-purchase-table-wrap td:first-child,
+html[data-theme="dark"] .ref-table-wrap td:first-child {
+  background: #171f2c;
+}
+html[data-theme="dark"] .module-table tbody tr:hover td,
+html[data-theme="dark"] .module-table-wrap tbody tr:hover td,
+html[data-theme="dark"] .master-table-wrap tbody tr:hover td,
+html[data-theme="dark"] .general-purchase-table-wrap tbody tr:hover td,
+html[data-theme="dark"] .ref-table-wrap tbody tr:hover td,
+html[data-theme="dark"] .module-table tbody tr:hover td:first-child {
+  background: #243247;
+}
+html[data-theme="dark"] .module-table thead th:first-child,
+html[data-theme="dark"] .module-table-wrap thead th:first-child,
+html[data-theme="dark"] .master-table-wrap thead th:first-child,
+html[data-theme="dark"] .general-purchase-table-wrap thead th:first-child,
+html[data-theme="dark"] .ref-table-wrap thead th:first-child {
+  background: #202c3d;
+}
