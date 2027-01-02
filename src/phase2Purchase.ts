@@ -73,11 +73,12 @@ export function billStatutoryAmounts(bill: Phase2Bill, defaults: StatutoryDefaul
   const roundOffRaw = Number(bill.roundOff ?? 0);
   const roundOff = Number.isFinite(roundOffRaw) ? round2(roundOffRaw) : 0;
   const effectiveGstRate = treatment === "taxable" ? rate(bill.gstRate) : 0;
-  const inclusive = !!bill.gstInclusive && treatment === "taxable" && effectiveGstRate > 0;
-  const grossAmount = Math.max(0, round2(taxable - discount));
   const gstMode = bill.gstMode === "manual" ? "manual" : "rate";
   const manualGst = Number(bill.gstAmount ?? 0);
   const manualGstValid = Number.isFinite(manualGst) && manualGst >= 0;
+  const inclusive = !!bill.gstInclusive && treatment === "taxable" &&
+    (gstMode === "manual" ? manualGstValid && manualGst > 0 : effectiveGstRate > 0);
+  const grossAmount = Math.max(0, round2(taxable - discount));
   const taxableAfterDiscount = inclusive
     ? gstMode === "manual" && manualGstValid
       ? round2(Math.max(0, grossAmount - manualGst))
