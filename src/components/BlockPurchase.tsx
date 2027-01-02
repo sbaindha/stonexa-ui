@@ -436,20 +436,22 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     for (const adjustment of row.advanceAdjustments || []) {
       if (adjustment.reversedAt) continue;
       const sourceId = `BLOCK-PURCHASE-ADVANCE-ALLOCATION:${row.id}:${adjustment.id}`;
-      const journalRows = readJournal(localStorage);
-      let entry = adjustment.accountingVoucherId ? journalRows.find(item => item.id === adjustment.accountingVoucherId && item.sourceId === sourceId) : journalRows.find(item => item.sourceId === sourceId);
-      if (adjustment.accountingVoucherId && !entry) throw new Error("An advance adjustment points to a missing Journal entry. No further changes were made.");
-      if (!entry) entry = assignDocumentNumber(localStorage, createBlockPurchaseAdvanceAdjustmentEntry(row.id, row.supplier, row.supplierBill?.invoiceNo || row.id, adjustment), "AADJ", journalRows);
-      const existingReversal = journalRows.find(item => item.type === "REVERSAL" && item.reverses === entry!.id);
-      const updatedAdjustment = { ...adjustment, accountingVoucherId: entry.id, ...(existingReversal ? { reversedAt: existingReversal.date + "T00:00:00.000Z", reversalNote: "Previously reversed in Journal" } : {}) };
+      let journalRows = readJournal(localStorage);
+      let voucherId = adjustment.accountingVoucherId;
+      if (voucherId && !journalRows.some(item => item.id === voucherId && item.sourceId === voucherId)) throw new Error("An advance adjustment points to a missing Journal entry. No further changes were made.");
+      if (!voucherId) {
+        const source = createBlockPurchaseAdvanceAdjustmentEntry(row.id, row.supplier, row.supplierBill?.invoiceNo || row.id, adjustment);
+        voucherId = postVoucher("AADJ", row.supplier, source.description, Number(adjustment.amount), "Adjustment", adjustment.date, source.lines) || undefined;
+        if (!voucherId) throw new Error("A legacy advance adjustment could not be posted to Accounting, Ledger and Journal.");
+        journalRows = readJournal(localStorage);
+      }
+      const linkedEntry = journalRows.find(item => item.id === voucherId && item.sourceId === voucherId);
+      if (!linkedEntry) throw new Error("The advance adjustment voucher is not linked to the Journal.");
+      const existingReversal = journalRows.find(item => item.type === "REVERSAL" && item.reverses === linkedEntry.id);
+      const updatedAdjustment = { ...adjustment, accountingVoucherId: voucherId, ...(existingReversal ? { reversedAt: existingReversal.date + "T00:00:00.000Z", reversalNote: "Previously reversed in Journal" } : {}) };
       nextRow = { ...nextRow, advanceAdjustments: (nextRow.advanceAdjustments || []).map(item => item.id === adjustment.id ? updatedAdjustment : item) };
       nextRows = nextRows.map(item => item.id === row.id ? nextRow : item);
-      if (journalRows.some(item => item.id === entry!.id)) {
-        commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextRows) }, "block-purchase.advance.adjustment.migrate", row.id);
-      } else {
-        const result = commitJournalEntryWithChanges(localStorage, { [KEY]: JSON.stringify(nextRows) }, entry);
-        if (!result.ok) throw new Error("A legacy advance adjustment could not be posted. Review the Journal before retrying.");
-      }
+      commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextRows) }, "block-purchase.advance.adjustment.migrate", row.id);
       migrated += 1;
     }
     if (migrated) {
@@ -617,12 +619,12 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     }
     const adjustment: AdvanceAdjustment = { id: `ADV-ADJ-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, date: advanceAdjustmentDate, amount: value.toFixed(2), notes: advanceAdjustmentNotes.trim(), createdAt: new Date().toISOString() };
     try {
-      const journalRows = readJournal(localStorage);
-      const entry = assignDocumentNumber(localStorage, createBlockPurchaseAdvanceAdjustmentEntry(paymentDraft.id, paymentDraft.supplier, paymentDraft.supplierBill.invoiceNo || paymentDraft.id, adjustment), "AADJ", journalRows);
-      const savedAdjustment = { ...adjustment, accountingVoucherId: entry.id };
+      const source = createBlockPurchaseAdvanceAdjustmentEntry(paymentDraft.id, paymentDraft.supplier, paymentDraft.supplierBill.invoiceNo || paymentDraft.id, adjustment);
+      const voucherId = postVoucher("AADJ", paymentDraft.supplier, source.description, value, "Adjustment", advanceAdjustmentDate, source.lines);
+      if (!voucherId) throw new Error("Advance adjustment could not be posted to Accounting, Ledger and Journal. No adjustment was saved.");
+      const savedAdjustment = { ...adjustment, accountingVoucherId: voucherId };
       const nextDrafts = drafts.map(row => row.id === paymentDraft.id ? { ...row, advanceAdjustments: [...(row.advanceAdjustments || []), savedAdjustment] } : row);
-      const result = commitJournalEntryWithChanges(localStorage, { [KEY]: JSON.stringify(nextDrafts) }, entry);
-      if (!result.ok) throw new Error("Advance adjustment could not be posted to Journal. No adjustment was saved.");
+      commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextDrafts) }, "block-purchase.advance.adjustment.save", adjustment.id);
       setDrafts(nextDrafts);
       logActivity(paymentDraft.id, `supplier advance adjusted ${value.toFixed(2)}`);
       setAdvanceAdjustmentAmount(""); setAdvanceAdjustmentNotes("");
@@ -640,19 +642,16 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (!adjustment.accountingVoucherId) { setPaymentNotice(hi ? "इस adjustment की Journal entry नहीं मिली। पहले Payments विंडो दोबारा खोलकर legacy adjustment reconcile करें।" : "This adjustment has no linked Journal entry. Reopen Payments to reconcile the legacy adjustment first."); return; }
     try {
       const journalRows = readJournal(localStorage);
-      const sourceId = `BLOCK-PURCHASE-ADVANCE-ALLOCATION:${paymentDraft.id}:${adjustment.id}`;
-      const original = journalRows.find(entry => entry.id === adjustment.accountingVoucherId && entry.sourceId === sourceId);
+      const original = journalRows.find(entry => entry.id === adjustment.accountingVoucherId && entry.sourceId === adjustment.accountingVoucherId);
       if (!original) throw new Error("The linked advance adjustment Journal entry could not be found.");
       const existingReversal = journalRows.find(entry => entry.type === "REVERSAL" && entry.reverses === original.id);
       const reversedAt = new Date().toISOString();
       const nextDrafts = drafts.map(row => row.id === paymentDraft.id ? { ...row, advanceAdjustments: (row.advanceAdjustments || []).map(item => item.id === adjustmentId ? { ...item, reversedAt, reversalNote: "Reversed by authorized user" } : item) } : row);
-      if (existingReversal) {
-        commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextDrafts) }, "block-purchase.advance.adjustment.sync-reversal", adjustmentId);
-      } else {
-        const reversal = assignDocumentNumber(localStorage, reverseJournalEntry(original, localToday()), "RV", journalRows);
-        const result = commitJournalEntryWithChanges(localStorage, { [KEY]: JSON.stringify(nextDrafts) }, reversal);
-        if (!result.ok) throw new Error("Advance adjustment reversal could not be posted. The original allocation remains active.");
+      if (!existingReversal) {
+        const reversalId = reverseVoucher(paymentDraft.supplier, original.description, Number(adjustment.amount), localToday(), original.id, original.lines);
+        if (!reversalId) throw new Error("Advance adjustment reversal could not be posted to Accounting, Ledger and Journal. The original allocation remains active.");
       }
+      commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextDrafts) }, "block-purchase.advance.adjustment.reverse", adjustmentId);
       setDrafts(nextDrafts);
       logActivity(paymentDraft.id, `supplier advance adjustment reversed ${adjustmentId}`);
       setPaymentNotice(hi ? "Advance adjustment reverse हुआ और Journal में reversal दर्ज हुआ।" : "Advance adjustment reversed and its Journal reversal was posted.");
