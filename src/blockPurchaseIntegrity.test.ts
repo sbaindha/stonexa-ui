@@ -64,3 +64,20 @@ describe("stored Block Purchase supplier bill integrity", () => {
     expect(isValidStoredSupplierBill({ ...bill, gstMode: "manual", gstInclusive: true, gstAmount: "100001" })).toBe(false);
   });
 });
+describe("stored Block Purchase trip and supplier note integrity", () => {
+  it("rejects invalid trip dates, expenses, weights and duplicate block references", () => {
+    const trip = { id: "TR-1", date: "2027-01-02", vehicleNo: "RJ-01", blockIds: ["B1", "B2"], freight: "500", grossWeightTon: "20", tareWeightTon: "5" };
+    expect(isValidStoredPurchaseTrip(trip)).toBe(true);
+    expect(isValidStoredPurchaseTrip({ ...trip, freight: "-500" })).toBe(false);
+    expect(isValidStoredPurchaseTrip({ ...trip, grossWeightTon: "NaN" })).toBe(false);
+    expect(isValidStoredPurchaseTrip({ ...trip, date: "2027-02-30" })).toBe(false);
+    expect(isValidStoredPurchaseTrip({ ...trip, blockIds: ["B1", "B1"] })).toBe(false);
+  });
+  it("rejects supplier notes with invalid dates, amounts or missing reasons", () => {
+    const note = { id: "NOTE-1", kind: "CREDIT", number: "CN-1", date: "2027-01-02", amount: "500", reason: "Rate difference" };
+    expect(isValidStoredSupplierAdjustmentNote(note)).toBe(true);
+    expect(isValidStoredSupplierAdjustmentNote({ ...note, date: "2027-02-30" })).toBe(false);
+    expect(isValidStoredSupplierAdjustmentNote({ ...note, amount: "-1" })).toBe(false);
+    expect(isValidStoredSupplierAdjustmentNote({ ...note, reason: " " })).toBe(false);
+  });
+});
