@@ -9,6 +9,8 @@ const validDate = (value: string) => {
   const date = new Date(`${value}T00:00:00.000Z`);
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
+const todayLocal = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 10); };
+const notFutureDate = (value: string) => value <= todayLocal();
 const normalizeSupplier = (supplier: string) => supplier.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 const supplierAccount = (supplier: string) => `Supplier Advances - ${supplier.trim()}`;
 const findSupplierAdvanceAccount = (journal: JournalEntry[], supplier: string) => {
@@ -44,7 +46,8 @@ export function generalPurchaseOutstanding(journal: JournalEntry[], purchaseId: 
 
 export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPurchasePosting, input: Omit<GeneralPurchasePaymentInput, "purchaseId" | "supplier">): JournalEntry {
   const amount = round2(input.amount), reference = (input.reference ?? "").trim();
-  if (!validDate(input.date)) throw new Error("Enter a valid payment date.");
+  if (!validDate(input.date) || !notFutureDate(input.date)) throw new Error("Enter a valid payment date that is not in the future.");
+  if (input.date < purchase.date) throw new Error("Payment date cannot be before the purchase date.");
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("Payment amount must be greater than zero.");
   if (!["Cash", "Bank", "UPI", "Cheque", "NEFT/RTGS"].includes(input.mode)) throw new Error("Select a valid payment mode.");
   const rows = readJournal(storage);
@@ -78,7 +81,7 @@ export function listGeneralPurchasePayments(journal: JournalEntry[], purchaseId?
 export function postGeneralPurchaseAdvance(storage: Storage, input: { supplier: string; date: string; amount: number; mode: GeneralPurchasePaymentMode; reference?: string }): JournalEntry {
   const supplier = input.supplier.trim(), amount = round2(input.amount), reference = (input.reference ?? "").trim();
   if (!supplier) throw new Error("Select a supplier for the advance.");
-  if (!validDate(input.date)) throw new Error("Enter a valid advance date.");
+  if (!validDate(input.date) || !notFutureDate(input.date)) throw new Error("Enter a valid advance date that is not in the future.");
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("Advance amount must be greater than zero.");
   if (!["Cash", "Bank", "UPI", "Cheque", "NEFT/RTGS"].includes(input.mode)) throw new Error("Select a valid payment mode.");
   const id = `ADV-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -116,7 +119,8 @@ export function generalPurchaseSupplierAdvanceBalance(journal: JournalEntry[], s
 
 export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: GeneralPurchasePosting, amount: number, date: string): JournalEntry {
   const value = round2(amount);
-  if (!validDate(date)) throw new Error("Enter a valid adjustment date.");
+  if (!validDate(date) || !notFutureDate(date)) throw new Error("Enter a valid adjustment date that is not in the future.");
+  if (date < purchase.date) throw new Error("Advance adjustment date cannot be before the purchase date.");
   if (!Number.isFinite(value) || value <= 0) throw new Error("Adjustment amount must be greater than zero.");
   const rows = readJournal(storage);
   const purchasePosting = rows.find(entry => entry.sourceId === `GENERAL-PURCHASE:${purchase.id}` && entry.type === "PURCHASE" &&
@@ -149,13 +153,14 @@ export function listGeneralPurchaseAdvances(journal: JournalEntry[]): JournalEnt
 
 /** Appends one reversal for a supplier payment, advance or advance allocation. */
 export function reverseGeneralPurchaseSettlement(storage: Storage, entryId: string, date: string): JournalEntry {
-  if (!validDate(date)) throw new Error("Enter a valid reversal date.");
+  if (!validDate(date) || !notFutureDate(date)) throw new Error("Enter a valid reversal date that is not in the future.");
   const rows = readJournal(storage);
   const original = rows.find(entry => entry.id === entryId);
   if (!original || original.sourceModule !== "general-purchase" ||
       !["PURCHASE_PAYMENT", "PURCHASE_ADVANCE", "PURCHASE_ADVANCE_ADJUSTMENT"].includes(original.type)) {
     throw new Error("Only an active General Purchase payment, advance or advance adjustment can be reversed here.");
   }
+  if (date < original.date) throw new Error("Reversal date cannot be before the original transaction date.");
   if (rows.some(entry => entry.type === "REVERSAL" && entry.reverses === original.id)) {
     throw new Error("This transaction has already been reversed.");
   }
