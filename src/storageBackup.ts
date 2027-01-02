@@ -1,5 +1,6 @@
 import { hasCorruptFinanceStorage } from "./financeStorageIntegrity";
 import { hasCorruptGeneralPurchaseStorage } from "./generalPurchaseStorage";
+import { validateJournalLines, type InventoryMovement, type JournalEntry } from "./erpTransactions";
 
 export type LocalBackup = {
   format: "stonexa-local-backup";
@@ -12,6 +13,57 @@ export type LocalBackup = {
 const PREFIX = "stonexa-";
 const SESSION_KEY = "stonexa-session-v1";
 const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
+
+const isDateOnly = (value: unknown): value is string => {
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+};
+
+function hasInvalidJournalRows(value: unknown): boolean {
+  if (!Array.isArray(value)) return true;
+  const ids = new Set<string>();
+  return value.some((item: unknown) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return true;
+    const row = item as Partial<JournalEntry>;
+    if (typeof row.id !== "string" || !row.id.trim() || ids.has(row.id)
+      || typeof row.sourceId !== "string" || !row.sourceId.trim()
+      || typeof row.sourceModule !== "string" || !row.sourceModule.trim()
+      || typeof row.type !== "string" || !row.type.trim()
+      || !isDateOnly(row.date)
+      || typeof row.description !== "string"
+      || typeof row.createdAt !== "string" || !Number.isFinite(Date.parse(row.createdAt))
+      || (row.documentNo !== undefined && typeof row.documentNo !== "string")
+      || (row.reverses !== undefined && typeof row.reverses !== "string")
+      || !Array.isArray(row.lines) || !validateJournalLines(row.lines).ok) return true;
+    ids.add(row.id);
+    return false;
+  });
+}
+
+function hasInvalidInventoryRows(value: unknown): boolean {
+  if (!Array.isArray(value)) return true;
+  const ids = new Set<string>();
+  return value.some((item: unknown) => {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return true;
+    const row = item as Partial<InventoryMovement>;
+    if (typeof row.id !== "string" || !row.id.trim() || ids.has(row.id)
+      || typeof row.sourceId !== "string" || !row.sourceId.trim()
+      || typeof row.itemId !== "string" || !row.itemId.trim()
+      || !["IN", "OUT", "ADJUST"].includes(String(row.movement))
+      || typeof row.quantity !== "number" || !Number.isFinite(row.quantity) || row.quantity === 0
+      || (row.movement !== "ADJUST" && row.quantity < 0)
+      || typeof row.unit !== "string" || !row.unit.trim()
+      || typeof row.reason !== "string" || !row.reason.trim()
+      || typeof row.createdAt !== "string" || !Number.isFinite(Date.parse(row.createdAt))
+      || (row.from !== undefined && typeof row.from !== "string")
+      || (row.to !== undefined && typeof row.to !== "string")
+      || (row.reverses !== undefined && typeof row.reverses !== "string")
+      || (row.documentNo !== undefined && typeof row.documentNo !== "string")) return true;
+    ids.add(row.id);
+    return false;
+  });
+}
 
 function checksumOf(value: string): string {
   // FNV-1a detects accidental corruption; it is not a cryptographic signature.
@@ -55,10 +107,15 @@ export function restoreLocalBackup(raw: string, storage: Storage): { ok: boolean
         (key === "stonexa-chart-of-accounts-v1" && hasCorruptFinanceStorage(value, "accounts")) ||
         (key === "stonexa-bank-reconciliation-v1" && hasCorruptFinanceStorage(value, "bank")) ||
         (key === "stonexa-approvals-v1" && hasCorruptFinanceStorage(value, "approvals")) ||
-        (key === "stonexa-general-purchases-v1" && hasCorruptGeneralPurchaseStorage(value));
+        (key === "stonexa-general-purchases-v1" && hasCorruptGeneralPurchaseStorage(value)) ||
+        (key === "stonexa-accounting-journal-v1" && hasInvalidJournalRows(decoded)) ||
+        (key === "stonexa-inventory-movements-v1" && hasInvalidInventoryRows(decoded)) ||
+        (key.startsWith("stonexa-module-") && (!Array.isArray(decoded) || decoded.some(row => !Array.isArray(row) || row.some(cell => typeof cell !== "string"))));
       if (invalidKnownRecord) return { ok: false, restored: 0, error: `Backup entry ${key} has an invalid record structure.` };
       if ((key === "stonexa-chart-of-accounts-v1" || key === "stonexa-bank-reconciliation-v1" ||
-          key === "stonexa-approvals-v1" || key === "stonexa-general-purchases-v1") && !Array.isArray(decoded)) {
+          key === "stonexa-approvals-v1" || key === "stonexa-general-purchases-v1" ||
+          key === "stonexa-accounting-journal-v1" || key === "stonexa-inventory-movements-v1" ||
+          key.startsWith("stonexa-module-")) && !Array.isArray(decoded)) {
         return { ok: false, restored: 0, error: `Backup entry ${key} must contain a record list.` };
       }
     }
