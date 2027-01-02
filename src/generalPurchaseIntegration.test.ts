@@ -189,6 +189,16 @@ describe("General Purchase settlement reversal and supplier isolation", () => {
     expect(replacementPayment.type).toBe("PURCHASE_PAYMENT");
   });
 
+  it("rejects negative, zero or non-finite purchase quantities and negative rates", () => {
+    const storage = new MemoryStorage();
+    expect(() => postGeneralPurchaseAccounting(storage, { ...purchase, quantity: -10, rate: -100 })).toThrow(/invalid general purchase totals/i);
+    expect(() => postGeneralPurchaseAccounting(storage, { ...purchase, quantity: 0 })).toThrow(/invalid general purchase totals/i);
+    expect(() => postGeneralPurchaseAccounting(storage, { ...purchase, quantity: Number.NaN })).toThrow(/invalid general purchase totals/i);
+    expect(() => postGeneralPurchaseAccounting(storage, { ...purchase, rate: -100 })).toThrow(/invalid general purchase totals/i);
+    expect(() => postGeneralPurchaseAccounting(storage, { ...purchase, rate: Number.POSITIVE_INFINITY })).toThrow(/invalid general purchase totals/i);
+    expect(readJournal(storage)).toHaveLength(0);
+  });
+
   it("rejects invalid and future-dated General Purchase bills", () => {
     const futureDate = new Date();
     futureDate.setDate(futureDate.getDate() + 1);
