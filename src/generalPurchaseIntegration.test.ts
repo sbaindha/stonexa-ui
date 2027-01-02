@@ -303,4 +303,39 @@ describe("General Purchase pooled supplier advance reversal", () => {
     expect(() => reverseGeneralPurchaseSettlement(storage, advance.id, purchase.date)).toThrow(/advance has already been used/i);
     expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(100);
   });
+  it("keeps a reactivated supplier return in payable and stock calculations", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    receiveGeneralPurchaseStock(storage, purchase);
+    const returned = returnGeneralPurchaseStock(storage, purchase, 2, purchase.date);
+    const firstReversal = reverseGeneralPurchaseReturn(storage, returned.journal.id, purchase.date);
+    const journalRestore = reverseJournalEntry(firstReversal.journal, purchase.date);
+    const movementRestore = reverseInventoryMovementEntry(firstReversal.movement);
+    storage.setItem("stonexa-accounting-journal-v1", JSON.stringify([...readJournal(storage), journalRestore]));
+    storage.setItem("stonexa-inventory-movements-v1", JSON.stringify([...readInventoryMovements(storage), movementRestore]));
+
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(944);
+    expect(() => receiveGeneralPurchaseStock(storage, purchase, 1)).toThrow(/exceeds remaining/i);
+
+    const secondReversal = reverseGeneralPurchaseReturn(storage, returned.journal.id, purchase.date);
+    expect(secondReversal.journal.reverses).toBe(returned.journal.id);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(1180);
+  });
+
+  it("restores payment and supplier advance balances after reversal-of-reversal", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    const payment = postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 200, mode: "Bank", reference: "CHAIN-PAY-200" });
+    const advance = postGeneralPurchaseAdvance(storage, { supplier: purchase.supplier, date: purchase.date, amount: 300, mode: "Bank", reference: "CHAIN-ADV-300" });
+    const paymentReversal = reverseGeneralPurchaseSettlement(storage, payment.id, purchase.date);
+    const advanceReversal = reverseGeneralPurchaseSettlement(storage, advance.id, purchase.date);
+    const paymentRestore = reverseJournalEntry(paymentReversal, purchase.date);
+    const advanceRestore = reverseJournalEntry(advanceReversal, purchase.date);
+    storage.setItem("stonexa-accounting-journal-v1", JSON.stringify([...readJournal(storage), paymentRestore, advanceRestore]));
+
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(980);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(300);
+    expect(() => reverseGeneralPurchaseSettlement(storage, payment.id, purchase.date)).not.toThrow();
+  });
+
 });
