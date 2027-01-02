@@ -93,6 +93,30 @@ describe("production source voucher reconciliation", () => {
     expect(second.remainingClearingCredit).toBe(20);
   });
 
+  it("restores source expense capacity when a reversal is itself reversed", () => {
+    const s = storage(); job(s, "JOB-REV-CHAIN-SOURCE", 100); const source = expense(s, "EXP-REV-CHAIN-SOURCE", 50);
+    const reversal = reverseJournalEntry(source);
+    postJournalEntry(s, reversal);
+    postJournalEntry(s, reverseJournalEntry(reversal));
+    const result = reconcileProductionCostVouchers(s, "JOB-REV-CHAIN-SOURCE", [
+      { voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 40 },
+    ]);
+    expect(result.reconciledAmount).toBe(40);
+  });
+
+  it("keeps a reconciliation allocated when its reversal is reversed", () => {
+    const s = storage(); job(s, "JOB-REV-CHAIN-RECON", 100); const source = expense(s, "EXP-REV-CHAIN-RECON", 100);
+    const first = reconcileProductionCostVouchers(s, "JOB-REV-CHAIN-RECON", [
+      { voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 60 },
+    ]);
+    const reversal = reverseJournalEntry(first.journal);
+    postJournalEntry(s, reversal);
+    postJournalEntry(s, reverseJournalEntry(reversal));
+    expect(() => reconcileProductionCostVouchers(s, "JOB-REV-CHAIN-RECON", [
+      { voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 50 },
+    ])).toThrow(/remaining debit/);
+  });
+
   it("rejects malformed rows, non-finite values and invalid source journals", () => {
     const s = storage(); job(s, "JOB-5"); const source = expense(s, "EXP-5");
     expect(() => reconcileProductionCostVouchers(s, "JOB-5", [{ voucherJournalId: source.id, account: "Cutting Machine Expense", amount: Number.NaN }])).toThrow(/positive amount/);
