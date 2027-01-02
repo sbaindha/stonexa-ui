@@ -613,8 +613,23 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const voucherId = postVoucher("PY", creditorName, `${paymentDescription}${editingOld ? ` (revision ${Date.now()})` : ""}${reference ? " " + reference : ""}`, amount, paymentForm.mode, paymentForm.date);
     if (!voucherId) {
       let restoreFailed = false;
-      if (editingOld) restoreFailed = !postVoucher("PY", creditorName, `Restoration of ${oldPaymentDescription} ${Date.now()}`, Number(editingOld.amount) || 0, editingOld.mode, editingOld.date, oldPaymentJournal?.lines);
-      setPaymentNotice(restoreFailed ? (hi ? "Accounting में भुगतान पोस्ट नहीं हुआ और पुराना भुगतान restore भी नहीं हो पाया — Accounting/Ledger की जाँच करें।" : "The payment could not be posted to accounting and the old payment could not be restored — please review Accounting/Ledger.") : (hi ? "Accounting में भुगतान पोस्ट नहीं हुआ। भुगतान रिकॉर्ड सेव नहीं किया गया।" : "The payment could not be posted to accounting. The payment record was not saved.")); return;
+      if (editingOld) {
+        const restoredVoucherId = postVoucher("PY", creditorName, `Restoration of ${oldPaymentDescription} ${Date.now()}`, Number(editingOld.amount) || 0, editingOld.mode, editingOld.date, oldPaymentJournal?.lines);
+        if (!restoredVoucherId) restoreFailed = true;
+        else {
+          const restoredPayment = { ...editingOld, accountingVoucherId: restoredVoucherId };
+          const restoredDrafts = drafts.map(row => row.id === paymentEditingId
+            ? (paymentCreditor === "supplier"
+              ? { ...row, payments: (row.payments || []).map(item => item.id === editingOld.id ? restoredPayment : item) }
+              : { ...row, transporterPayments: (row.transporterPayments || []).map(item => item.id === editingOld.id ? restoredPayment : item) })
+            : row);
+          try {
+            commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(restoredDrafts) }, "block-purchase.payment.restore", editingOld.id);
+            setDrafts(restoredDrafts);
+          } catch { restoreFailed = true; }
+        }
+      }
+      setPaymentNotice(restoreFailed ? (hi ? "Accounting में भुगतान पोस्ट नहीं हुआ और पुराना भुगतान restore/link भी नहीं हो पाया — Accounting/Ledger की जाँच करें।" : "The payment could not be posted and the original payment could not be fully restored/relinked — please review Accounting/Ledger.") : (hi ? "Accounting में भुगतान पोस्ट नहीं हुआ। पुराना भुगतान restore हुआ।" : "The payment could not be posted. The original payment was restored.")); return;
     }
     const savedPayment = { ...payment, party: creditorName, isAdvance: paymentCreditor === "supplier" ? (editingOld?.isAdvance ?? isSupplierAdvance) : false, accountingVoucherId: voucherId };
     setDrafts(old => old.map(row => row.id === paymentEditingId ? (paymentCreditor === "supplier" ? { ...row, payments: editingOld ? (row.payments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(row.payments || []), savedPayment] } : { ...row, transporterPayments: editingOld ? (row.transporterPayments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(row.transporterPayments || []), savedPayment] }) : row));
