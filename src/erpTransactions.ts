@@ -116,6 +116,29 @@ export function commitStorageTransaction(storage: Storage, changes: Record<strin
   }
 }
 
+/** Fail closed when stored journal rows have ambiguous identities or reversal references. */
+function assertJournalLedgerIntegrity(rows: JournalEntry[]): void {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || typeof row.id !== "string" || !row.id.trim()
+      || typeof row.sourceId !== "string" || !row.sourceId.trim()
+      || typeof row.type !== "string" || !row.type.trim()
+      || !validateJournalLines(row.lines).ok) {
+      throw new Error("Journal ledger contains a missing or invalid journal identity or record.");
+    }
+    if (ids.has(row.id)) throw new Error("Journal ledger contains duplicate journal IDs.");
+    ids.add(row.id);
+  }
+  for (const row of rows) {
+    if (row.reverses !== undefined) {
+      if (typeof row.reverses !== "string" || !row.reverses.trim() || row.reverses === row.id
+        || rows.filter(candidate => candidate.id === row.reverses).length !== 1) {
+        throw new Error("Journal ledger contains an invalid or ambiguous reversal reference.");
+      }
+    }
+  }
+}
+
 export function commitJournalEntryWithChanges(
   storage: Storage,
   changes: Record<string, string>,
