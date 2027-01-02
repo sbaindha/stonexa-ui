@@ -17,6 +17,44 @@ type Draft = { id?: string; date?: string; supplier?: string; status?: string; s
 type Entry = { date: string; party: string; partyId: string; type: "Supplier" | "Transporter"; ref: string; narration: string; debit: number; credit: number; purchaseId: string; mode: string; opening?: boolean };
 const KEY = "stonexa-block-purchase-drafts-v1";
 const PARTY_KEY = "stonexa-master-records-v1";
+function mergeGeneralPurchaseAdvances(
+  blockRows: ReturnType<typeof buildSupplierAdvances>,
+  journal: ReturnType<typeof readJournal>,
+): ReturnType<typeof buildSupplierAdvances> {
+  const bySupplier = new Map(blockRows.map(row => [norm(row.supplier), { ...row }]));
+  const purchases = new Map<string, Set<string>>();
+  for (const entry of journal) {
+    if (entry.sourceModule !== "general-purchase") continue;
+    const advanceLine = entry.lines.find(line => line.account.startsWith("Supplier Advances - "));
+    if (!advanceLine) continue;
+    const supplier = advanceLine.account.slice("Supplier Advances - ".length).trim();
+    if (!supplier) continue;
+    const key = norm(supplier);
+    const row = bySupplier.get(key) || { supplier, purchases: 0, advanceReceived: 0, advanceAdjusted: 0, advanceAvailable: 0 };
+    const original = entry.type === "REVERSAL" && entry.reverses ? journal.find(item => item.id === entry.reverses) : undefined;
+    const originalType = original?.type ?? entry.type;
+    const signed = advanceLine.debit - advanceLine.credit;
+    if (originalType === "PURCHASE_ADVANCE") row.advanceReceived = Math.max(0, row.advanceReceived + signed);
+    if (originalType === "PURCHASE_ADVANCE_ADJUSTMENT") row.advanceAdjusted = Math.max(0, row.advanceAdjusted - signed);
+    if (entry.type === "PURCHASE" && entry.sourceId.startsWith("GENERAL-PURCHASE:")) {
+      const ids = purchases.get(key) || new Set<string>();
+      ids.add(entry.sourceId.slice("GENERAL-PURCHASE:".length));
+      purchases.set(key, ids);
+    }
+    bySupplier.set(key, row);
+  }
+  for (const [key, ids] of purchases) {
+    const row = bySupplier.get(key);
+    if (row) row.purchases += ids.size;
+  }
+  return [...bySupplier.values()].map(row => ({
+    ...row,
+    advanceReceived: Math.round(row.advanceReceived * 100) / 100,
+    advanceAdjusted: Math.round(row.advanceAdjusted * 100) / 100,
+    advanceAvailable: Math.max(0, Math.round((row.advanceReceived - row.advanceAdjusted) * 100) / 100),
+  })).sort((a, b) => a.supplier.localeCompare(b.supplier));
+}
+
 const num = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n) ? n : 0; };
 const norm = (v: string) => v.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 function loadDrafts(): Draft[] { try { const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(parsed) ? parsed.filter(x => x && typeof x === "object") as Draft[] : []; } catch { return []; } }
@@ -57,22 +95,41 @@ function makeEntries(drafts: Draft[], parties: Party[], journal: ReturnType<type
   for (const entry of journal) {
     if (entry.sourceModule !== "general-purchase") continue;
     const payable = entry.lines.find(line => line.account.startsWith("Accounts Payable - "));
-    if (!payable || (payable.debit <= 0 && payable.credit <= 0)) continue;
-    const party = payable.account.slice("Accounts Payable - ".length).trim() || "Unknown supplier";
-    const matchedParty = findParty(party, "Supplier");
-    const parts = entry.sourceId.split(":");
-    out.push({
-      date: entry.date,
-      party,
-      partyId: matchedParty ? `Supplier:${matchedParty.id}` : `Supplier:name:${norm(party)}`,
-      type: "Supplier",
-      ref: entry.documentNo || entry.sourceId,
-      narration: entry.description,
-      debit: Math.max(0, payable.debit),
-      credit: Math.max(0, payable.credit),
-      purchaseId: parts[1] || "",
-      mode: entry.type,
-    });
+    const advance = entry.lines.find(line => line.account.startsWith("Supplier Advances - "));
+    const sourceEntry = entry.type === "REVERSAL" && entry.reverses ? journal.find(item => item.id === entry.reverses) : entry;
+    const parts = (sourceEntry?.sourceId || entry.sourceId).split(":");
+    if (payable && (payable.debit > 0 || payable.credit > 0)) {
+      const party = payable.account.slice("Accounts Payable - ".length).trim() || "Unknown supplier";
+      const matchedParty = findParty(party, "Supplier");
+      out.push({
+        date: entry.date,
+        party,
+        partyId: matchedParty ? `Supplier:${matchedParty.id}` : `Supplier:name:${norm(party)}`,
+        type: "Supplier",
+        ref: entry.documentNo || entry.sourceId,
+        narration: entry.description,
+        debit: Math.max(0, payable.debit),
+        credit: Math.max(0, payable.credit),
+        purchaseId: parts[1] || "",
+        mode: entry.type,
+      });
+    }
+    if (advance && (advance.debit > 0 || advance.credit > 0)) {
+      const party = advance.account.slice("Supplier Advances - ".length).trim() || "Unknown supplier";
+      const matchedParty = findParty(party, "Supplier");
+      out.push({
+        date: entry.date,
+        party,
+        partyId: matchedParty ? `Supplier:${matchedParty.id}` : `Supplier:name:${norm(party)}`,
+        type: "Supplier",
+        ref: entry.documentNo || entry.sourceId,
+        narration: entry.description,
+        debit: Math.max(0, advance.debit),
+        credit: Math.max(0, advance.credit),
+        purchaseId: parts[1] || "",
+        mode: entry.type,
+      });
+    }
   }
   return out.sort((a,b) => Number(!!b.opening) - Number(!!a.opening) || a.date.localeCompare(b.date) || a.purchaseId.localeCompare(b.purchaseId) || (a.debit-b.debit));
 }
@@ -93,7 +150,7 @@ export function CreditorLedger({ language }: { language: Language }) {
   const reconciliation = useMemo(() => buildPurchaseReconciliation(drafts), [drafts]);
   const reconciliationTotals = useMemo(() => reconciliation.reduce((a, r) => ({ supplierPayable: a.supplierPayable + r.supplierPayable, supplierPaid: a.supplierPaid + r.supplierPaid, supplierOutstanding: a.supplierOutstanding + r.supplierOutstanding, transporterPayable: a.transporterPayable + r.transporterPayable, transporterPaid: a.transporterPaid + r.transporterPaid, transporterOutstanding: a.transporterOutstanding + r.transporterOutstanding }), { supplierPayable: 0, supplierPaid: 0, supplierOutstanding: 0, transporterPayable: 0, transporterPaid: 0, transporterOutstanding: 0 }), [reconciliation]);
   const warningCount = reconciliation.reduce((sum, row) => sum + row.warnings.length, 0);
-  const supplierAdvances = useMemo(() => buildSupplierAdvances(drafts), [drafts]);
+  const supplierAdvances = useMemo(() => mergeGeneralPurchaseAdvances(buildSupplierAdvances(drafts), journal), [drafts, journal]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
   const moduleLedgerRows = useMemo(() => readStoredRowsOrSeed("stonexa-module-ledger-v1", []), [refresh]);
   const ledgerMatches = useMemo(() => buildSupplierLedgerMatches(reconciliation, journal, moduleLedgerRows), [reconciliation, journal, moduleLedgerRows]);
