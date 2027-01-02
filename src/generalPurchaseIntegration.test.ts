@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, returnGeneralPurchaseStock,
-  reverseGeneralPurchasePostings, replaceGeneralPurchasePostings,
+  reverseGeneralPurchasePostings, replaceGeneralPurchasePostings, generalPurchaseTotalOutstanding,
 } from "./generalPurchaseIntegration";
 import {
   allocateGeneralPurchaseAdvance, generalPurchaseOutstanding, generalPurchaseSupplierAdvanceBalance,
@@ -145,7 +145,19 @@ describe("General Purchase settlement reversal and supplier isolation", () => {
     expect(() => returnGeneralPurchaseStock(storage, purchase, 1, beforePurchase)).toThrow(/before the purchase date/i);
   });
 
-  it("does not allow an advance belonging to another supplier to settle this bill", () => {
+
+  it("requires non-cash references and prevents duplicate references per supplier across payments and advances", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    expect(() => postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 100, mode: "Bank" })).toThrow(/reference is required/i);
+    postGeneralPurchaseAdvance(storage, { supplier: purchase.supplier, date: purchase.date, amount: 100, mode: "Bank", reference: "UTR-ABC-001" });
+    expect(() => postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 100, mode: "UPI", reference: "utr-abc-001" })).toThrow(/already been recorded/i);
+    expect(() => postGeneralPurchaseAdvance(storage, { supplier: purchase.supplier, date: purchase.date, amount: 100, mode: "Bank", reference: "UTR-ABC-001" })).toThrow(/already been recorded/i);
+    const otherSupplier = { ...purchase, id: "GP-OTHER", supplier: "XYZ Minerals", billNo: "INV-OTHER", total: 1180 };
+    postGeneralPurchaseAccounting(storage, otherSupplier);
+    expect(postGeneralPurchasePayment(storage, otherSupplier, { date: otherSupplier.date, amount: 100, mode: "Bank", reference: "UTR-ABC-001" }).type).toBe("PURCHASE_PAYMENT");
+  });
+\n  it("does not allow an advance belonging to another supplier to settle this bill", () => {
     const storage = new MemoryStorage();
     postGeneralPurchaseAccounting(storage, purchase);
     postGeneralPurchaseAdvance(storage, { supplier: "XYZ Minerals", date: purchase.date, amount: 700, mode: "Bank" });
