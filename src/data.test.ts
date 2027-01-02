@@ -21,6 +21,10 @@ describe("readStoredRowsStrict", () => {
     storage.setItem("stonexa-module-accounting-v1", JSON.stringify([["ACC-1", "Supplier"]]));
     expect(readStoredRowsStrict("stonexa-module-accounting-v1", [], storage)).toEqual([["ACC-1", "Supplier"]]);
   });
+  it("reports unavailable storage without leaking a browser SecurityError", () => {
+    const blocked = { getItem: () => { throw new Error("SecurityError"); } } as unknown as Storage;
+    expect(() => readStoredRowsStrict("stonexa-module-accounting-v1", [["seed"]], blocked)).toThrow(/Browser storage is unavailable/i);
+  });
   it("throws and preserves malformed accounting data instead of falling back to seed rows", () => {
     const storage = new TestStorage();
     storage.setItem("stonexa-module-accounting-v1", "{bad json");
