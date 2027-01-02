@@ -119,7 +119,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     finally { setSaving(false); }
   };
   const reverseSettlement = (entryId: string) => {
-    if (!editable || saving) return;
+    if (!canReverse || saving) return;
     if (!window.confirm(hi ? "इस transaction को reverse करना है? Original entry delete नहीं होगी; reversal audit history में दर्ज होगा।" : "Reverse this transaction? The original entry will remain and the reversal will be added to the audit history.")) return;
     setSaving(true);
     try {
