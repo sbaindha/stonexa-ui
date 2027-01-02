@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from "react";
 import { ArrowUpRight, Blocks, Boxes, Check, CalendarDays, ClipboardCheck, ClipboardList, Factory, Gauge, Warehouse, Network, Play, Settings, ShieldCheck, ChartNoAxesCombined, Users } from "lucide-react";
 import type { Language, Role } from "../types";
 import type { T } from "../copy";
-import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, setApprovalStatus, TREND_TARGET, moduleDemo, masterConfig } from "../data";
+import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, readStoredRowsOrSeed, setApprovalStatus, TREND_TARGET, moduleDemo, masterConfig } from "../data";
 import { PageHeading, StatCard } from "./ui";
 import { phase2Summary } from "../phase2Purchase";
 import { decideProductionCompletionApproval } from "../productionCompletion";
@@ -85,7 +85,7 @@ function TodayCards({ language, onOpenModule }: { language: Language; onOpenModu
   const bpDrafts = (() => { try { const v: unknown = JSON.parse(localStorage.getItem("stonexa-block-purchase-drafts-v1") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const bpPending = bpDrafts.filter((d: unknown) => { const s = phase2Summary(d as Parameters<typeof phase2Summary>[0]); return s.supplierOutstanding > 0.005 || s.transporterOutstanding > 0.005; }).length;
   const payments = bpDrafts.length ? bpPending : legacyPayments;
-  const productionRows = readStoredRows("stonexa-module-productionBatches-v1");
+  const productionRows = readStoredRowsOrSeed("stonexa-module-productionBatches-v1", (moduleDemo.productionBatches?.rows ?? []).map(row => [...row]));
   const productionJobs = productionRows.length ? productionRows : (moduleDemo.productionBatches?.rows ?? []);
   const jobsLeft = productionJobs.filter(row => !["Completed", "Complete"].includes(row[7] ?? "")).length;
   const machines = (() => {
@@ -116,7 +116,7 @@ function TodayCards({ language, onOpenModule }: { language: Language; onOpenModu
 export function SupervisorDashboard({onOpenWorker,onOpenProduction,onOpenModule,language,role}:{onOpenWorker:()=>void;onOpenProduction:()=>void;onOpenModule?:(page:string)=>void;language:Language;role:Role}) {
   const isHindi = language === "hi";
   const productionRows = readStoredRows("stonexa-module-productionBatches-v1");
-  const qualityRows = readStoredRows("stonexa-module-quality-v1");
+  const qualityRows = readStoredRowsOrSeed("stonexa-module-quality-v1", (moduleDemo.quality?.rows ?? []).map(row => [...row]));
   const safeMasters = (() => {
     try {
       const raw = window.localStorage.getItem("stonexa-master-records-v1");
@@ -127,8 +127,8 @@ export function SupervisorDashboard({onOpenWorker,onOpenProduction,onOpenModule,
   })();
   const employees = Array.isArray(safeMasters?.employees) ? safeMasters.employees as Array<Record<string, unknown>> : masterConfig.employees.seed;
   const machines = Array.isArray(safeMasters?.machines) ? safeMasters.machines as Array<Record<string, unknown>> : masterConfig.machines.seed;
-  const jobs = productionRows.length ? productionRows : (moduleDemo.productionBatches?.rows ?? []);
-  const qcRows = qualityRows.length ? qualityRows : (moduleDemo.quality?.rows ?? []);
+  const jobs = productionRows;
+  const qcRows = qualityRows;
   const completedJobs = jobs.filter(row => ["Completed", "Complete"].includes(row[7] ?? "")).length;
   const runningJobs = jobs.filter(row => ["Running", "In Progress"].includes(row[7] ?? "")).length;
   const activeMachines = machines.filter(row => String(row.status ?? "").toLowerCase() === "active").length;
