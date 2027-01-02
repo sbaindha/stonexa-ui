@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isBillTotalSufficientForPayments, isValidDateOnly } from "./blockPurchaseIntegrity";
+import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isBillTotalSufficientForPayments, isValidDateOnly, isValidStoredSupplierBill, isValidStoredPurchaseTrip, isValidStoredSupplierAdjustmentNote } from "./blockPurchaseIntegrity";
 
 describe("Block Purchase data integrity", () => {
   it("accepts real calendar dates and rejects impossible dates", () => {
