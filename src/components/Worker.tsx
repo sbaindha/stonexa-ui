@@ -7,9 +7,11 @@ import Modal from "./Modal";
 import { PageHeading } from "./ui";
 import { isBlank, isPositiveNumber, isNonNegativeNumber, isNumberBelow, flagInvalid, fieldByLabel } from "../validation";
 import { availableMachinesForStage, calculateMachineStageCost, type MachineCostProfile } from "../productionMachineCost";
+import { appendWorkerReport } from "../workerReports";
 
 export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpenTask:()=>void;onOpenModule:(p:Page)=>void;language:Language;role:Role}) {
   const [notice, setNotice] = useState("");
+  const [noticeError, setNoticeError] = useState(false);
   const [modal, setModal] = useState<null | "scan" | "report">(null);
   const [scanCode, setScanCode] = useState("");
   const [scanResult, setScanResult] = useState("");
@@ -59,23 +61,29 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
     ] : []);
   };
   const saveReport = () => {
-    if (isBlank(reportText)) { flagInvalid(fieldByLabel(document.querySelector(".app-modal") ?? document, "Issue", "समस्या")); setNotice(isHindi ? "रिपोर्ट में समस्या लिखना जरूरी है।" : "Please describe the issue before saving the report."); return; }
+    if (isBlank(reportText)) {
+      flagInvalid(fieldByLabel(document.querySelector(".app-modal") ?? document, "Issue", "समस्या"));
+      setNoticeError(true);
+      setNotice(isHindi ? "रिपोर्ट में समस्या लिखना जरूरी है।" : "Please describe the issue before saving the report.");
+      return;
+    }
     try {
-      const raw = JSON.parse(localStorage.getItem("stonexa-reports-v1") ?? "[]") as unknown;
-      const list: { text: string; at: string }[] = Array.isArray(raw) ? raw.filter(r => typeof r === "object" && r !== null && "text" in r && "at" in r) as { text: string; at: string }[] : [];
-      list.push({ text: reportText.trim(), at: new Date().toISOString() });
-      localStorage.setItem("stonexa-reports-v1", JSON.stringify(list));
-    } catch { /* storage unavailable */ }
-    setModal(null);
-    setReportText("");
-    setNotice(isHindi ? "रिपोर्ट इस ब्राउज़र में सेव हो गई।" : "Report saved in this browser.");
+      appendWorkerReport(window.localStorage, reportText);
+      setModal(null);
+      setReportText("");
+      setNoticeError(false);
+      setNotice(isHindi ? "रिपोर्ट इस ब्राउज़र में सेव हो गई।" : "Report saved in this browser.");
+    } catch (error) {
+      setNoticeError(true);
+      setNotice(error instanceof Error ? error.message : (isHindi ? "रिपोर्ट सेव नहीं हो सकी।" : "The report could not be saved."));
+    }
   };
   const closeModal = () => { setModal(null); setScanResult(""); setScanDetail([]); };
   return <div className="worker-page">
     <PageHeading icon={<Activity size={14}/>} eyebrow={isHindi ? "वर्कर वर्कस्पेस" : "WORKER WORKSPACE"} title={t.workerTitle} subtitle={<>{t.assigned} · Shift A · 08:00–17:00</>}><span className="online-pill"><i/> {t.online}</span></PageHeading>
     <div className="worker-stats"><div><span>{t.tasks}</span><b>03</b></div><div><span>{t.done}</span><b className="green-text">01</b></div><div><span>{t.todayProduction}</span><b>286 <small>{t.area}</small></b></div></div>
-    <div className="quick-actions"><button onClick={onOpenTask}><span className="quick-icon blue"><Play size={20}/></span><b>{t.start}</b></button><button onClick={() => setModal("scan")}><span className="quick-icon green"><ScanLine size={20}/></span><b>{t.scan}</b></button><button onClick={() => setModal("report")}><span className="quick-icon amber"><ClipboardCheck size={20}/></span><b>{t.report}</b></button></div>
-    {notice && <div className="master-notice mt-14" role="status"><Check size={15}/>{notice}</div>}
+    <div className="quick-actions"><button onClick={onOpenTask}><span className="quick-icon blue"><Play size={20}/></span><b>{t.start}</b></button><button onClick={() => setModal("scan")}><span className="quick-icon green"><ScanLine size={20}/></span><b>{t.scan}</b></button><button onClick={() => { setNotice(""); setNoticeError(false); setModal("report"); }}><span className="quick-icon amber"><ClipboardCheck size={20}/></span><b>{t.report}</b></button></div>
+    {notice && <div className={`master-notice mt-14 ${noticeError ? "is-error" : ""}`} role={noticeError ? "alert" : "status"}>{!noticeError && <Check size={15}/ >}{notice}</div>}
     <section className="panel task-panel"><div className="panel-heading"><div><h2>{t.myTasks}</h2><p>{t.assignedActivities}</p></div><span className="count-badge">3</span></div>
       <div className="task-card"><div className="task-card-icon blue"><Blocks size={20}/></div><div className="task-card-content"><div className="task-card-title"><b>{t.cutting}</b><span className="status-pill pending">{t.due}</span></div><p>BLK-2026-0012 · Multi Blade Cutter 01</p><small>{isHindi ? "ब्लैक गैलेक्सी · 8–10 स्लैब की योजना" : "Black Galaxy · 8–10 slabs planned"}</small></div><button className="round-arrow" onClick={onOpenTask} aria-label={t.open}>›</button></div>
       <div className="task-card"><div className="task-card-icon violet"><Sparkles size={20}/></div><div className="task-card-content"><div className="task-card-title"><b>{t.polishing}</b><span className="status-pill running">{t.running}</span></div><p>BAT-2026-0138 · Auto Polishing</p><small>{isHindi ? "12 स्लैब पूरा होने की प्रतीक्षा में" : "12 slabs waiting for completion"}</small></div><button className="round-arrow" onClick={() => onOpenModule("polishing")} aria-label={t.open}>›</button></div>
