@@ -607,6 +607,12 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (!Number.isFinite(discountNum) || discountNum < 0 || discountNum > billBase || !Number.isFinite(roundOffNum) || Math.abs(roundOffNum) > 100000000) {
       setBillNotice(hi ? "Discount taxable से अधिक नहीं हो सकता; Round Off मान्य राशि में भरें।" : "Discount cannot exceed the taxable amount; enter a valid round-off amount."); return;
     }
+    const manualGstNum = Number(billForm.gstAmount ?? 0);
+    if (billForm.gstMode === "manual" && (!Number.isFinite(manualGstNum) || manualGstNum < 0 || manualGstNum > 100000000 ||
+        (billForm.gstInclusive && manualGstNum > Math.max(0, billBase - discountNum) + 0.005))) {
+      setBillNotice(hi ? "मैन्युअल GST राशि सही भरें। GST सहित Invoice में GST राशि कुल Invoice राशि से अधिक नहीं हो सकती।" : "Enter a valid manual GST amount. For a GST-inclusive invoice, GST cannot exceed the invoice amount.");
+      return;
+    }
     const bill: SupplierBill = { ...billForm, taxableAmount: billBase.toFixed(2), discount: discountNum.toFixed(2), roundOff: roundOffNum.toFixed(2), freight: computedFreight.toFixed(2), royalty: computedRoyalty.toFixed(2), invoiceNo: billForm.invoiceNo.trim(), transporterBillNo: billForm.transporterBillNo?.trim() || "", transporterName: billForm.transporterName?.trim() || "", tdsSection: billForm.tdsSection?.trim() || "", ewayBillNo: billForm.ewayBillNo?.trim() || "", notes: billForm.notes.trim(), savedAt: new Date().toISOString() };
     const alreadyPaid = (billDraft.payments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
     const transporterAlreadyPaid = (billDraft.transporterPayments || []).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
