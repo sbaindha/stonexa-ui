@@ -80,9 +80,6 @@ activity timeline unless noted.
 | Invoices | O | Invoice list + GST amounts |
 | Dispatch & Transport | O | LR/vehicle/destination (Owner-only per role matrix) |
 | Enquiries | O, S | Customer enquiries |
-| Accounting | O | Ledger entries; payment > ₹1,00,000 creates approval |
-| Ledger | O | Account ledger |
-| GST Reports | O | Taxable value / GST / filing status |
 | Attendance | O, S | Check-in/out, shift |
 | Payroll | O | Earnings/deductions/net pay |
 | Worker Performance | O, S | Slabs vs target, efficiency %, shift |
@@ -98,6 +95,9 @@ activity timeline unless noted.
 | Accounting | O | Finance workspace landing / chart of accounts |
 | Chart of Accounts | O | Account codes, groups, opening and current balances |
 | Journal | O | Posted double-entry journal; balanced entries only |
+| Payment Voucher | O | Debit selected expense/party ledger and credit Cash/Bank; frontend journal posting |
+| Receipt Voucher | O | Debit Cash/Bank and credit selected receipt ledger; frontend journal posting |
+| Contra Voucher | O | Transfer between two active Cash/Bank asset ledgers; frontend journal posting |
 | Ledger | O | Account-wise opening, movement and closing balances |
 | Financial Statements | O | Balance sheet and income/expense summary |
 | Bank Reconciliation | O | Statement lines with manual verification of suggested matches |
