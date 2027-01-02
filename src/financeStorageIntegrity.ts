@@ -26,8 +26,13 @@ function validJournalEntry(value: unknown): boolean {
     || !Array.isArray(value.lines) || value.lines.length < 2
     || (value.reverses !== undefined && (typeof value.reverses !== "string" || !value.reverses.trim()))
     || !value.lines.every(validJournalLine)) return false;
-  const debit = value.lines.reduce((sum: number, line: Record<string, unknown>) => sum + (line.debit as number), 0);
-  const credit = value.lines.reduce((sum: number, line: Record<string, unknown>) => sum + (line.credit as number), 0);
+  let debit = 0;
+  let credit = 0;
+  for (const line of value.lines) {
+    if (!isRecord(line)) return false;
+    debit += line.debit as number;
+    credit += line.credit as number;
+  }
   return debit > 0 && Math.abs(Math.round((debit - credit) * 100) / 100) === 0;
 }
 
