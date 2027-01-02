@@ -27,7 +27,7 @@ export function BackupPanel({ language }: { language: Language }) {
   };
   const importBackup = async (file?: File) => {
     if (!file) return;
-    if (file.size > 20 * 1024 * 1024) { setError(true); setNotice(hi ? "Backup फ़ाइल 20 MB से बड़ी है।" : "Backup file is larger than 20 MB."); return; }
+    if (file.size > 20 * 1024 * 1024) { setError(true); setNotice(hi ? "Backup फ़ाइल 20 MB से बड़ी है।" : "Backup file is larger than 20 MB."); if (fileRef.current) fileRef.current.value = ""; return; }
     if (!window.confirm(hi ? "Restore करने से वर्तमान STONEXA local data replace होगा। पहले current data का backup लें। जारी रखें?" : "Restoring will replace current STONEXA local data. Export a backup first. Continue?")) { if (fileRef.current) fileRef.current.value = ""; return; }
     try {
       const result = restoreLocalBackup(await file.text(), window.localStorage);
