@@ -27,7 +27,7 @@ export function createBlockPurchaseAdvanceAdjustmentEntry(
     sourceModule: "block-purchase",
     type: "PURCHASE_ADVANCE_ADJUSTMENT",
     date: adjustment.date,
-    description: `Supplier advance adjusted against bill ${billReference || purchaseId}${adjustment.notes?.trim() ? ` · ${adjustment.notes.trim()}` : ""}`,
+    description: `Supplier advance adjustment ${adjustment.id} against bill ${billReference || purchaseId}${adjustment.notes?.trim() ? ` · ${adjustment.notes.trim()}` : ""}`,
     lines: [
       { account: `Accounts Payable - ${party}`, debit: amount, credit: 0 },
       { account: `Supplier Advances - ${party}`, debit: 0, credit: amount },
