@@ -119,6 +119,42 @@ describe("General Purchase accounting and stock lifecycle", () => {
     expect(generalPurchaseTotalOutstanding(readJournal(storage))).toBe(500);
   });
 
+
+  it("does not reverse inward stock belonging to a purchase with a longer ID prefix", () => {
+    const storage = new MemoryStorage();
+    const shorter = { ...purchase, id: "GP-PREFIX-1" };
+    const longer = { ...purchase, id: "GP-PREFIX-10", billNo: "INV-10" };
+    postGeneralPurchaseAccounting(storage, shorter);
+    postGeneralPurchaseAccounting(storage, longer);
+    receiveGeneralPurchaseStock(storage, shorter);
+    receiveGeneralPurchaseStock(storage, longer);
+
+    const result = reverseGeneralPurchasePostings(storage, shorter.id);
+    const movements = readInventoryMovements(storage);
+    const shorterInward = movements.find(row => row.itemId === shorter.id && row.movement === "IN")!;
+    const longerInward = movements.find(row => row.itemId === longer.id && row.movement === "IN")!;
+
+    expect(result.stockReversed).toBe(1);
+    expect(movements.some(row => row.reverses === shorterInward.id)).toBe(true);
+    expect(movements.some(row => row.reverses === longerInward.id)).toBe(false);
+  });
+
+  it("does not reverse another purchase's inward stock when replacing a shorter-ID bill", () => {
+    const storage = new MemoryStorage();
+    const shorter = { ...purchase, id: "GP-EDIT-2" };
+    const longer = { ...purchase, id: "GP-EDIT-20", billNo: "INV-20" };
+    postGeneralPurchaseAccounting(storage, shorter);
+    postGeneralPurchaseAccounting(storage, longer);
+    receiveGeneralPurchaseStock(storage, shorter);
+    receiveGeneralPurchaseStock(storage, longer);
+
+    replaceGeneralPurchasePostings(storage, { ...shorter, rate: 110, gstAmount: 198, total: 1298 });
+    const movements = readInventoryMovements(storage);
+    const longerInward = movements.find(row => row.itemId === longer.id && row.movement === "IN")!;
+
+    expect(movements.some(row => row.reverses === longerInward.id)).toBe(false);
+  });
+
   it("returns only received stock and reverses linked purchase entries append-only", () => {
     const storage = new MemoryStorage();
     postGeneralPurchaseAccounting(storage, purchase);
