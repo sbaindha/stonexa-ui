@@ -17,6 +17,9 @@ describe("premium table numeric columns", () => {
     expect(isSummableTableColumn("TOTAL COST (₹)")).toBe(true);
     expect(isSummableTableColumn("AREA (SQ.FT)")).toBe(true);
     expect(isSummableTableColumn("OTHER (₹)")).toBe(true);
+    expect(isSummableTableColumn("COST (₹)")).toBe(true);
+    expect(isSummableTableColumn("LANDED COST")).toBe(true);
+    expect(isSummableTableColumn("PRODUCTION COST (₹)")).toBe(true);
   });
 
   it("sums formatted currency and quantity values across all filtered rows", () => {
@@ -34,6 +37,11 @@ describe("totals are withheld when they would mislead", () => {
     expect(sumTableColumn([["2 Blocks"], ["12 Items"]], 0)).toBeNull();
     expect(sumTableColumn([["8-10"], ["6-8"]], 0)).toBeNull();
   });
+  it("preserves the first-seen unit label while comparing normalized units", () => {
+    expect(sumTableColumn([["2 Blocks"], ["3 Blocks"]], 0)).toBe("5 Blocks");
+    expect(sumTableColumn([["8 MT"], ["2 MT"]], 0)).toBe("10 MT");
+  });
+
   it("only totals listed columns", () => {
     for (const label of ["ACTUAL THICKNESS", "GSTIN", "GST %", "PURCHASE NO.", "PURCHASE DATE"]) expect(isSummableTableColumn(label)).toBe(false);
   });
