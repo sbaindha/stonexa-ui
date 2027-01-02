@@ -104,7 +104,9 @@ export function buildPurchaseReconciliation(drafts: ReconciliationDraft[]): Reco
     const advanceReceived = advance.received;
     const advanceAdjusted = advance.adjusted;
     // Legacy frontend accounting already books supplier advances as supplier payments; keep payable consistent with that ledger model.
-    const supplierPaid = sumPayments(d.payments);
+    // Unallocated advances remain an asset; only cash payments and posted
+    // advance allocations reduce the supplier payable.
+    const supplierPaid = round(nonAdvancePaid + advanceAdjusted);
     const transporterPaid = sumPayments(d.transporterPayments);
     const supplierOutstanding = supplierPayable - supplierPaid;
     const transporterOutstanding = transporterPayable - transporterPaid;
