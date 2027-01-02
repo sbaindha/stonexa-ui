@@ -129,13 +129,36 @@ function assertJournalLedgerIntegrity(rows: JournalEntry[]): void {
     if (ids.has(row.id)) throw new Error("Journal ledger contains duplicate journal IDs.");
     ids.add(row.id);
   }
+  const reversalsByOriginal = new Map<string, string[]>();
   for (const row of rows) {
     if (row.reverses !== undefined) {
       if (typeof row.reverses !== "string" || !row.reverses.trim() || row.reverses === row.id
-        || rows.filter(candidate => candidate.id === row.reverses).length !== 1) {
+        || !ids.has(row.reverses)) {
         throw new Error("Journal ledger contains an invalid or ambiguous reversal reference.");
       }
+      const reversals = reversalsByOriginal.get(row.reverses) ?? [];
+      reversals.push(row.id);
+      reversalsByOriginal.set(row.reverses, reversals);
     }
+  }
+
+  // Keep posting-time validation consistent with finance-storage validation.
+  // Reversal-of-reversal chains are valid; cycles are not.
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const hasCycle = (id: string): boolean => {
+    if (visiting.has(id)) return true;
+    if (visited.has(id)) return false;
+    visiting.add(id);
+    for (const reversalId of reversalsByOriginal.get(id) ?? []) {
+      if (hasCycle(reversalId)) return true;
+    }
+    visiting.delete(id);
+    visited.add(id);
+    return false;
+  };
+  for (const id of ids) {
+    if (hasCycle(id)) throw new Error("Journal ledger contains a cyclic reversal chain.");
   }
 }
 

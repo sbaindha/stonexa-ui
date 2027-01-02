@@ -452,6 +452,28 @@ describe("signed inventory adjustments", () => {
     expect(() => isEffectivelyReversed(rows, "A")).toThrow(/cycle/i);
   });
 
+  it("rejects cyclic stored journal chains before posting and leaves storage unchanged", () => {
+    const s = storage();
+    const original = createJournalEntry({
+      sourceId: "CYCLE-A", sourceModule: "test", type: "PURCHASE", date: "2027-01-02", description: "Cycle A",
+      lines: [{ account: "Inventory", debit: 100, credit: 0 }, { account: "Payable", debit: 0, credit: 100 }],
+    });
+    const reversal = createJournalEntry({
+      sourceId: "CYCLE-B", sourceModule: "test", type: "REVERSAL", date: "2027-01-02", description: "Cycle B",
+      reverses: original.id,
+      lines: [{ account: "Payable", debit: 100, credit: 0 }, { account: "Inventory", debit: 0, credit: 100 }],
+    });
+    const cyclicOriginal = { ...original, reverses: reversal.id };
+    s.setItem("stonexa-accounting-journal-v1", JSON.stringify([cyclicOriginal, reversal]));
+    const before = s.getItem("stonexa-accounting-journal-v1");
+    const next = createJournalEntry({
+      sourceId: "CYCLE-C", sourceModule: "test", type: "PURCHASE", date: "2027-01-02", description: "Next entry",
+      lines: [{ account: "Inventory", debit: 50, credit: 0 }, { account: "Payable", debit: 0, credit: 50 }],
+    });
+    expect(() => postJournalEntry(s, next)).toThrow(/cyclic reversal chain/i);
+    expect(s.getItem("stonexa-accounting-journal-v1")).toBe(before);
+  });
+
 });
 
 
