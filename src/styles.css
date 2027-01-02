@@ -4599,3 +4599,50 @@ html[data-theme="dark"] .general-purchase-table-wrap thead th:first-child,
 html[data-theme="dark"] .ref-table-wrap thead th:first-child {
   background: #202c3d;
 }
+
+
+/* v0.46 — compact enterprise record dialogs (purchase workflow keeps its dedicated layout). */
+.app-modal:not(.bp-purchase-modal) .master-modal-head {
+  padding: 16px 20px 14px;
+  gap: 10px;
+}
+.app-modal:not(.bp-purchase-modal) .master-modal-head h2 {
+  font-size: 18px;
+  line-height: 1.25;
+}
+.app-modal:not(.bp-purchase-modal) .master-modal-head p {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.app-modal:not(.bp-purchase-modal) .master-form-grid {
+  gap: 12px 14px;
+}
+.app-modal:not(.bp-purchase-modal) .master-form-grid label {
+  column-gap: 3px;
+  row-gap: 5px;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.app-modal:not(.bp-purchase-modal) .master-form-grid input,
+.app-modal:not(.bp-purchase-modal) .master-form-grid select,
+.app-modal:not(.bp-purchase-modal) .master-form-grid textarea {
+  min-height: 38px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.app-modal:not(.bp-purchase-modal) .master-form-grid textarea {
+  min-height: 76px;
+}
+.app-modal:not(.bp-purchase-modal) .master-modal-actions {
+  padding-top: 10px;
+  gap: 8px;
+}
+.app-modal:not(.bp-purchase-modal) .master-modal-actions button {
+  min-height: 36px;
+}
+@media (max-width: 760px) {
+  .app-modal:not(.bp-purchase-modal) .master-modal-head { padding: 14px 16px; }
+  .app-modal:not(.bp-purchase-modal) .master-form-grid { gap: 11px; }
+}
