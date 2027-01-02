@@ -67,4 +67,28 @@ describe("purchase return inventory safety", () => {
       { id: "RET-2", blockId: "TEMP-1", weightTon: "0.6" },
     ], blockMap)).toThrow(/exceeds available stock/i);
   });
+  it("treats a reversal-of-reversal as an active original return without duplicating it", () => {
+    const inward = move("IN-1", "BLK-1", "IN", 5);
+    const oldOut = move("BP-1:PURCHASE-RETURN:RET-1", "BLK-1", "OUT", 2);
+    const reversal = { ...move("REV-1", "BLK-1", "IN", 2), reverses: oldOut.id };
+    const reapply = { ...move("REV-2", "BLK-1", "OUT", 2), reverses: reversal.id };
+    const ret = { id: "RET-1", blockId: "TEMP-1", weightTon: "2", inventoryMovementId: oldOut.id };
+    const result = planPurchaseReturnInventoryMovements([inward, oldOut, reversal, reapply], "BP-1", [ret], [ret], blockMap);
+    expect(result.movements).toHaveLength(4);
+    expect(result.returns[0].inventoryMovementId).toBe(oldOut.id);
+    expect(balance(result.movements, "BLK-1")).toBe(3);
+  });
+
+  it("can edit a return whose original movement was restored by a reversal-of-reversal", () => {
+    const inward = move("IN-1", "BLK-1", "IN", 5);
+    const oldOut = move("BP-1:PURCHASE-RETURN:RET-1", "BLK-1", "OUT", 2);
+    const reversal = { ...move("REV-1", "BLK-1", "IN", 2), reverses: oldOut.id };
+    const reapply = { ...move("REV-2", "BLK-1", "OUT", 2), reverses: reversal.id };
+    const ret = { id: "RET-1", blockId: "TEMP-1", weightTon: "2", inventoryMovementId: oldOut.id };
+    const result = planPurchaseReturnInventoryMovements([inward, oldOut, reversal, reapply], "BP-1", [ret], [{ ...ret, weightTon: "3" }], blockMap);
+    expect(result.movements.filter(row => row.reverses === oldOut.id)).toHaveLength(2);
+    expect(result.returns[0].inventoryMovementId).not.toBe(oldOut.id);
+    expect(balance(result.movements, "BLK-1")).toBe(2);
+  });
+
 });
