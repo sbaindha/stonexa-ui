@@ -7,7 +7,7 @@ import {
   allocateGeneralPurchaseAdvance, generalPurchaseOutstanding, generalPurchaseSupplierAdvanceBalance,
   postGeneralPurchaseAdvance, postGeneralPurchasePayment, reverseGeneralPurchaseSettlement,
 } from "./generalPurchasePayments";
-import { readInventoryMovements, readJournal } from "./erpTransactions";
+import { readInventoryMovements, readJournal, reverseJournalEntry, reverseInventoryMovementEntry } from "./erpTransactions";
 
 class MemoryStorage implements Storage {
   private values = new Map<string, string>();
