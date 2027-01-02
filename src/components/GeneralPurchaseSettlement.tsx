@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import type { Language, Role } from "../types";
-import { returnGeneralPurchaseStock, type GeneralPurchasePosting } from "../generalPurchaseIntegration";
+import { generalPurchaseTotalOutstanding, returnGeneralPurchaseStock, type GeneralPurchasePosting } from "../generalPurchaseIntegration";
 import { canDo } from "../data";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
 import { buildCsv } from "../csvExport";
@@ -40,7 +40,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     const stockAvailable = purchase.category.trim().toLowerCase() === "services" || purchase.unit.toLowerCase() === "service" ? 0 : Math.max(0, received - returned);
     return { purchase, outstanding: generalPurchaseOutstanding(journal, purchase.id), advance: generalPurchaseSupplierAdvanceBalance(journal, purchase.supplier), stockAvailable };
   });
-  const totalOutstanding = outstandingRows.reduce((sum, row) => sum + row.outstanding, 0);
+  const totalOutstanding = generalPurchaseTotalOutstanding(journal);
   const returnTotal = returns.reduce((sum, entry) => sum + (entry.lines.find(line => line.account.startsWith("Accounts Payable - "))?.debit ?? 0), 0);
   const paymentTotal = payments.reduce((sum, entry) => sum + (entry.lines.find(line => line.account.startsWith("Accounts Payable - "))?.debit ?? 0), 0);
   const advanceTotal = advances.reduce((sum, entry) => sum + (entry.lines.find(line => line.account.startsWith("Supplier Advances - "))?.debit ?? 0), 0);
