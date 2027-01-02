@@ -53,7 +53,12 @@ describe("General Purchase accounting and stock lifecycle", () => {
     expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(0);
     expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 1, purchase.date)).toThrow(/available supplier advance/i);
 
+    const adjustment = readJournal(storage).find(row => row.type === "PURCHASE_ADVANCE_ADJUSTMENT");
+    expect(adjustment).toBeDefined();
+    reverseGeneralPurchaseSettlement(storage, adjustment!.id, purchase.date);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(300);
     reverseGeneralPurchaseSettlement(storage, advance.id, purchase.date);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(0);
   });
 
   it("returns only received stock and reverses linked purchase entries append-only", () => {
