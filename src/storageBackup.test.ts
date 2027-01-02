@@ -236,6 +236,15 @@ describe("object-shaped backup records", () => {
     expect(JSON.parse(storage.getItem("stonexa-master-records-v1") || "null")).toEqual(records);
   });
 
+  it("rejects duplicate master record IDs", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-master-records-v1", JSON.stringify({ granite: [{ id: 1, name: "Keep" }] }));
+    const duplicate = { granite: [{ id: 1, name: "A" }, { id: 1, name: "B" }] };
+    const result = restoreLocalBackup(wrap({ "stonexa-master-records-v1": JSON.stringify(duplicate) }), storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-master-records-v1")).toContain("Keep");
+  });
+
   it("restores valid Block Purchase counters stored as an object", () => {
     const storage = new MemoryStorage();
     const counters = { "BLK-2027-": 4, "PUR-2027-": 12 };
