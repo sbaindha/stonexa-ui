@@ -422,6 +422,13 @@ describe("supplier bill voucher reference persistence", () => {
     expect(cleared.supplierBill?.accountingVoucherId).toBeUndefined();
   });
 
+  it("creates the legacy first-bill alias when only the multi-bill list exists", () => {
+    const multi: Phase2PurchaseDraft = { ...draft(), supplierBills: [{ invoiceNo: "INV-1" }, { invoiceNo: "INV-2" }], supplierBill: undefined };
+    const updated = setDraftBillVoucherReference(multi, "INV-1", "accountingVoucherId", "JV-1");
+    expect(updated.supplierBill?.invoiceNo).toBe("INV-1");
+    expect(updated.supplierBill?.accountingVoucherId).toBe("JV-1");
+  });
+
   it("updates the matching bill in a multi-bill draft and keeps the first legacy alias synchronized", () => {
     const multi: Phase2PurchaseDraft = {
       ...draft(),
