@@ -31,6 +31,7 @@ export const GENERAL_PURCHASE_POSTINGS_KEY = "stonexa-general-purchase-postings-
 const JOURNAL_KEY = "stonexa-accounting-journal-v1";
 const MOVEMENT_KEY = "stonexa-inventory-movements-v1";
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+const todayLocal = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 10); };
 const normalizeSupplier = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 
 export function generalPurchaseIsStockItem(purchase: Pick<GeneralPurchasePosting, "category" | "unit">): boolean {
@@ -111,7 +112,8 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
   }
   if (date.length !== 10 || date[4] !== "-" || date[7] !== "-") throw new Error("Enter a valid return date.");
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
-  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) throw new Error("Enter a valid return date.");
+  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || date > todayLocal()) throw new Error("Enter a valid return date that is not in the future.");
+  if (date < purchase.date) throw new Error("Return date cannot be before the purchase date.");
   const movements = readInventoryMovements(storage);
   const inwardSource = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
   const inwardRows = movements.filter(row => row.sourceId.startsWith(inwardSource) && row.itemId === purchase.id && row.movement === "IN" && !movements.some(reversal => reversal.reverses === row.id));
