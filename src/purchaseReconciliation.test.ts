@@ -12,6 +12,18 @@ describe("purchase bill and creditor reconciliation", () => {
     expect(row.transporterPaid).toBe(2000);
     expect(row.transporterOutstanding).toBe(3000);
   });
+  it("shows supplier credit separately when a return is recorded after the bill is fully paid", () => {
+    const [row] = buildPurchaseReconciliation([{
+      id: "P-CREDIT-1", status: "Inwarded", supplier: "ABC Stones",
+      supplierBill: { invoiceNo: "CREDIT-1", taxableAmount: "1000", gstRate: "0", freight: "0", freightMode: "purchase_bill" },
+      payments: [{ amount: "1000" }],
+      purchaseReturns: [{ amount: "250" }],
+    }]);
+    expect(row.supplierPayable).toBe(750);
+    expect(row.supplierPaid).toBe(1000);
+    expect(row.supplierOutstanding).toBe(-250);
+    expect(row.supplierCredit).toBe(250);
+  });
   it("includes freight in supplier payable when purchase bill mode is selected", () => {
     const [row] = buildPurchaseReconciliation([{ status: "Inwarded", supplierBill: { invoiceNo: "A", taxableAmount: "1000", gstRate: "5", freight: "100", freightMode: "purchase_bill" } }]);
     expect(row.supplierPayable).toBe(1150);
