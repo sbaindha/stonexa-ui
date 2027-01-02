@@ -9,6 +9,7 @@ const SUMMABLE = new Set([
   "LABOUR COST (₹)", "MACHINE COST (₹)", "BLOCK COST (₹)", "CUTTING (₹)", "POLISHING (₹)", "REVENUE (₹)", "PROFIT (₹)",
   "PURCHASE (₹)", "FREIGHT (₹)", "LOADING (₹)", "ELECTRICITY & CONSUMABLES (₹)", "OTHER (₹)", "TOTAL COST (₹)",
   "ALLOCATED (₹)", "ACTUAL (₹)", "VARIANCE (₹)",
+  "COST (₹)", "LANDED COST", "PRODUCTION COST (₹)",
 ]);
 
 export function isNumericTableColumn(label: string): boolean {
@@ -23,6 +24,7 @@ export function isSummableTableColumn(label: string): boolean {
 export function sumTableColumn(rows: readonly (readonly unknown[])[], columnIndex: number): string | null {
   let total = 0;
   const units = new Set<string>();
+  let displayUnit = "";
   let count = 0;
   for (const row of rows) {
     const text = String(row[columnIndex] ?? "").replace(/[₹,]/g, "").trim();
@@ -30,11 +32,12 @@ export function sumTableColumn(rows: readonly (readonly unknown[])[], columnInde
     const match = /^([+-]?\d+(?:\.\d+)?)\s*([a-z.]*)$/i.exec(text);
     if (!match) return null;
     total += Number(match[1]);
-    units.add(match[2].toLowerCase().replace(/s$/, ""));
+    const originalUnit = match[2];
+    units.add(originalUnit.toLowerCase().replace(/s$/, ""));
+    if (!displayUnit && originalUnit) displayUnit = originalUnit;
     count += 1;
   }
   if (!count || units.size > 1) return null;
-  const unit = [...units][0];
   const value = total.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-  return unit ? `${value} ${unit}` : value;
+  return displayUnit ? `${value} ${displayUnit}` : value;
 }
