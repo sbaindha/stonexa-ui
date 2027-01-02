@@ -1,3 +1,6 @@
+import { hasCorruptFinanceStorage } from "./financeStorageIntegrity";
+import { hasCorruptGeneralPurchaseStorage } from "./generalPurchaseStorage";
+
 export type LocalBackup = {
   format: "stonexa-local-backup";
   version: 1 | 2;
@@ -46,7 +49,18 @@ export function restoreLocalBackup(raw: string, storage: Storage): { ok: boolean
   for (const [key, value] of entries) {
     if (!key.startsWith(PREFIX) || key === SESSION_KEY || typeof value !== "string") return { ok: false, restored: 0, error: "Backup contains an unsupported storage entry." };
     if (!key.endsWith(".corrupt-backup")) {
-      try { JSON.parse(value); } catch { return { ok: false, restored: 0, error: `Backup entry ${key} is corrupted.` }; }
+      let decoded: unknown;
+      try { decoded = JSON.parse(value); } catch { return { ok: false, restored: 0, error: `Backup entry ${key} is corrupted.` }; }
+      const invalidKnownRecord =
+        (key === "stonexa-chart-of-accounts-v1" && hasCorruptFinanceStorage(value, "accounts")) ||
+        (key === "stonexa-bank-reconciliation-v1" && hasCorruptFinanceStorage(value, "bank")) ||
+        (key === "stonexa-approvals-v1" && hasCorruptFinanceStorage(value, "approvals")) ||
+        (key === "stonexa-general-purchases-v1" && hasCorruptGeneralPurchaseStorage(value));
+      if (invalidKnownRecord) return { ok: false, restored: 0, error: `Backup entry ${key} has an invalid record structure.` };
+      if ((key === "stonexa-chart-of-accounts-v1" || key === "stonexa-bank-reconciliation-v1" ||
+          key === "stonexa-approvals-v1" || key === "stonexa-general-purchases-v1") && !Array.isArray(decoded)) {
+        return { ok: false, restored: 0, error: `Backup entry ${key} must contain a record list.` };
+      }
     }
   }
   const previous: Array<[string, string]> = [];
