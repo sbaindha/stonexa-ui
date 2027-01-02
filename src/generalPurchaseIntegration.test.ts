@@ -88,3 +88,43 @@ describe("General Purchase accounting and stock lifecycle", () => {
     expect(readInventoryMovements(storage).filter(row => row.reverses)).toHaveLength(2);
   });
 });
+
+
+describe("General Purchase settlement reversal and supplier isolation", () => {
+  it("restores bill outstanding when a payment is reversed and prevents a second reversal", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    const payment = postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 500, mode: "Bank" });
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(680);
+
+    reverseGeneralPurchaseSettlement(storage, payment.id, purchase.date);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(1180);
+    expect(() => reverseGeneralPurchaseSettlement(storage, payment.id, purchase.date)).toThrow(/already been reversed/i);
+
+    const replacementPayment = postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 1180, mode: "Bank" });
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(0);
+    expect(replacementPayment.type).toBe("PURCHASE_PAYMENT");
+  });
+
+  it("does not allow an advance belonging to another supplier to settle this bill", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    postGeneralPurchaseAdvance(storage, { supplier: "XYZ Minerals", date: purchase.date, amount: 700, mode: "Bank" });
+
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), "XYZ Minerals")).toBe(700);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(0);
+    expect(() => allocateGeneralPurchaseAdvance(storage, purchase, 100, purchase.date)).toThrow(/available supplier advance/i);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(1180);
+  });
+
+  it("requires active allocations to be reversed before reversing their supplier advance", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    const advance = postGeneralPurchaseAdvance(storage, { supplier: purchase.supplier, date: purchase.date, amount: 300, mode: "Bank" });
+    allocateGeneralPurchaseAdvance(storage, purchase, 200, purchase.date);
+
+    expect(() => reverseGeneralPurchaseSettlement(storage, advance.id, purchase.date)).toThrow(/reverse active supplier advance allocations/i);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(100);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(980);
+  });
+});
