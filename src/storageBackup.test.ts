@@ -159,6 +159,51 @@ describe('backup integrity metadata', () => {
 });
 
 
+describe("cross-purchase Block Purchase backup uniqueness", () => {
+  const wrap = (drafts: unknown[]) => JSON.stringify({
+    format: "stonexa-local-backup", version: 1, exportedAt: "2026-12-30",
+    data: { "stonexa-block-purchase-drafts-v1": JSON.stringify(drafts) },
+  });
+  const base = (id: string) => ({
+    id, date: "2026-12-30", supplier: "ABC Stones", granite: "Black",
+    location: "Quarry", rate: "100", negotiatedBy: "", paymentTerms: "Credit",
+    loading: "Supplier", transport: "Factory", notes: "", status: "Draft", blocks: [],
+  });
+  const bill = (invoiceNo: string, extras: Record<string, unknown> = {}) => ({
+    invoiceNo, billDate: "2026-12-30", taxableAmount: "1000", gstRate: "18",
+    freight: "0", loadingExpense: "0", royalty: "0", otherExpense: "0", notes: "", ...extras,
+  });
+
+  it("rejects duplicate supplier invoice numbers across purchases for the same supplier", () => {
+    const storage = new MemoryStorage();
+    const drafts = [
+      { ...base("PUR-A"), supplierBill: bill("INV-1") },
+      { ...base("PUR-B"), supplierBills: [bill(" inv-1 ")] },
+    ];
+    expect(restoreLocalBackup(wrap(drafts), storage).ok).toBe(false);
+  });
+
+  it("rejects duplicate transporter bills across purchases", () => {
+    const storage = new MemoryStorage();
+    const transporterBill = bill("INV-X", { freightMode: "transporter_bill", freight: "500", transporterName: "Fast Transport", transporterBillNo: "TR-01" });
+    const drafts = [
+      { ...base("PUR-A"), supplierBill: transporterBill },
+      { ...base("PUR-B"), supplierBill: { ...transporterBill, invoiceNo: "INV-Y" } },
+    ];
+    expect(restoreLocalBackup(wrap(drafts), storage).ok).toBe(false);
+  });
+
+  it("rejects duplicate debit/credit note numbers across purchases for the same supplier", () => {
+    const storage = new MemoryStorage();
+    const note = { id: "NOTE-1", kind: "CREDIT", number: "CN-01", date: "2026-12-30", amount: "100", reason: "Rate adjustment" };
+    const drafts = [
+      { ...base("PUR-A"), supplierNotes: [note] },
+      { ...base("PUR-B"), supplierNotes: [{ ...note, id: "NOTE-2" }] },
+    ];
+    expect(restoreLocalBackup(wrap(drafts), storage).ok).toBe(false);
+  });
+});
+
 describe("Block Purchase backup payment reference integrity", () => {
   it("rejects duplicate payment references across different purchases", () => {
     const storage = new MemoryStorage();
