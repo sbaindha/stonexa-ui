@@ -3,7 +3,7 @@ import { validateJournalLines, type JournalEntry, type JournalLine } from "./erp
 import { billStatutoryAmounts, draftBills, type GstTreatment } from "./phase2Purchase";
 
 export type ReconciliationPayment = { amount?: string | number; isAdvance?: boolean };
-export type ReconciliationAdvanceAdjustment = { amount?: string | number; reversedAt?: string };
+export type ReconciliationAdvanceAdjustment = { amount?: string | number; accountingVoucherId?: string; reversedAt?: string };
 export type ReconciliationDraft = {
   id?: string;
   date?: string;
@@ -100,11 +100,16 @@ export function buildPurchaseReconciliation(drafts: ReconciliationDraft[]): Reco
     const transporterPayable = round(bills.reduce((sum, item) => sum + item.amounts.transporterPayable, 0));
     const supplierPayments = d.payments || [];
     const nonAdvancePaid = supplierPayments.filter(payment => !payment.isAdvance).reduce((sum, payment) => sum + amount(payment.amount), 0);
-    const advance = calculateAdvanceBalances(supplierPayments, d.advanceAdjustments || [], supplierPayable, nonAdvancePaid);
+    const advance = calculateAdvanceBalances(supplierPayments, [], supplierPayable, nonAdvancePaid);
     const advanceReceived = advance.received;
-    const advanceAdjusted = advance.adjusted;
-    // Legacy frontend accounting already books supplier advances as supplier payments; keep payable consistent with that ledger model.
-    const supplierPaid = sumPayments(d.payments);
+    // Only journal-posted allocations reduce AP. Unposted/legacy rows remain
+    // available for migration and must not silently change payable reconciliation.
+    const advanceAdjusted = round((d.advanceAdjustments || [])
+      .filter(adjustment => !adjustment.reversedAt && !!adjustment.accountingVoucherId)
+      .reduce((sum, adjustment) => sum + amount(adjustment.amount), 0));
+    const advanceAvailable = Math.max(0, round(advanceReceived - advanceAdjusted));
+    const advanceAdjustableNow = Math.min(advanceAvailable, Math.max(0, round(supplierPayable - nonAdvancePaid - advanceAdjusted)));
+    const supplierPaid = round(nonAdvancePaid + advanceAdjusted);
     const transporterPaid = sumPayments(d.transporterPayments);
     const supplierOutstanding = supplierPayable - supplierPaid;
     const transporterOutstanding = transporterPayable - transporterPaid;
@@ -130,7 +135,7 @@ export function buildPurchaseReconciliation(drafts: ReconciliationDraft[]): Reco
       purchaseId: d.id || "—", date: b.billDate || d.date || "", supplier, invoiceNo,
       supplierPayable, supplierPaid, supplierOutstanding,
       supplierCredit: Math.max(0, round(-supplierOutstanding)),
-      advanceReceived, advanceAdjusted, advanceAvailable: advance.available, advanceAdjustableNow: advance.adjustableNow,
+      advanceReceived, advanceAdjusted, advanceAvailable, advanceAdjustableNow,
       gstAmount: round(bills.reduce((sum, item) => sum + item.amounts.gst, 0)),
       itcAmount: itc, tdsAmount: tds, returnsAmount: round(returnsAmount),
       debitNotesAmount: round(debitNotes), creditNotesAmount: round(creditNotes),
@@ -153,7 +158,8 @@ export function buildSupplierAdvances(drafts: ReconciliationDraft[]): SupplierAd
   for (const d of drafts) {
     const supplier = (d.supplier || "").trim();
     if (!supplier) continue;
-    const balances = calculateAdvanceBalances(d.payments || [], d.advanceAdjustments || []);
+    const postedAdjustments = (d.advanceAdjustments || []).filter(adjustment => !adjustment.reversedAt && !!adjustment.accountingVoucherId);
+    const balances = calculateAdvanceBalances(d.payments || [], postedAdjustments);
     if (balances.received <= 0 && balances.adjusted <= 0) continue;
     const row = bySupplier.get(key(supplier)) || { supplier, purchases: 0, advanceReceived: 0, advanceAdjusted: 0, advanceAvailable: 0 };
     row.purchases += 1;

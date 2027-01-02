@@ -380,11 +380,13 @@ export function journalEntryForVoucher(voucher: string[]): JournalEntry | null {
   const lower = type.toLowerCase();
   const reversal = /reversal|reversed|void|cancelled/.test(lower);
   const receipt = /receipt|received from customer/.test(lower);
+  const advancePayment = /advance payment/.test(lower);
   const payment = /payment|paid|settlement/.test(lower);
   const expense = /expense|salary|payroll|utility|maintenance/.test(lower);
   const sale = /sales invoice|customer invoice|invoice raised/.test(lower);
   let debitAccount: string; let creditAccount: string;
   if (receipt) { debitAccount = 'Cash / Bank'; creditAccount = `Accounts Receivable - ${party}`; }
+  else if (advancePayment) { debitAccount = `Supplier Advances - ${party}`; creditAccount = 'Cash / Bank'; }
   else if (expense) { debitAccount = `Expense - ${party}`; creditAccount = 'Cash / Bank'; }
   else if (payment) { debitAccount = `Accounts Payable - ${party}`; creditAccount = 'Cash / Bank'; }
   else if (sale) { debitAccount = `Accounts Receivable - ${party}`; creditAccount = 'Sales Revenue'; }

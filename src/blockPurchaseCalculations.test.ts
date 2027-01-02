@@ -49,6 +49,21 @@ describe("Block Purchase calculations", () => {
     expect(result.landedTotal).toBe(34500);
     expect(result.rows.map(row => row.landedCost)).toEqual([11500, 23000]);
   });
+  it("includes signed invoice round-off in landed cost without changing the GST base", () => {
+    const positive = allocatePurchaseLandedCosts(
+      [{ id: "B1", weightTon: 10 }, { id: "B2", weightTon: 10 }],
+      [{ taxableAfterDiscount: 10000, roundOff: 0.75, freight: 200 }],
+    );
+    expect(positive.purchaseValue).toBe(10000.75);
+    expect(positive.landedTotal).toBe(10200.75);
+    expect(positive.rows.reduce((sum, row) => sum + row.landedCost, 0)).toBe(positive.landedTotal);
+    const negative = allocatePurchaseLandedCosts(
+      [{ id: "B1", weightTon: 10 }],
+      [{ taxableAfterDiscount: 10000, roundOff: -0.5 }],
+    );
+    expect(negative.landedTotal).toBe(9999.5);
+    expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 10 }], [{ taxableAfterDiscount: 10, roundOff: -20 }]).valid).toBe(false);
+  });
   it("rejects invalid landed-cost allocations instead of writing zero costs", () => {
     expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 0 }], [{ taxableAfterDiscount: 100 }]).valid).toBe(false);
     expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 1 }], [{ taxableAfterDiscount: -100 }]).valid).toBe(false);
