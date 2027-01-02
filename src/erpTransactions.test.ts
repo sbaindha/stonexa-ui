@@ -47,6 +47,37 @@ describe('ERP transaction primitives', () => {
     expect(readInventoryMovements(s).map(row => row.movement)).toEqual(["OUT", "IN"]);
   });
 
+  it("fails closed when duplicate stock transfer rows share the same ID", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-DUP", itemId: "BLK-DUP", from: "Yard A", to: "Yard B", date: "01 Jan 2027", user: "Owner" };
+    const transfer = ["TRF-DUP", "BLK-DUP", "Yard A", "Yard B", "01 Jan 2027", "Owner", "Pending", "Pending"];
+    const approvals = [{ id: "APR-DUP", type: "Stock transfer", entity: "TRF-DUP", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot }];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify([transfer, transfer]));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    s.setItem("stonexa-module-blockYard-v1", JSON.stringify([["BLK-DUP", "Black Galaxy", "10", "Available", "Yard A"]]));
+    expect(() => decideStockTransfer(s, snapshot, approvals, "Approved")).toThrow(/exactly one transfer row/i);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+    expect(JSON.parse(s.getItem("stonexa-module-stockTransfer-v1") || "[]")).toHaveLength(2);
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Pending");
+  });
+
+  it("fails closed when multiple pending approvals refer to one stock transfer", () => {
+    const s = storage();
+    const snapshot = { transferId: "TRF-DUP-APR", itemId: "BLK-DUP-APR", from: "Yard A", to: "Yard B", date: "01 Jan 2027", user: "Owner" };
+    const transfer = [["TRF-DUP-APR", "BLK-DUP-APR", "Yard A", "Yard B", "01 Jan 2027", "Owner", "Pending", "Pending"]];
+    const approvals = [
+      { id: "APR-DUP-1", type: "Stock transfer", entity: "TRF-DUP-APR", detail: "Transfer", status: "Pending", at: "2027-01-01T00:00:00.000Z", inventoryTransfer: snapshot },
+      { id: "APR-DUP-2", type: "Stock transfer", entity: "TRF-DUP-APR", detail: "Transfer duplicate", status: "Pending", at: "2027-01-01T00:01:00.000Z", inventoryTransfer: snapshot },
+    ];
+    s.setItem("stonexa-module-stockTransfer-v1", JSON.stringify(transfer));
+    s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+    s.setItem("stonexa-module-blockYard-v1", JSON.stringify([["BLK-DUP-APR", "Black Galaxy", "10", "Available", "Yard A"]]));
+    expect(() => decideStockTransfer(s, snapshot, approvals, "Approved")).toThrow(/exactly one pending approval/i);
+    expect(readInventoryMovements(s)).toHaveLength(0);
+    expect(JSON.parse(s.getItem("stonexa-module-stockTransfer-v1") || "[]")[0][6]).toBe("Pending");
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]").every((row: { status: string }) => row.status === "Pending")).toBe(true);
+  });
+
   it("rejects a stock transfer without changing inventory when source location does not match", () => {
     const s = storage();
     const snapshot = { transferId: "TRF-10", itemId: "SLB-10", from: "Wrong Rack", to: "Warehouse B", date: "01 Jan 2027", user: "Owner" };
