@@ -16,6 +16,7 @@ describe("premium table numeric columns", () => {
     expect(isSummableTableColumn("COST / SQ.FT")).toBe(false);
     expect(isSummableTableColumn("TOTAL COST (₹)")).toBe(true);
     expect(isSummableTableColumn("AREA (SQ.FT)")).toBe(true);
+    expect(isSummableTableColumn("OTHER (₹)")).toBe(true);
   });
 
   it("sums formatted currency and quantity values across all filtered rows", () => {
