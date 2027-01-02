@@ -81,6 +81,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   const closeModal = () => { setModal(null); setScanResult(""); setScanDetail([]); };
   return <div className="worker-page">
     <PageHeading icon={<Activity size={14}/>} eyebrow={isHindi ? "वर्कर वर्कस्पेस" : "WORKER WORKSPACE"} title={t.workerTitle} subtitle={<>{t.assigned} · Shift A · 08:00–17:00</>}><span className="online-pill"><i/> {t.online}</span></PageHeading>
+    <p className="dashboard-demo-note" role="note">{isHindi ? "डेमो डेटा: दिखाए गए टास्क और शिफ्ट विवरण उदाहरण हैं।" : "Demo data: the displayed tasks and shift details are illustrative examples."}</p>
     <div className="worker-stats"><div><span>{t.tasks}</span><b>03</b></div><div><span>{t.done}</span><b className="green-text">01</b></div><div><span>{t.todayProduction}</span><b>286 <small>{t.area}</small></b></div></div>
     <div className="quick-actions"><button onClick={onOpenTask}><span className="quick-icon blue"><Play size={20}/></span><b>{t.start}</b></button><button onClick={() => setModal("scan")}><span className="quick-icon green"><ScanLine size={20}/></span><b>{t.scan}</b></button><button onClick={() => { setNotice(""); setNoticeError(false); setModal("report"); }}><span className="quick-icon amber"><ClipboardCheck size={20}/></span><b>{t.report}</b></button></div>
     {notice && <div className={`master-notice mt-14 ${noticeError ? "is-error" : ""}`} role={noticeError ? "alert" : "status"}>{!noticeError && <Check size={15} />}{notice}</div>}
