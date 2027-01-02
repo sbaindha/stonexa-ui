@@ -1,5 +1,5 @@
 import { calculateAdvanceBalances } from "./advanceAdjustments";
-import { validateJournalLines, type JournalEntry } from "./erpTransactions";
+import { validateJournalLines, type JournalEntry, type JournalLine } from "./erpTransactions";
 import { billStatutoryAmounts, draftBills, type GstTreatment } from "./phase2Purchase";
 
 export type ReconciliationPayment = { amount?: string | number; isAdvance?: boolean };
