@@ -28,11 +28,18 @@ function readArray<T>(storage: Storage, key: string): T[] {
 export function validateJournalLines(lines: JournalLine[]): { ok: boolean; difference: number; error?: string } {
   if (!Array.isArray(lines) || lines.length < 2) return { ok: false, difference: 0, error: 'A journal requires at least two account lines.' };
   let debit = 0; let credit = 0;
-  for (const line of lines) {
-    if (!line.account.trim() || !Number.isFinite(line.debit) || !Number.isFinite(line.credit) || line.debit < 0 || line.credit < 0 || (line.debit > 0 && line.credit > 0)) {
+  for (const line of lines as unknown[]) {
+    if (!line || typeof line !== "object") {
+      return { ok: false, difference: 0, error: 'Each journal line must be a valid account line.' };
+    }
+    const row = line as Partial<JournalLine>;
+    if (typeof row.account !== "string" || !row.account.trim()
+      || typeof row.debit !== "number" || !Number.isFinite(row.debit)
+      || typeof row.credit !== "number" || !Number.isFinite(row.credit)
+      || row.debit < 0 || row.credit < 0 || (row.debit > 0 && row.credit > 0)) {
       return { ok: false, difference: 0, error: 'Each journal line needs an account and a non-negative debit or credit (not both).' };
     }
-    debit += line.debit; credit += line.credit;
+    debit += row.debit; credit += row.credit;
   }
   const difference = money(debit - credit);
   return difference === 0 && debit > 0 ? { ok: true, difference } : { ok: false, difference, error: 'Journal debits and credits must be equal and greater than zero.' };
