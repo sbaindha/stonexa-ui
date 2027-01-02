@@ -149,14 +149,14 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
       </div>
       {advanceOpen && <div className="module-form-grid">
         <label>Supplier<input list="general-purchase-supplier-suggestions" value={advanceSupplier} onChange={event=>setAdvanceSupplier(event.target.value)} placeholder="Enter supplier name" maxLength={120} required/><datalist id="general-purchase-supplier-suggestions">{suppliers.map(name=><option key={name} value={name}/>)}</datalist></label>
-        <label>Advance Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
+        <label>Advance Date<input type="date" max={today()} value={date} onChange={event=>setDate(event.target.value)}/></label>
         <label>Advance Amount (₹)<input type="number" min="0.01" step="0.01" value={advanceAmount} onChange={event=>setAdvanceAmount(event.target.value)}/></label>
         <label>Mode<select value={advanceMode} onChange={event=>setAdvanceMode(event.target.value as GeneralPurchasePaymentMode)}>{["Cash","Bank","UPI","Cheque","NEFT/RTGS"].map(value=><option key={value}>{value}</option>)}</select></label>
         <label>Reference / UTR<input value={advanceReference} maxLength={100} required={advanceMode !== "Cash"} onChange={event=>setAdvanceReference(event.target.value)}/></label>
         <button type="button" className="primary-btn" onClick={saveAdvance} disabled={saving || !advanceSupplier.trim()}>{saving?"Saving…":"Save Supplier Advance"}</button>
       </div>}
       {activeId && <div className="module-form-grid">
-        <label>Payment Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
+        <label>Payment Date<input type="date" min={purchases.find(row=>row.id===activeId)?.date} max={today()} value={date} onChange={event=>setDate(event.target.value)}/></label>
         <label>Amount (₹)<input type="number" min="0.01" step="0.01" value={amount} onChange={event=>setAmount(event.target.value)}/></label>
         <label>Mode<select value={mode} onChange={event=>setMode(event.target.value as GeneralPurchasePaymentMode)}>{["Cash","Bank","UPI","Cheque","NEFT/RTGS"].map(value=><option key={value}>{value}</option>)}</select></label>
         <label>Reference / UTR<input value={reference} maxLength={100} required={mode !== "Cash"} onChange={event=>setReference(event.target.value)}/></label>
@@ -173,13 +173,13 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         {!outstandingRows.length&&<tr><td colSpan={6} className="module-no-results">No General Purchase bills found.</td></tr>}
       </tbody></table></div>
       {returnId && <div className="module-form-grid">
-        <label>Return Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
+        <label>Return Date<input type="date" min={purchases.find(row=>row.id===returnId)?.date} max={today()} value={date} onChange={event=>setDate(event.target.value)}/></label>
         <label>Return Quantity<input type="number" min="0.001" step="0.001" value={returnQuantity} onChange={event=>setReturnQuantity(event.target.value)}/></label>
         <button type="button" className="primary-btn" onClick={saveReturn} disabled={saving || !(Number(returnQuantity)>0)}>{saving?"Saving…":"Record Supplier Return"}</button>
         <button type="button" className="secondary-btn" onClick={()=>{setReturnId("");setReturnQuantity("");}}>Cancel</button>
       </div>}
       {adjustId && <div className="module-form-grid">
-        <label>Adjustment Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
+        <label>Adjustment Date<input type="date" min={purchases.find(row=>row.id===adjustId)?.date} max={today()} value={date} onChange={event=>setDate(event.target.value)}/></label>
         <label>Adjustment Amount (₹)<input type="number" min="0.01" step="0.01" value={adjustAmount} onChange={event=>setAdjustAmount(event.target.value)}/></label>
         <button type="button" className="primary-btn" onClick={saveAdjustment} disabled={saving}>{saving?"Saving…":"Apply Advance to Bill"}</button>
         <button type="button" className="secondary-btn" onClick={()=>setAdjustId("")}>Cancel</button>
