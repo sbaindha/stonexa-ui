@@ -135,6 +135,15 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string, sna
   if (Math.abs(allocated - approvedTotalCost) > 0.01) {
     throw new Error("Finished slab allocation does not reconcile to the approved production total.");
   }
+  // A slab code is a globally unique inventory identity. Never let a later
+  // production job silently overwrite a slab already owned by another block.
+  // row[6] is the source block reference in the slab-inventory row layout.
+  for (const row of mapped) {
+    const existing = rows.find(item => item[0] === row[0]);
+    if (existing && existing[5] !== "Dispatched" && existing[6] && existing[6] !== jobId) {
+      throw new Error(`Slab ${row[0]} already belongs to production block ${existing[6]}; it cannot be reassigned to ${jobId}.`);
+    }
+  }
   const next = [...rows];
   for (const row of mapped) {
     const index = next.findIndex(existing => existing[0] === row[0]);
