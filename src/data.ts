@@ -233,6 +233,17 @@ export function readStoredRows(key: string): string[][] {
   }
 }
 
+export function readStoredRowsStrict(key: string, seed: string[][], storage: Storage = localStorage): string[][] {
+  const raw = storage.getItem(key);
+  if (raw === null) return seed.map(row => [...row]);
+  let parsed: unknown;
+  try { parsed = JSON.parse(raw); } catch { throw new Error(`Stored data for ${key} is malformed JSON.`); }
+  if (!Array.isArray(parsed) || !parsed.every(row => Array.isArray(row) && row.every(cell => typeof cell === "string"))) {
+    throw new Error(`Stored data for ${key} has an invalid row structure.`);
+  }
+  return parsed as string[][];
+}
+
 export function readStoredRowsOrSeed(key: string, seed: string[][]): string[][] {
   try {
     // An intentionally empty array is a valid saved state; only a missing key
