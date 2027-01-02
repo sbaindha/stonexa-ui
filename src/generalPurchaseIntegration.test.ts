@@ -124,7 +124,7 @@ describe("General Purchase settlement reversal and supplier isolation", () => {
   it("restores bill outstanding when a payment is reversed and prevents a second reversal", () => {
     const storage = new MemoryStorage();
     postGeneralPurchaseAccounting(storage, purchase);
-    const payment = postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 500, mode: "Bank" });
+    const payment = postGeneralPurchasePayment(storage, purchase, { date: purchase.date, amount: 500, mode: "Bank", reference: "PAY-REVERSAL-500" });
     expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(680);
 
     reverseGeneralPurchaseSettlement(storage, payment.id, purchase.date);
