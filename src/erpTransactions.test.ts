@@ -228,6 +228,24 @@ describe('ERP transaction primitives', () => {
     expect(JSON.parse(s.getItem("stonexa-module-accounting-v1") || "[]")).toHaveLength(1);
   });
 
+  it("blocks journal posting when stored journal IDs are duplicated", () => {
+    const s = storage();
+    const existing = createJournalEntry({ sourceId: "OLD-1", sourceModule: "accounting", type: "Payment", date: "2027-01-01", description: "Old", lines: [{ account: "Payable", debit: 100, credit: 0 }, { account: "Bank", debit: 0, credit: 100 }] });
+    s.setItem("stonexa-accounting-journal-v1", JSON.stringify([existing, existing]));
+    const next = createJournalEntry({ sourceId: "NEW-1", sourceModule: "accounting", type: "Payment", date: "2027-01-02", description: "New", lines: [{ account: "Payable", debit: 50, credit: 0 }, { account: "Bank", debit: 0, credit: 50 }] });
+    expect(() => postJournalEntry(s, next)).toThrow(/duplicate journal IDs/i);
+    expect(JSON.parse(s.getItem("stonexa-accounting-journal-v1") || "[]")).toHaveLength(2);
+  });
+
+  it("blocks journal posting when a stored reversal points to a missing journal", () => {
+    const s = storage();
+    const reversal = createJournalEntry({ sourceId: "REV-OLD", sourceModule: "accounting", type: "REVERSAL", date: "2027-01-01", description: "Broken reversal", reverses: "MISSING", lines: [{ account: "Bank", debit: 100, credit: 0 }, { account: "Payable", debit: 0, credit: 100 }] });
+    s.setItem("stonexa-accounting-journal-v1", JSON.stringify([reversal]));
+    const next = createJournalEntry({ sourceId: "NEW-2", sourceModule: "accounting", type: "Payment", date: "2027-01-02", description: "New", lines: [{ account: "Payable", debit: 50, credit: 0 }, { account: "Bank", debit: 0, credit: 50 }] });
+    expect(() => postJournalEntry(s, next)).toThrow(/invalid or ambiguous reversal reference/i);
+    expect(JSON.parse(s.getItem("stonexa-accounting-journal-v1") || "[]")).toHaveLength(1);
+  });
+
   it("rolls back accounting and ledger rows if journal transaction storage fails", () => {
     const s = storage();
     s.setItem("stonexa-module-accounting-v1", '[["OLD","Voucher"]]');
