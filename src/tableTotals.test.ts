@@ -28,3 +28,13 @@ describe("premium table numeric columns", () => {
     expect(sumTableColumn([["—"], [""]], 0)).toBeNull();
   });
 });
+
+describe("totals are withheld when they would mislead", () => {
+  it("rejects mixed units and ranges", () => {
+    expect(sumTableColumn([["2 Blocks"], ["12 Items"]], 0)).toBeNull();
+    expect(sumTableColumn([["8-10"], ["6-8"]], 0)).toBeNull();
+  });
+  it("only totals listed columns", () => {
+    for (const label of ["ACTUAL THICKNESS", "GSTIN", "GST %", "PURCHASE NO.", "PURCHASE DATE"]) expect(isSummableTableColumn(label)).toBe(false);
+  });
+});
