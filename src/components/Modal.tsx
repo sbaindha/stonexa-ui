@@ -24,7 +24,16 @@ type ModalProps = {
   onKeyDown?: (e: TrapEvent) => void;
 };
 
-const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
+const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]):not([type='hidden']),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
+
+function getVisibleFocusable(dialog: HTMLElement): HTMLElement[] {
+  return [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(element =>
+    !element.hasAttribute("hidden") &&
+    element.getAttribute("aria-hidden") !== "true" &&
+    element.getAttribute("aria-disabled") !== "true" &&
+    element.getClientRects().length > 0
+  );
+}
 
 export default function Modal({ title, description, icon, onClose, closeLabel, children, footer, footerNote, headerExtra, onHelp, helpLabel, className, labelledBy, describedBy, ariaLabel, onSubmit, onKeyDown }: ModalProps) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -38,7 +47,9 @@ export default function Modal({ title, description, icon, onClose, closeLabel, c
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const initialFocus = dialog.querySelector<HTMLElement>("[autofocus]") ?? dialog.querySelector<HTMLElement>(FOCUSABLE);
+    const visibleFocusable = getVisibleFocusable(dialog);
+    const preferredFocus = dialog.querySelector<HTMLElement>("[autofocus]");
+    const initialFocus = preferredFocus && visibleFocusable.includes(preferredFocus) ? preferredFocus : visibleFocusable[0];
     (initialFocus ?? dialog).focus();
     return () => {
       document.body.style.overflow = previousOverflow;
@@ -60,8 +71,7 @@ export default function Modal({ title, description, icon, onClose, closeLabel, c
     }
     const dialog = formRef.current ?? divRef.current;
     if (!dialog) return;
-    const focusable = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)]
-      .filter(element => !element.hasAttribute("hidden") && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
+    const focusable = getVisibleFocusable(dialog);
     if (!focusable.length) {
       event.preventDefault();
       dialog.focus();
