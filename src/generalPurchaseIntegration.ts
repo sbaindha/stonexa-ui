@@ -201,7 +201,9 @@ export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: str
   const movements = readInventoryMovements(storage);
   const sourceId = `GENERAL-PURCHASE:${purchaseId}`;
   const posted = journal.filter(row => (row.sourceId === sourceId && row.type === "PURCHASE") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.type === "PURCHASE_RETURN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) && row.type === "PURCHASE_PAYMENT") || (row.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchaseId}:`) && row.type === "PURCHASE_ADVANCE_ADJUSTMENT"));
-  const stock = movements.filter(row => (row.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchaseId}`) && row.movement === "IN") || (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.movement === "OUT"));
+  const inwardPrefix = `GENERAL-PURCHASE-INWARD:${purchaseId}`;
+  const stock = movements.filter(row => ((row.sourceId === inwardPrefix || row.sourceId.startsWith(`${inwardPrefix}:`)) && row.itemId === purchaseId && row.movement === "IN") ||
+    (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchaseId}:`) && row.itemId === purchaseId && row.movement === "OUT"));
   const nextJournal = [...journal];
   const nextMovements = [...movements];
   let journalReversed = false;
@@ -236,8 +238,9 @@ export function replaceGeneralPurchasePostings(storage: Storage, purchase: Gener
     (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.type === "PURCHASE_RETURN") ||
     (row.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchase.id}:`) && row.type === "PURCHASE_PAYMENT") ||
     (row.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchase.id}:`) && row.type === "PURCHASE_ADVANCE_ADJUSTMENT"));
-  const stock = movements.filter(row => (row.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchase.id}`) && row.movement === "IN") ||
-    (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.movement === "OUT"));
+  const inwardPrefix = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
+  const stock = movements.filter(row => ((row.sourceId === inwardPrefix || row.sourceId.startsWith(`${inwardPrefix}:`)) && row.itemId === purchase.id && row.movement === "IN") ||
+    (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.itemId === purchase.id && row.movement === "OUT"));
   const nextJournal = [...journal];
   const nextMovements = [...movements];
   for (const entry of posted) if (!isEffectivelyReversed(nextJournal, entry.id)) nextJournal.push(assignDocumentNumber(storage, reverseJournalEntry(entry), "RV", nextJournal));
