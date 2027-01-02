@@ -1,6 +1,7 @@
 import { Component, Suspense, lazy, useEffect, useRef, useState, type ReactNode } from "react";
 import { Bell, ChevronsLeft, ChevronsRight, Globe2, LogOut, Menu, Search, ShieldCheck, X, CircleHelp, Moon, Sun } from "lucide-react";
 import { copy } from "./copy";
+import { readThemePreference, writeThemePreference } from "./themePreference";
 import { moduleDemo, navGroups, readApprovals, readStoredRowsOrSeed } from "./data";
 import { Toast } from "./components/ui";
 import { SupervisorDashboard, Dashboard } from "./components/Dashboard";
@@ -15,8 +16,8 @@ const PurchaseWorkspace = lazy(() => import("./components/PurchaseWorkspace").th
 import type { Language, Page, Role } from "./types";
 
 function App() {
-  const [theme, setTheme] = useState(() => (localStorage.getItem("stonexa-theme") === "dark" ? "dark" : "light"));
-  useEffect(() => { document.documentElement.dataset.theme = theme; localStorage.setItem("stonexa-theme", theme); }, [theme]);
+  const [theme, setTheme] = useState(readThemePreference);
+  useEffect(() => { document.documentElement.dataset.theme = theme; writeThemePreference(theme); }, [theme]);
   const [session] = useState(() => {
     try {
       const raw = JSON.parse(localStorage.getItem("stonexa-session-v1") ?? "null") as { loggedIn?: unknown; role?: unknown; language?: unknown; page?: unknown } | null;
