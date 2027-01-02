@@ -532,6 +532,31 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     }
     const payment: SupplierPayment = editingOld ? { ...paymentForm, id: editingOld.id, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: editingOld.savedAt } : { ...paymentForm, id: newPaymentIdRef.current || `PAY-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: new Date().toISOString() };
     const creditorName = editingOld?.party?.trim() || (paymentCreditor === "supplier" ? paymentDraft.supplier : (paymentDraft.supplierBill?.transporterName || draftBills(paymentDraft).find(bill => bill.freightMode === "transporter_bill")?.transporterName || ""));
+    if (amount > 100000) {
+      if (editingOld) {
+        setPaymentNotice(hi ? "₹1 लाख से अधिक के मौजूदा भुगतान में बदलाव करने से पहले उसे अलग से reverse करें।" : "Reverse the existing payment separately before revising a payment above ₹1,00,000.");
+        return;
+      }
+      const approvalPayment = { ...payment, party: creditorName, isAdvance: paymentCreditor === "supplier" ? isSupplierAdvance : false };
+      const approvalPayload = {
+        version: 1,
+        purchaseId: paymentEditingId,
+        creditor: paymentCreditor,
+        party: creditorName,
+        description: `Block purchase payment ${payment.id}${reference ? " " + reference : ""}`,
+        payment: approvalPayment,
+      };
+      if (!createApproval("Payment approval", payment.id, "BLOCK_PURCHASE_PAYMENT:" + JSON.stringify(approvalPayload))) {
+        setPaymentNotice(hi ? "Approval request सेव नहीं हुई। कोई payment या voucher post नहीं हुआ।" : "Approval request could not be saved. No payment or voucher was posted.");
+        return;
+      }
+      logActivity(paymentEditingId, "high-value payment submitted for approval");
+      setEditingPaymentId(null);
+      setPaymentForm(emptyPaymentForm());
+      newPaymentIdRef.current = `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setPaymentNotice(hi ? "भुगतान approval के लिए भेजा गया। मंजूरी से पहले Ledger, Journal या Paid balance में कोई entry नहीं बनेगी।" : "Payment submitted for approval. No Ledger, Journal or paid-balance entry is created until approval.");
+      return;
+    }
     if (editingOld && !reverseVoucher(creditorName, `Block purchase payment ${editingOld.id}`, Number(editingOld.amount) || 0, editingOld.date, editingOld.accountingVoucherId)) { setPaymentNotice(hi ? "पुराने भुगतान का accounting reversal सेव नहीं हुआ। कोई बदलाव नहीं किया गया।" : "Could not save the old payment reversal. No payment changes were made."); return; }
     const voucherId = postVoucher("PY", creditorName, `Block purchase payment ${payment.id}${editingOld ? ` (revision ${Date.now()})` : ""}${reference ? " " + reference : ""}`, amount, paymentForm.mode, paymentForm.date);
     if (!voucherId) {
@@ -542,7 +567,6 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const savedPayment = { ...payment, party: creditorName, isAdvance: paymentCreditor === "supplier" ? (editingOld?.isAdvance ?? isSupplierAdvance) : false, accountingVoucherId: voucherId };
     setDrafts(old => old.map(row => row.id === paymentEditingId ? (paymentCreditor === "supplier" ? { ...row, payments: editingOld ? (row.payments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(row.payments || []), savedPayment] } : { ...row, transporterPayments: editingOld ? (row.transporterPayments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(row.transporterPayments || []), savedPayment] }) : row));
     logActivity(paymentEditingId, `${paymentCreditor} payment recorded`);
-    if (amount > 100000) createApproval("Payment approval", payment.id, `${creditorName} ₹${amount.toFixed(2)}`);
     const nextPaymentDraft: PurchaseDraft = { ...paymentDraft, ...(paymentCreditor === "supplier" ? { payments: editingOld ? (paymentDraft.payments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(paymentDraft.payments || []), savedPayment] } : { transporterPayments: editingOld ? (paymentDraft.transporterPayments || []).map(item => item.id === editingOld.id ? savedPayment : item) : [...(paymentDraft.transporterPayments || []), savedPayment] }) };
     showSubmitSummary(nextPaymentDraft, [`${voucherId} — ${hi ? "भुगतान पोस्ट हुआ" : "payment posted"} ₹${amount.toFixed(2)}${editingOld ? ` (${hi ? "पुराना voucher reverse हुआ" : "previous voucher reversed"})` : ""}`, hi ? "Ledger और Journal अपडेट हुए" : "Ledger and Journal updated"]);
     setEditingPaymentId(null); setPaymentForm(emptyPaymentForm()); newPaymentIdRef.current = `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`; setPaymentNotice(hi ? "भुगतान दर्ज हो गया।" : "Payment recorded. You can record another payment or close.");
