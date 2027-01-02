@@ -149,10 +149,10 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
   const readySlabs = finishedRows.filter(row => ["Available", "Available for Sale"].includes(row[6] ?? "")).length;
   const openOrders = salesRows.filter(row => !["Dispatched", "Delivered", "Cancelled"].includes(row[4] ?? "")).length;
   const stats = [
-    { label: isHindi ? "उपलब्ध ब्लॉक" : "Available Blocks", value: availableBlocks.toLocaleString("en-IN"), unit: isHindi ? "ब्लॉक" : "blocks", tone: "blue", icon: Blocks, spark: "M0 48 C24 46 29 39 45 42 S73 24 85 27 S104 8 120 5" },
-    { label: isHindi ? "उत्पादित स्लैब" : "Produced Slabs", value: producedSlabs.toLocaleString("en-IN"), unit: isHindi ? "स्लैब" : "slabs", tone: "green", icon: Boxes, spark: "M0 44 C30 42 45 36 65 34 S100 20 120 16" },
-    { label: isHindi ? "बिक्री योग्य स्लैब" : "Saleable Slabs", value: readySlabs.toLocaleString("en-IN"), unit: isHindi ? "स्लैब" : "slabs", tone: "orange", icon: Warehouse, spark: "M0 40 C25 30 40 44 60 34 S95 18 120 22" },
-    { label: isHindi ? "खुले ऑर्डर" : "Open Orders", value: openOrders.toLocaleString("en-IN"), unit: "", tone: "purple", icon: ClipboardList, spark: "M0 14 C30 20 50 26 70 32 S100 44 120 48" }
+    { label: isHindi ? "उपलब्ध ब्लॉक" : "Available Blocks", value: availableBlocks.toLocaleString("en-IN"), unit: isHindi ? "ब्लॉक" : "blocks", tone: "blue", icon: Blocks },
+    { label: isHindi ? "उत्पादित स्लैब" : "Produced Slabs", value: producedSlabs.toLocaleString("en-IN"), unit: isHindi ? "स्लैब" : "slabs", tone: "green", icon: Boxes },
+    { label: isHindi ? "बिक्री योग्य स्लैब" : "Saleable Slabs", value: readySlabs.toLocaleString("en-IN"), unit: isHindi ? "स्लैब" : "slabs", tone: "orange", icon: Warehouse },
+    { label: isHindi ? "खुले ऑर्डर" : "Open Orders", value: openOrders.toLocaleString("en-IN"), unit: "", tone: "purple", icon: ClipboardList }
   ];
   const batches = [
     ["CUT-2026-0158","BLK-1047","Multi Blade Cutter","620.50 sq.ft","Completed","Dec 28, 2026"],
@@ -198,7 +198,7 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
       {stats.map((item,idx)=>{const Icon=item.icon;return <div className={`ref-kpi ${item.tone}`} key={idx}>
         <div className="ref-kpi-icon"><Icon size={30}/></div>
         <div className="ref-kpi-content"><span>{item.label}</span><strong>{item.value} <small>{item.unit}</small></strong><p className="dashboard-kpi-source"><em>{isHindi ? "उपलब्ध ब्राउज़र रिकॉर्ड" : "From available browser records"}</em></p></div>
-        <svg className="kpi-spark" viewBox="0 0 120 55" preserveAspectRatio="none"><path d={`${item.spark} L120 55 L0 55Z`}/><path d={item.spark} /></svg>
+        
       </div>})}
     </div>
     <TodayCards language={language} onOpenModule={onOpenModule}/><IntelPanel language={language}/><ApprovalPanel role={role} language={language}/>
