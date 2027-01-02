@@ -110,6 +110,45 @@ describe("production approval inventory handoff", () => {
     expect(job.slabs).toHaveLength(1);
   });
 
+  it("updates the production job and block-yard reservation together", async () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-REOPEN-2", completed: true, paused: true, slabs: [{ code: "SLB-KEEP" }] }));
+    s.setItem("stonexa-module-blockYard-v1", JSON.stringify([
+      ["BLK-REOPEN-2", "Black Galaxy", "Quarry", "10", "Available", "Other"],
+      ["BLK-OTHER", "White", "Quarry", "8", "Available"],
+    ]));
+    const { reopenRejectedProductionJob } = await import("./productionCompletion");
+    reopenRejectedProductionJob(s, "BLK-REOPEN-2");
+    const job = JSON.parse(s.getItem("stonexa-production-job-v1") ?? "{}") as { completed: boolean; paused: boolean; slabs: unknown[] };
+    const yard = JSON.parse(s.getItem("stonexa-module-blockYard-v1") ?? "[]") as string[][];
+    expect(job.completed).toBe(false);
+    expect(job.paused).toBe(false);
+    expect(job.slabs).toHaveLength(1);
+    expect(yard[0][4]).toBe("Reserved");
+    expect(yard[1][4]).toBe("Available");
+  });
+
+  it("does not reopen a job when block-yard data is corrupt", async () => {
+    const s = storage();
+    const originalJob = JSON.stringify({ blockCode: "BLK-REOPEN-3", completed: true, paused: true, slabs: [{ code: "SLB-KEEP" }] });
+    s.setItem("stonexa-production-job-v1", originalJob);
+    s.setItem("stonexa-module-blockYard-v1", "{broken-json");
+    const { reopenRejectedProductionJob } = await import("./productionCompletion");
+    expect(() => reopenRejectedProductionJob(s, "BLK-REOPEN-3")).toThrow(/Block-yard data is unreadable/);
+    expect(s.getItem("stonexa-production-job-v1")).toBe(originalJob);
+    expect(s.getItem("stonexa-module-blockYard-v1")).toBe("{broken-json");
+  });
+
+  it("does not reopen a job when block-yard rows have an invalid shape", async () => {
+    const s = storage();
+    const originalJob = JSON.stringify({ blockCode: "BLK-REOPEN-4", completed: true, paused: true });
+    s.setItem("stonexa-production-job-v1", originalJob);
+    s.setItem("stonexa-module-blockYard-v1", JSON.stringify([["BLK-REOPEN-4", 12]]));
+    const { reopenRejectedProductionJob } = await import("./productionCompletion");
+    expect(() => reopenRejectedProductionJob(s, "BLK-REOPEN-4")).toThrow(/Block-yard data is invalid/);
+    expect(s.getItem("stonexa-production-job-v1")).toBe(originalJob);
+  });
+
   it("fails closed if the saved job does not match the approval", async () => {
     const s = storage();
     s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-OTHER", slabs: [] }));
