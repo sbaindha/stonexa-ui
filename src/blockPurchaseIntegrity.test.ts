@@ -71,7 +71,7 @@ describe("stored Block Purchase trip and supplier note integrity", () => {
     expect(isValidStoredPurchaseTrip({ ...trip, freight: "-500" })).toBe(false);
     expect(isValidStoredPurchaseTrip({ ...trip, grossWeightTon: "NaN" })).toBe(false);
     expect(isValidStoredPurchaseTrip({ ...trip, date: "2027-02-30" })).toBe(false);
-    expect(isValidStoredPurchaseTrip({ ...trip, blockIds: ["B1", "B1"] })).toBe(false);
+    expect(isValidStoredPurchaseTrip({ ...trip, blockIds: ["B1", "b1"] })).toBe(false);
   });
   it("rejects supplier notes with invalid dates, amounts or missing reasons", () => {
     const note = { id: "NOTE-1", kind: "CREDIT", number: "CN-1", date: "2027-01-02", amount: "500", reason: "Rate difference" };
