@@ -15,9 +15,9 @@ type PurchaseRow = GeneralPurchasePosting & { gstMode?: "rate" | "manual"; gstRa
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
 
-export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames = [], language, role, version }: { purchases: PurchaseRow[]; suppliers?: string[]; language: Language; role: Role; version: number }) {
+export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames = [], language, role }: { purchases: PurchaseRow[]; suppliers?: string[]; language: Language; role: Role }) {
   const hi = language === "hi", editable = canDo(role, "purchase", "add"), canReverse = canDo(role, "purchase", "delete");
-  const [refresh, setRefresh] = useState(0), [activeId, setActiveId] = useState("");
+  const [, setRefresh] = useState(0), [activeId, setActiveId] = useState("");
   const [date, setDate] = useState(today), [amount, setAmount] = useState("");
   const [mode, setMode] = useState<GeneralPurchasePaymentMode>("Bank"), [reference, setReference] = useState("");
   const [notice, setNotice] = useState(""), [saving, setSaving] = useState(false);
