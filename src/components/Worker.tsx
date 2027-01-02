@@ -22,6 +22,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
   const polishingRows = readStoredRowsOrSeed("stonexa-module-polishing-v1", (moduleDemo.polishing?.rows ?? []).map(row => [...row]));
   const qualityRows = readStoredRowsOrSeed("stonexa-module-quality-v1", (moduleDemo.quality?.rows ?? []).map(row => [...row]));
   const slabRows = readStoredRowsOrSeed("stonexa-module-slabInventory-v1", (moduleDemo.slabInventory?.rows ?? []).map(row => [...row]));
+  const blockRows = readStoredRowsOrSeed("stonexa-module-blockYard-v1", (moduleDemo.blockYard?.rows ?? []).map(row => [...row]));
   const productionTasks = productionRows.filter(row => !["Completed", "Complete"].includes(row[7] ?? "")).map(row => ({id:row[0] ?? "—",title:t.cutting,detail:`${row[2] ?? "—"} · ${row[3] ?? "—"}`,status:row[7] || (isHindi ? "निर्धारित" : "Scheduled"),page:"production" as Page,done:false}));
   const polishingTasks = polishingRows.filter(row => ["Pending","In Progress","Running","Rework Required"].includes(row[5] ?? "")).map(row => ({id:row[0] ?? "—",title:t.polishing,detail:`${row[1] ?? "—"} · ${row[3] ?? "—"}`,status:row[5] ?? "Pending",page:"polishing" as Page,done:false}));
   const qcTasks = qualityRows.filter(row => ["Pending","Rework"].includes(row[4] ?? "")).map(row => ({id:row[0] ?? "—",title:t.quality,detail:`${row[1] ?? "—"} · ${row[2] ?? "—"}`,status:row[4] ?? "Pending",page:"quality" as Page,done:false}));
@@ -34,7 +35,7 @@ export function WorkerHome({t,onOpenTask,onOpenModule,language,role}:{t:T;onOpen
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [modal]);
-  const knownCodes: [string, string][] = [...productionRows.map(row=>[row[0] ?? "",t.cutting] as [string,string]),...polishingRows.map(row=>[row[0] ?? "",t.polishing] as [string,string]),...qualityRows.map(row=>[row[0] ?? "",t.quality] as [string,string]),...slabRows.map(row=>[row[0] ?? "",t.slabInventory] as [string,string])];
+  const knownCodes: [string, string][] = [...blockRows.map(row=>[row[0] ?? "",t.blockYard] as [string,string]),...productionRows.map(row=>[row[0] ?? "",t.cutting] as [string,string]),...polishingRows.map(row=>[row[0] ?? "",t.polishing] as [string,string]),...qualityRows.map(row=>[row[0] ?? "",t.quality] as [string,string]),...slabRows.map(row=>[row[0] ?? "",t.slabInventory] as [string,string])];
   const checkScan = () => {
     const code = scanCode.trim().toUpperCase();
     const slabRow = code.startsWith("SLB-") ? slabRows.find(row => row[0] === code) : undefined;
