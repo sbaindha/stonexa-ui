@@ -4208,3 +4208,19 @@ html[data-theme="dark"] .today-card span,
 html[data-theme="dark"] .today-card small { color: #aebbd0; }
 html[data-theme="dark"] .module-table-wrap,
 html[data-theme="dark"] .general-purchase-table-wrap { border-color: #263144; }
+
+.dashboard-demo-note {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border: 1px solid #d7e4f5;
+  border-radius: 9px;
+  background: #f3f7fd;
+  color: #52657e;
+  font-size: 12px;
+  line-height: 1.5;
+}
+html[data-theme="dark"] .dashboard-demo-note {
+  border-color: #34445c;
+  background: #1a2636;
+  color: #b8c8dc;
+}
