@@ -109,7 +109,7 @@ export function isValidStoredSupplierAdjustmentNote(value: unknown): boolean {
   const optionalText = (v: unknown) => v === undefined || typeof v === "string";
   return typeof row.id === "string" && row.id.trim() !== ""
     && (row.kind === "DEBIT" || row.kind === "CREDIT")
-    && typeof row.number === "string"
+    && typeof row.number === "string" && row.number.trim() !== ""
     && typeof row.date === "string" && isValidDateOnly(row.date) && !isFutureDate(row.date)
     && Number.isFinite(amount) && amount > 0 && amount <= 100000000
     && typeof row.reason === "string" && row.reason.trim() !== ""
