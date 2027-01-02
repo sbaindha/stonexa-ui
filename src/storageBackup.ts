@@ -95,6 +95,9 @@ function isValidBlockPurchaseDrafts(value: unknown): boolean {
   const purchaseIds = new Set<string>();
   const permanentBlockIds = new Set<string>();
   const paymentReferences = new Set<string>();
+  const supplierInvoices = new Set<string>();
+  const transporterBills = new Set<string>();
+  const supplierNotes = new Set<string>();
   return value.every(candidate => {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
     const row = candidate as Record<string, unknown>;
@@ -143,6 +146,29 @@ function isValidBlockPurchaseDrafts(value: unknown): boolean {
       || !optionalArray("trips", isValidStoredPurchaseTrip)
       || !optionalArray("purchaseReturns", isValidStoredPurchaseReturn)
       || !optionalArray("supplierNotes", isValidStoredSupplierAdjustmentNote)) return false;
+
+    const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+    const supplierKey = normalize(row.supplier as string);
+    const bills = Array.isArray(row.supplierBills) && row.supplierBills.length
+      ? row.supplierBills as Array<Record<string, unknown>>
+      : row.supplierBill ? [row.supplierBill as Record<string, unknown>] : [];
+    for (const bill of bills) {
+      const invoiceKey = `${supplierKey}::${normalize(String(bill.invoiceNo))}`;
+      if (supplierInvoices.has(invoiceKey)) return false;
+      supplierInvoices.add(invoiceKey);
+      if (bill.freightMode === "transporter_bill" && Number(bill.freight) > 0) {
+        if (typeof bill.transporterName !== "string" || !bill.transporterName.trim()
+          || typeof bill.transporterBillNo !== "string" || !bill.transporterBillNo.trim()) return false;
+        const transporterKey = `${normalize(bill.transporterName)}::${normalize(bill.transporterBillNo)}`;
+        if (transporterBills.has(transporterKey)) return false;
+        transporterBills.add(transporterKey);
+      }
+    }
+    for (const note of (Array.isArray(row.supplierNotes) ? row.supplierNotes : []) as Array<Record<string, unknown>>) {
+      const noteKey = `${supplierKey}::${String(note.kind)}::${normalize(String(note.number))}`;
+      if (supplierNotes.has(noteKey)) return false;
+      supplierNotes.add(noteKey);
+    }
 
     const blocks = Array.isArray(row.blocks) ? row.blocks as Array<Record<string, unknown>> : [];
     const blocksById = new Map(blocks.map(block => [String(block.id), block]));
