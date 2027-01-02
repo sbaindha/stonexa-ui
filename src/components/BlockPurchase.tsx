@@ -16,7 +16,7 @@ import { calculateAdvanceBalances, hasDuplicateAdvanceAdjustment, isValidAdvance
 import { createBlockPurchaseAdvanceAdjustmentEntry } from "../blockPurchaseAdvanceAccounting";
 import { isValidStoredPurchaseReturn, type GstTreatment, type Phase2VoucherAction, type PurchaseReturn, type PurchaseTrip, type SupplierAdjustmentNote } from "../phase2Purchase";
 import { planPurchaseReturnInventoryMovements } from "../purchaseReturnInventory";
-import { billStatutoryAmounts, billVoucherSignature, billVoucherSpecs, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations } from "../phase2Purchase";
+import { billStatutoryAmounts, billVoucherSignature, billVoucherSpecs, clearDraftBillVoucherReferences, draftBills, phase2Summary, planPhase2Vouchers, setDraftBillVoucherReference, tripAllocations } from "../phase2Purchase";
 import { PurchasePhase2Panel } from "./PurchasePhase2Panel";
 
 type BlockMeasurement = { id: string; supplierMark: string; length: string; width: string; height: string; weightTon: string; quality: string; photoName: string; photoDataUrl: string; notes: string; permanentBlockId?: string; inwardedAt?: string };
@@ -1050,7 +1050,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (!phase2Draft) return;
     const next = rawNext as PurchaseDraft;
     const plan = planPhase2Vouchers(phase2Draft, next);
-    const stamped: PurchaseDraft = { ...next, supplierBills: (next.supplierBills || []).map(bill => ({ ...bill })), purchaseReturns: (next.purchaseReturns || []).map(ret => ({ ...ret })), supplierNotes: (next.supplierNotes || []).map(note => ({ ...note })) };
+    const stamped: PurchaseDraft = { ...next, supplierBills: (next.supplierBills || []).map(bill => ({ ...bill })), ...(next.supplierBill ? { supplierBill: { ...next.supplierBill } } : {}), purchaseReturns: (next.purchaseReturns || []).map(ret => ({ ...ret })), supplierNotes: (next.supplierNotes || []).map(note => ({ ...note })) };
     const executed: Array<{ action: Phase2VoucherAction; voucherId: string }> = [];
     const rollback = () => {
       let restoreFailed = false;
@@ -1070,6 +1070,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
         const restoredDraft: PurchaseDraft = {
           ...phase2Draft,
           supplierBills: (phase2Draft.supplierBills || []).map(bill => ({ ...bill })),
+          ...(phase2Draft.supplierBill ? { supplierBill: { ...phase2Draft.supplierBill } } : {}),
           purchaseReturns: (phase2Draft.purchaseReturns || []).map(ret => ({ ...ret })),
           supplierNotes: (phase2Draft.supplierNotes || []).map(note => ({ ...note })),
         };
@@ -1077,11 +1078,9 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
           const action = item.action;
           if (action.refKey.startsWith("bill:")) {
             const invoiceKey = action.refKey.slice(5);
+            Object.assign(restoredDraft, setDraftBillVoucherReference(restoredDraft, invoiceKey, action.voucherField, item.voucherId));
             const bill = draftBills(restoredDraft).find(row => (row.invoiceNo || "").trim().toLocaleLowerCase() === invoiceKey);
-            if (bill) {
-              bill[action.voucherField] = item.voucherId;
-              bill.voucherSignature = billVoucherSignature(bill, restoredDraft.supplier || "", restoredDraft.id || "");
-            }
+            if (bill) Object.assign(restoredDraft, setDraftBillVoucherReference(restoredDraft, invoiceKey, "voucherSignature", billVoucherSignature(bill, restoredDraft.supplier || "", restoredDraft.id || "")));
           } else if (action.refKey.startsWith("return:")) {
             const ret = (restoredDraft.purchaseReturns || []).find(row => row.id === action.refKey.slice(7));
             if (ret) ret.accountingVoucherId = item.voucherId;
@@ -1105,7 +1104,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
         const vid = postVoucher("JV", action.party, action.description, action.amount, action.mode, date, action.lines);
         if (!vid) { failNotice(rollback()); return; }
         executed.push({ action, voucherId: vid });
-        if (action.refKey.startsWith("bill:")) { const target = (stamped.supplierBills || []).find(bill => (bill.invoiceNo || "").trim().toLocaleLowerCase() === action.refKey.slice(5)); if (target) target[action.voucherField] = vid; }
+        if (action.refKey.startsWith("bill:")) Object.assign(stamped, setDraftBillVoucherReference(stamped, action.refKey.slice(5), action.voucherField, vid));
         else if (action.refKey.startsWith("return:")) { const target = (stamped.purchaseReturns || []).find(ret => ret.id === action.refKey.slice(7)); if (target) target.accountingVoucherId = vid; }
         else if (action.refKey.startsWith("note:")) { const target = (stamped.supplierNotes || []).find(note => note.id === action.refKey.slice(5)); if (target) target.accountingVoucherId = vid; }
       } else {
@@ -1113,8 +1112,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
         if (!rv) { failNotice(rollback()); return; }
         executed.push({ action, voucherId: rv });
         if (action.refKey.startsWith("bill:")) {
-          const target = (stamped.supplierBills || []).find(bill => (bill.invoiceNo || "").trim().toLocaleLowerCase() === action.refKey.slice(5));
-          if (target) { delete target.accountingVoucherId; delete target.transporterVoucherId; delete target.tdsVoucherId; delete target.ownTruckFreightVoucherId; delete target.voucherSignature; }
+          Object.assign(stamped, clearDraftBillVoucherReferences(stamped, action.refKey.slice(5)));
         } else if (action.refKey.startsWith("return:")) {
           const target = (stamped.purchaseReturns || []).find(ret => ret.id === action.refKey.slice(7));
           if (target) delete target.accountingVoucherId;
@@ -1125,10 +1123,13 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       }
     }
     const supplier = (next.supplier || phase2Draft.supplier || "Unknown supplier").trim() || "Unknown supplier";
-    for (const bill of stamped.supplierBills || []) {
+    for (const bill of draftBills(stamped)) {
       const specs = billVoucherSpecs(bill, supplier, next.id || "");
-      if (specs.length && specs.every(spec => bill[spec.voucherField])) bill.voucherSignature = billVoucherSignature(bill, supplier, next.id || "");
+      if (specs.length && specs.every(spec => bill[spec.voucherField])) {
+        Object.assign(stamped, setDraftBillVoucherReference(stamped, bill.invoiceNo || "", "voucherSignature", billVoucherSignature(bill, supplier, next.id || "")));
+      }
     }
+    if (stamped.supplierBills?.length) stamped.supplierBill = { ...stamped.supplierBills[0] };
     const yardRowsNow = readStoredRowsOrSeed("stonexa-module-blockYard-v1", (moduleDemo.blockYard?.rows ?? []).map(r => [...r]));
     const blockByDraftId = new Map((stamped.blocks || []).map(block => [block.id, block.permanentBlockId || block.id]));
     const returnedTonByPerm = new Map<string, number>();

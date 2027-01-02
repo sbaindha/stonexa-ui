@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { billStatutoryAmounts, billVoucherSignature, draftBills, phase2Summary, planPhase2Vouchers, tripAllocations, validatePhase2, type Phase2Bill, type Phase2PurchaseDraft } from "./phase2Purchase";
+import { billStatutoryAmounts, billVoucherSignature, clearDraftBillVoucherReferences, draftBills, phase2Summary, planPhase2Vouchers, setDraftBillVoucherReference, tripAllocations, validatePhase2, type Phase2Bill, type Phase2PurchaseDraft } from "./phase2Purchase";
 import { buildPurchaseReconciliation } from "./purchaseReconciliation";
 import { isValidStoredPurchaseReturn } from "./phase2Purchase";
 import { todayISO } from "./validation";
@@ -409,5 +409,37 @@ describe("planPhase2Vouchers", () => {
     actions.forEach(a => balanced(a.lines));
     const reverses = planPhase2Vouchers({ ...empty(), purchaseReturns: [{ ...ret, accountingVoucherId: "JV-0009" }] }, empty());
     expect(reverses.map(a => [a.kind, a.action, a.existingVoucherId])).toEqual([["return", "reverse", "JV-0009"]]);
+  });
+});
+
+
+describe("supplier bill voucher reference persistence", () => {
+  it("updates and clears voucher references on a legacy single supplier bill", () => {
+    const legacy: Phase2PurchaseDraft = { ...draft(), supplierBills: undefined, supplierBill: { invoiceNo: "INV-LEGACY" } };
+    const posted = setDraftBillVoucherReference(legacy, "inv-legacy", "accountingVoucherId", "JV-LEGACY");
+    expect(posted.supplierBill?.accountingVoucherId).toBe("JV-LEGACY");
+    const cleared = clearDraftBillVoucherReferences(posted, "INV-LEGACY");
+    expect(cleared.supplierBill?.accountingVoucherId).toBeUndefined();
+  });
+
+  it("creates the legacy first-bill alias when only the multi-bill list exists", () => {
+    const multi: Phase2PurchaseDraft = { ...draft(), supplierBills: [{ invoiceNo: "INV-1" }, { invoiceNo: "INV-2" }], supplierBill: undefined };
+    const updated = setDraftBillVoucherReference(multi, "INV-1", "accountingVoucherId", "JV-1");
+    expect(updated.supplierBill?.invoiceNo).toBe("INV-1");
+    expect(updated.supplierBill?.accountingVoucherId).toBe("JV-1");
+  });
+
+  it("updates the matching bill in a multi-bill draft and keeps the first legacy alias synchronized", () => {
+    const multi: Phase2PurchaseDraft = {
+      ...draft(),
+      supplierBills: [{ invoiceNo: "INV-1" }, { invoiceNo: "INV-2" }],
+      supplierBill: { invoiceNo: "INV-1" },
+    };
+    const updated = setDraftBillVoucherReference(multi, "INV-2", "tdsVoucherId", "TDS-2");
+    expect(updated.supplierBills?.[1]?.tdsVoucherId).toBe("TDS-2");
+    expect(updated.supplierBill?.tdsVoucherId).toBeUndefined();
+    const updatedFirst = setDraftBillVoucherReference(updated, "INV-1", "accountingVoucherId", "JV-1");
+    expect(updatedFirst.supplierBill?.accountingVoucherId).toBe("JV-1");
+    expect(updatedFirst.supplierBills?.[0]?.accountingVoucherId).toBe("JV-1");
   });
 });

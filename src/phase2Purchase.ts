@@ -66,6 +66,40 @@ export function draftBills(draft: Phase2PurchaseDraft): Phase2Bill[] {
   return bills.length ? bills : draft.supplierBill ? [draft.supplierBill] : [];
 }
 
+export type Phase2BillVoucherField = "accountingVoucherId" | "transporterVoucherId" | "tdsVoucherId" | "ownTruckFreightVoucherId" | "voucherSignature";
+
+/** Updates voucher references on both the legacy single-bill field and the multi-bill collection. */
+export function setDraftBillVoucherReference(
+  draft: Phase2PurchaseDraft,
+  invoiceNo: string,
+  field: Phase2BillVoucherField,
+  voucherId: string,
+): Phase2PurchaseDraft {
+  const target = key(invoiceNo);
+  const update = (bill: Phase2Bill): Phase2Bill => key(bill.invoiceNo || "") === target ? { ...bill, [field]: voucherId } : bill;
+  const supplierBills = draft.supplierBills?.map(bill => bill ? update(bill) : bill);
+  const supplierBill = supplierBills?.length ? { ...supplierBills[0] } : draft.supplierBill ? update(draft.supplierBill) : draft.supplierBill;
+  return { ...draft, ...(supplierBills !== undefined ? { supplierBills } : {}), ...(supplierBill ? { supplierBill } : {}) };
+}
+
+/** Clears all posted voucher links from a bill in both legacy and multi-bill storage. */
+export function clearDraftBillVoucherReferences(draft: Phase2PurchaseDraft, invoiceNo: string): Phase2PurchaseDraft {
+  const target = key(invoiceNo);
+  const clear = (bill: Phase2Bill): Phase2Bill => {
+    if (key(bill.invoiceNo || "") !== target) return bill;
+    const next = { ...bill };
+    delete next.accountingVoucherId;
+    delete next.transporterVoucherId;
+    delete next.tdsVoucherId;
+    delete next.ownTruckFreightVoucherId;
+    delete next.voucherSignature;
+    return next;
+  };
+  const supplierBills = draft.supplierBills?.map(bill => bill ? clear(bill) : bill);
+  const supplierBill = supplierBills?.length ? { ...supplierBills[0] } : draft.supplierBill ? clear(draft.supplierBill) : draft.supplierBill;
+  return { ...draft, ...(supplierBills !== undefined ? { supplierBills } : {}), ...(supplierBill ? { supplierBill } : {}) };
+}
+
 /** GST applies only to taxable treatment; ITC follows eligibility; TDS is on the taxable base, excluding GST. */
 export function billStatutoryAmounts(bill: Phase2Bill, defaults: StatutoryDefaults = DEFAULT_STATUTORY) {
   const treatment = bill.gstTreatment ?? defaults.gstTreatment ?? "taxable";
