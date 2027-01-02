@@ -31,8 +31,10 @@ export default function DataTable<T>({ columns, rows, rowKey, cell, actions, act
       <div className="module-table-wrap">
         <table className="module-table dt">
           <thead><tr>
-            {shown.map(c => <th key={c.key} scope="col" aria-sort={sortColumn === c.i ? (sortDirection === 1 ? "ascending" : "descending") : "none"}>
-              <button type="button" className="table-sort-button" title={sortTitle} onClick={() => onSort?.(c.i)}>{c.label}{sortColumn === c.i ? (sortDirection === 1 ? " ▲" : " ▼") : ""}</button>
+            {shown.map(c => <th key={c.key} scope="col" aria-sort={onSort && sortColumn === c.i ? (sortDirection === 1 ? "ascending" : "descending") : undefined}>
+              {onSort
+                ? <button type="button" className="table-sort-button" title={sortTitle ?? `Sort by ${c.label}`} aria-label={sortTitle ?? `Sort by ${c.label}`} onClick={() => onSort(c.i)}>{c.label}{sortColumn === c.i ? (sortDirection === 1 ? " ▲" : " ▼") : ""}</button>
+                : <span className="table-heading-label">{c.label}</span>}
             </th>)}
             {actions && <th scope="col">{actionsLabel}</th>}
           </tr></thead>
