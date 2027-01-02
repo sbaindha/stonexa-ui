@@ -44,6 +44,22 @@ describe("Accounting local storage integrity", () => {
     }
   });
 
+  it("rejects duplicate journal IDs and dangling reversal references", () => {
+    expect(hasCorruptFinanceStorage(JSON.stringify([validJournalEntry, { ...validJournalEntry, sourceId: "PUR-2" }]), "journal")).toBe(true);
+    expect(hasCorruptFinanceStorage(JSON.stringify([{ ...validJournalEntry, reverses: "MISSING" }]), "journal")).toBe(true);
+  });
+
+  it("rejects cyclic journal reversal chains but accepts a valid reversal-of-reversal chain", () => {
+    const original = { ...validJournalEntry, id: "J-ORIGINAL" };
+    const reversal = { ...validJournalEntry, id: "J-REVERSAL", sourceId: "PUR-1:REV", type: "REVERSAL", reverses: "J-ORIGINAL" };
+    const secondReversal = { ...validJournalEntry, id: "J-REVERSAL-2", sourceId: "PUR-1:REV:2", type: "REVERSAL", reverses: "J-REVERSAL" };
+    expect(hasCorruptFinanceStorage(JSON.stringify([original, reversal, secondReversal]), "journal")).toBe(false);
+    expect(hasCorruptFinanceStorage(JSON.stringify([
+      { ...original, reverses: "J-REVERSAL" },
+      reversal,
+    ]), "journal")).toBe(true);
+  });
+
   it("rejects approval rows missing required fields instead of treating them as an empty list", () => {
     expect(hasCorruptFinanceStorage(JSON.stringify([{ id: "APR-1", type: "Payment approval", entity: "PV-1", status: "Pending" }]), "approvals")).toBe(true);
     expect(hasCorruptFinanceStorage(JSON.stringify([{ id: "APR-1", type: "Payment approval", entity: "PV-1", detail: "₹ 2,00,000", status: "Pending", at: "2027-01-02T00:00:00.000Z" }]), "approvals")).toBe(false);

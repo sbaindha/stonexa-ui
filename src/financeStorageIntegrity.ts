@@ -36,12 +36,45 @@ function validJournalEntry(value: unknown): boolean {
   return debit > 0 && Math.abs(Math.round((debit - credit) * 100) / 100) === 0;
 }
 
+function hasCorruptJournalLedger(value: unknown[]): boolean {
+  if (value.some(row => !validJournalEntry(row))) return true;
+  const ids = new Set<string>();
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const entry of value) {
+    if (!isRecord(entry) || typeof entry.id !== "string") return true;
+    if (ids.has(entry.id)) return true;
+    ids.add(entry.id);
+    byId.set(entry.id, entry);
+  }
+  for (const entry of value) {
+    if (!isRecord(entry) || entry.reverses === undefined) continue;
+    if (typeof entry.reverses !== "string" || !byId.has(entry.reverses) || entry.reverses === entry.id) return true;
+  }
+
+  // Reversal-of-reversal is valid, but a cycle makes the effective state ambiguous.
+  const visiting = new Set<string>();
+  const visited = new Set<string>();
+  const hasCycle = (id: string): boolean => {
+    if (visiting.has(id)) return true;
+    if (visited.has(id)) return false;
+    visiting.add(id);
+    for (const entry of value) {
+      if (isRecord(entry) && entry.reverses === id && typeof entry.id === "string" && hasCycle(entry.id)) return true;
+    }
+    visiting.delete(id);
+    visited.add(id);
+    return false;
+  };
+  for (const id of ids) if (hasCycle(id)) return true;
+  return false;
+}
+
 export function hasCorruptFinanceStorage(raw: string | null, kind: FinanceStorageKind): boolean {
   if (raw === null) return false;
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return true; }
   if (!Array.isArray(value)) return true;
-  if (kind === "journal") return value.some(row => !validJournalEntry(row));
+  if (kind === "journal") return hasCorruptJournalLedger(value);
   if (kind === "accounts") {
     return value.some(row => !isRecord(row) ||
       typeof row.code !== "string" || !row.code.trim() ||
