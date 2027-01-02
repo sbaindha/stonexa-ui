@@ -64,6 +64,11 @@ describe("Block Purchase calculations", () => {
       [{ taxableAfterDiscount: 1000 }],
       { B1: 500 },
     ).valid).toBe(false);
+    expect(allocatePurchaseLandedCosts(
+      [{ id: " B1 ", weightTon: 10 }],
+      [{ taxableAfterDiscount: 1000 }],
+      { B1: 500 },
+    ).valid).toBe(false);
   });
   it("derives the block-wise display rate from a manually entered GST amount", () => {
     expect(effectiveGstRateFromAmount(100000, 12345)).toBe(12.345);
