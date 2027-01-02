@@ -5,7 +5,7 @@ export function parseMasterRecords<T extends MasterRecordLike, K extends string>
   seeds: Record<K, T[]>,
 ): { records: Record<K, T[]>; corrupt: boolean } {
   const fallback = () => Object.fromEntries(
-    Object.entries(seeds).map(([key, rows]) => [key, [...rows]]),
+    Object.entries(seeds).map(([key, rows]) => [key, [...(rows as T[])]]),
   ) as Record<K, T[]>;
   if (raw === null) return { records: fallback(), corrupt: false };
   try {
