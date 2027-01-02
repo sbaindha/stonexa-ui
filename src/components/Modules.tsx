@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Activity, Check, Eye, Factory, Search, X, Pencil, Trash2,Clock,CheckCircle2,Boxes,ClipboardList } from "lucide-react";
 import type { Language, Page, Role } from "../types";
 import type { T } from "../copy";
-import { BlockPurchaseWorkspace } from "./BlockPurchase";
+import { PurchaseWorkspace } from "./PurchaseWorkspace";
 import Modal from "./Modal";
 import { PageHeading, StatCard, GraniteSwatch,EmptyState,KanbanBoard,showToast } from "./ui";
 import { isBlank, hasDuplicateValue, isParseableDate, isValidMoney, isPercent, flagInvalid, fieldAt } from "../validation";
@@ -647,7 +647,7 @@ export function ModuleWorkspace({t,page,role,language}:{t:T;page:Page;role:Role;
   };
   const removeRow = (idx:number) => { if (storageWarning || storageConflict) { setNotice(isHindi ? "Storage recovery या दूसरे tab का conflict बाकी है। अभी record delete नहीं कर सकते।" : "Storage recovery or a change from another tab is pending. Records cannot be deleted yet."); setConfirmRow(null); return; } if (!canDo(role, page, "delete")) { setNotice(isHindi ? "इस रिकॉर्ड को हटाने की अनुमति नहीं है।" : "This record cannot be deleted with the current permissions."); setConfirmRow(null); return; } const target = localRows[idx] ?? []; if (isDownstreamLockedRecord(page, target)) { setNotice(isHindi ? "यह रिकॉर्ड Stock/Accounting पर असर डाल चुका है; इसे सीधे delete नहीं कर सकते। Reversal/return प्रक्रिया अपनाएँ।" : "This record already affects stock or accounting and cannot be deleted directly. Use a reversal/return process."); setConfirmRow(null); return; } logActivity(localRows[idx]?.[0] || page, "deleted"); setLocalRows(old => old.filter((_,i) => i !== idx)); setPageNum(current => Math.max(1, Math.min(current, Math.ceil(Math.max(0, indexed.length - 1) / pageSize) || 1))); setConfirmRow(null); setNotice(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); showToast(isHindi ? "रिकॉर्ड हटा दिया गया।" : "Record deleted."); };
   
-  if (page === "purchase") return <BlockPurchaseWorkspace language={language} role={role} />;
+  if (page === "purchase") return <PurchaseWorkspace language={language} role={role} />;
   if (page === "ledger" || page === "supplierBills") return <CreditorLedger language={language} />;
   if (page === "auditLog") return <AuditTrail language={language} />;
 
