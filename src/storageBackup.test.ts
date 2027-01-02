@@ -190,6 +190,35 @@ describe("backup validation for Block Purchase and master records", () => {
     expect(storage.getItem("stonexa-block-purchase-drafts-v1")).toBe("[]");
   });
 
+  it("restores Block Purchase drafts containing multiple supplier bills", () => {
+    const storage = new MemoryStorage();
+    const draft = [{
+      id: "PUR-3", date: "2026-12-30", supplier: "Supplier", granite: "Black",
+      location: "Quarry", rate: "100", negotiatedBy: "", paymentTerms: "Credit",
+      loading: "Supplier", transport: "Factory", notes: "", status: "Draft", blocks: [],
+      supplierBills: [
+        { invoiceNo: "INV-1", billDate: "2026-12-30", taxableAmount: "1000", gstRate: "18", freight: "0", loadingExpense: "0", royalty: "0", otherExpense: "0", notes: "" },
+        { invoiceNo: "INV-2", billDate: "2026-12-30", taxableAmount: "2000", gstRate: "18", freight: "0", loadingExpense: "0", royalty: "0", otherExpense: "0", notes: "" },
+      ],
+    }];
+    const result = restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(draft) }), storage);
+    expect(result.ok).toBe(true);
+    expect(JSON.parse(storage.getItem("stonexa-block-purchase-drafts-v1") || "[]")[0].supplierBills).toHaveLength(2);
+  });
+
+  it("rejects duplicate supplier invoice numbers in a multi-bill purchase", () => {
+    const storage = new MemoryStorage();
+    const bill = { invoiceNo: "INV-DUP", billDate: "2026-12-30", taxableAmount: "1000", gstRate: "18", freight: "0", loadingExpense: "0", royalty: "0", otherExpense: "0", notes: "" };
+    const draft = [{
+      id: "PUR-4", date: "2026-12-30", supplier: "Supplier", granite: "Black",
+      location: "Quarry", rate: "100", negotiatedBy: "", paymentTerms: "Credit",
+      loading: "Supplier", transport: "Factory", notes: "", status: "Draft", blocks: [],
+      supplierBills: [bill, { ...bill }],
+    }];
+    const result = restoreLocalBackup(wrap({ "stonexa-block-purchase-drafts-v1": JSON.stringify(draft) }), storage);
+    expect(result.ok).toBe(false);
+  });
+
   it("accepts a structurally valid Block Purchase draft", () => {
     const storage = new MemoryStorage();
     const draft = [{
