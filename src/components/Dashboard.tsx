@@ -3,7 +3,7 @@ import { ArrowUpRight, Blocks, Boxes, Check, CalendarDays, ClipboardCheck, Clipb
 import type { Language, Role } from "../types";
 import type { T } from "../copy";
 import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, setApprovalStatus, TREND_TARGET, moduleDemo, masterConfig } from "../data";
-import { PageHeading, StatCard, GraniteSwatch } from "./ui";
+import { PageHeading, StatCard } from "./ui";
 import { phase2Summary } from "../phase2Purchase";
 import { decideProductionCompletionApproval } from "../productionCompletion";
 import { decideStockAdjustment, decideStockTransfer } from "../erpTransactions";
