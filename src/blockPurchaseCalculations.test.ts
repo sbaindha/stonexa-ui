@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, supplierOutstanding, truckWeighment, accountingVoucherRow, transportAmount, allocatePurchaseLandedCosts, effectiveGstRateFromAmount } from "./blockPurchaseCalculations";
+import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, supplierOutstanding, truckWeighment, accountingVoucherRow, transportAmount, allocatePurchaseLandedCosts, effectiveGstRateFromAmount, flatBlockPurchaseSharedExpenses } from "./blockPurchaseCalculations";
 
 describe("Block Purchase calculations", () => {
   it("values block purchase by TON multiplied by negotiated rate", () => {
@@ -90,6 +90,11 @@ describe("Block Purchase calculations", () => {
     expect(effectiveGstRateFromAmount(0, 100)).toBe(0);
     expect(effectiveGstRateFromAmount(100000, -1)).toBe(0);
   });
+  it("includes flat manual freight and royalty in block landed-cost allocation without double-counting rate-based charges", () => {
+    expect(flatBlockPurchaseSharedExpenses({ freightAmount: 500, freightRate: 0, royaltyAmount: 200, royaltyRate: 0, loadingExpense: 100, otherExpense: 50, ownTruckFreight: 300 })).toBe(1150);
+    expect(flatBlockPurchaseSharedExpenses({ freightAmount: 5000, freightRate: 250, royaltyAmount: 2000, royaltyRate: 100, loadingExpense: 100, otherExpense: 50, ownTruckFreight: 300 })).toBe(450);
+  });
+
   it("calculates GST and separate additional expenses", () => {
     expect(supplierBillAmounts({ taxableAmount: 100000, gstRate: 18, freight: 2000, loadingExpense: 500, royalty: 1000, otherExpense: 250 }))
       .toEqual({ taxable: 100000, gst: 18000, invoiceTotal: 118000, expenses: 3750, landedTotal: 103750 });
