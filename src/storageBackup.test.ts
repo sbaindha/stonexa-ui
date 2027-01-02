@@ -159,6 +159,26 @@ describe('backup integrity metadata', () => {
 });
 
 
+describe("Block Purchase backup payment reference integrity", () => {
+  it("rejects duplicate payment references across different purchases", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-block-purchase-drafts-v1", JSON.stringify([]));
+    const base = (id: string) => ({
+      id, date: "2026-12-30", supplier: "Supplier", granite: "Black",
+      location: "Quarry", rate: "100", negotiatedBy: "", paymentTerms: "Credit",
+      loading: "Supplier", transport: "Factory", notes: "", status: "Draft", blocks: [],
+    });
+    const payment = (id: string) => ({ id, date: "2026-12-30", amount: "100", mode: "Bank Transfer", reference: "UTR-DUP-1", notes: "", savedAt: "2026-12-30T10:00:00.000Z" });
+    const drafts = [{ ...base("PUR-A"), payments: [payment("PAY-A")] }, { ...base("PUR-B"), transporterPayments: [payment("PAY-B")] }];
+    const result = restoreLocalBackup(JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2026-12-30",
+      data: { "stonexa-block-purchase-drafts-v1": JSON.stringify(drafts) },
+    }), storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-block-purchase-drafts-v1")).toBe("[]");
+  });
+});
+
 describe("backup validation for Block Purchase and master records", () => {
   const wrap = (data: Record<string, string>) => JSON.stringify({
     format: "stonexa-local-backup", version: 1, exportedAt: "2026-12-30", data,
