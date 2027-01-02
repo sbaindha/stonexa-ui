@@ -50,12 +50,24 @@ describe("purchase bill and creditor reconciliation", () => {
       payments: [{ amount: "400", isAdvance: true }, { amount: "100", isAdvance: false }],
       advanceAdjustments: [{ amount: "200" }],
     }]);
-    expect(row.supplierPaid).toBe(500);
-    expect(row.supplierOutstanding).toBe(500);
+    expect(row.supplierPaid).toBe(300);
+    expect(row.supplierOutstanding).toBe(700);
     expect(row.advanceReceived).toBe(400);
     expect(row.advanceAdjusted).toBe(200);
     expect(row.advanceAvailable).toBe(200);
     expect(row.advanceAdjustableNow).toBe(200);
+  });
+  it("does not treat an unallocated supplier advance as payment against the bill", () => {
+    const [row] = buildPurchaseReconciliation([{
+      status: "Inwarded", supplier: "ABC",
+      supplierBill: { invoiceNo: "ADV-2", taxableAmount: "1000", gstRate: "0", freight: "0", freightMode: "purchase_bill" },
+      payments: [{ amount: "400", isAdvance: true }, { amount: "100", isAdvance: false }],
+    }]);
+    expect(row.supplierPaid).toBe(100);
+    expect(row.supplierOutstanding).toBe(900);
+    expect(row.advanceReceived).toBe(400);
+    expect(row.advanceAdjusted).toBe(0);
+    expect(row.advanceAvailable).toBe(400);
   });
   it("ignores draft purchases and inwarded rows without bills", () => {
     expect(buildPurchaseReconciliation([{ status: "Draft", supplierBill: { invoiceNo: "X" } }, { status: "Inwarded" }])).toHaveLength(0);
