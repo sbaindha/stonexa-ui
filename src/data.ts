@@ -58,7 +58,7 @@ export const navGroups: NavGroup[] = [
     { id: "chartOfAccounts", icon: Calculator, label: "chartOfAccounts", roles: ["owner"] },
     { id: "journal", icon: ScrollText, label: "journal", roles: ["owner"] },
     { id: "paymentVoucher", icon: Wallet, label: "paymentVoucher", roles: ["owner"] },
-    { id: "approvals", icon: ShieldCheck, label: "accounting", roles: ["owner"] },
+    { id: "approvals", icon: ShieldCheck, label: "approvals", roles: ["owner"] },
     { id: "receiptVoucher", icon: Receipt, label: "receiptVoucher", roles: ["owner"] },
     { id: "contraVoucher", icon: ArrowLeftRight, label: "contraVoucher", roles: ["owner"] },
     { id: "ledger", icon: Landmark, label: "ledger", roles: ["owner"] },
