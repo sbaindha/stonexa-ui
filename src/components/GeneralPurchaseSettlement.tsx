@@ -6,6 +6,7 @@ import { canDo } from "../data";
 import { readInventoryMovements, readJournal, isEffectivelyReversed } from "../erpTransactions";
 import { buildCsv } from "../csvExport";
 import { hasCorruptFinanceStorage } from "../financeStorageIntegrity";
+import { getBrowserStorage, readBrowserStorageItem } from "../browserStorage";
 import {
   allocateGeneralPurchaseAdvance, generalPurchaseOutstanding, generalPurchaseSupplierAdvanceBalance,
   listGeneralPurchaseAdvances, listGeneralPurchasePayments, postGeneralPurchaseAdvance, postGeneralPurchasePayment, reverseGeneralPurchaseSettlement,
@@ -28,9 +29,10 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const [adjustId, setAdjustId] = useState(""), [adjustAmount, setAdjustAmount] = useState("");
   const [returnId, setReturnId] = useState(""), [returnQuantity, setReturnQuantity] = useState("");
   // Re-read local records on each render so local refresh/version updates are reflected.
-  const journalStorageCorrupt = hasCorruptFinanceStorage(localStorage.getItem("stonexa-accounting-journal-v1"), "journal");
-  const journal = journalStorageCorrupt ? [] : readJournal(localStorage);
-  const movements = readInventoryMovements(localStorage);
+  const storage = getBrowserStorage();
+  const journalStorageCorrupt = hasCorruptFinanceStorage(readBrowserStorageItem("stonexa-accounting-journal-v1", storage ?? undefined), "journal");
+  const journal = journalStorageCorrupt || !storage ? [] : readJournal(storage);
+  const movements = storage ? readInventoryMovements(storage) : [];
   const returns = useMemo(() => journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_RETURN" && !isEffectivelyReversed(journal, entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
   const advances = useMemo(() => listGeneralPurchaseAdvances(journal), [journal]);
