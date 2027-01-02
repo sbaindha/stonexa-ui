@@ -51,7 +51,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const hi = language === "hi";
   const [tab, setTab] = useState<"overview" | "block" | "general">("overview");
   const [generalRows, setGeneralRows] = useState<GeneralPurchase[]>(readGeneralPurchases);
-  const [storageCorrupt, setStorageCorrupt] = useState(isGeneralPurchaseStorageCorrupt);
+  const [storageCorrupt] = useState(isGeneralPurchaseStorageCorrupt);
   const [generalVersion, setGeneralVersion] = useState(0);
   const [form, setForm] = useState<GeneralForm>(emptyForm);
   const [formOpen, setFormOpen] = useState(false);
@@ -124,6 +124,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       <button type="button" role="tab" aria-selected={tab === "general"} className={tab === "general" ? "selected" : ""} onClick={() => {setTab("general");setNotice("");}}><Package size={17}/>{hi ? "General Purchase" : "General Purchase"}</button>
     </div>
     {notice && <div className="purchase-hub-notice" role="status">{notice}</div>}
+    {storageCorrupt && <div className="purchase-hub-notice" role="alert">{hi ? "General Purchase का पुराना browser data corrupt है। Backup restore किए बिना नया रिकॉर्ड सेव नहीं किया जाएगा।" : "Existing General Purchase browser data is corrupted. New records are blocked until a backup is restored."}</div>}
     {tab === "overview" && <div className="purchase-overview" role="tabpanel">
       <div className="purchase-overview-intro"><div><h2>{hi ? "Purchase Overview" : "Purchase Overview"}</h2><p>{hi ? "सभी खरीद का संक्षिप्त सारांश। रिकॉर्ड खोलने के लिए संबंधित सेक्शन चुनें।" : "A summary of purchase activity. Open the relevant section to view or manage records."}</p></div><span><CalendarDays size={15}/>{new Date().toLocaleDateString(hi ? "en-IN" : "en-IN", { day:"2-digit", month:"short", year:"numeric" })}</span></div>
       <div className="purchase-overview-grid">
