@@ -84,6 +84,44 @@ describe("frontend local backup", () => {
     expect(result.ok).toBe(false);
     expect(storage.getItem("stonexa-general-purchases-v1")).toContain("GP-1");
   });
+  it("rejects unbalanced Journal entries before replacing existing data", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-accounting-journal-v1", JSON.stringify([]));
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2027-01-02",
+      data: { "stonexa-accounting-journal-v1": JSON.stringify([{
+        id: "JV-BAD", sourceId: "SRC-1", sourceModule: "accounting", type: "GENERAL",
+        date: "2027-01-02", description: "Unbalanced", createdAt: "2027-01-02T00:00:00.000Z",
+        lines: [{ account: "Cash", debit: 100, credit: 0 }, { account: "Expense", debit: 0, credit: 90 }],
+      }]) },
+    });
+    expect(restoreLocalBackup(backup, storage)).toMatchObject({ ok: false, error: expect.stringMatching(/invalid record structure/i) });
+    expect(storage.getItem("stonexa-accounting-journal-v1")).toBe("[]");
+  });
+  it("rejects invalid inventory movement quantities before replacing existing data", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-inventory-movements-v1", JSON.stringify([]));
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2027-01-02",
+      data: { "stonexa-inventory-movements-v1": JSON.stringify([{
+        id: "MOV-BAD", sourceId: "SRC-1", itemId: "BLK-1", movement: "IN", quantity: -5,
+        unit: "TON", reason: "Invalid receipt", createdAt: "2027-01-02T00:00:00.000Z",
+      }]) },
+    });
+    expect(restoreLocalBackup(backup, storage).ok).toBe(false);
+    expect(storage.getItem("stonexa-inventory-movements-v1")).toBe("[]");
+  });
+  it("rejects malformed module ledger rows before replacing existing data", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-module-ledger-v1", JSON.stringify([["keep"]]));
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2027-01-02",
+      data: { "stonexa-module-ledger-v1": JSON.stringify([["valid"], ["invalid", 42]]) },
+    });
+    expect(restoreLocalBackup(backup, storage).ok).toBe(false);
+    expect(storage.getItem("stonexa-module-ledger-v1")).toContain("keep");
+  });
+
   it("rejects non-list values for known record-list keys", () => {
     const storage = new MemoryStorage();
     const backup = JSON.stringify({
