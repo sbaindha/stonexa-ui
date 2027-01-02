@@ -185,14 +185,14 @@ export function reverseGeneralPurchaseSettlement(storage: Storage, entryId: stri
   }
   if (original.type === "PURCHASE_ADVANCE") {
     const advanceLine = original.lines.find(line => line.account.startsWith("Supplier Advances - "));
-    const normalizedAccount = advanceLine?.account.trim().toLocaleLowerCase().replace(/\s+/g, " ");
-    const hasActiveAllocations = normalizedAccount && rows.some(entry =>
-      entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_ADVANCE_ADJUSTMENT" &&
-      entry.lines.some(line => line.account.trim().toLocaleLowerCase().replace(/\s+/g, " ") === normalizedAccount) &&
-      !rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)
-    );
-    if (hasActiveAllocations) {
-      throw new Error("Reverse active supplier advance allocations before reversing this advance.");
+    const supplier = advanceLine?.account.slice("Supplier Advances - ".length).trim() ?? "";
+    const advanceAmount = advanceLine ? advanceLine.debit - advanceLine.credit : 0;
+    // Supplier advances are pooled by supplier, not earmarked to one bill or advance receipt.
+    // Permit reversal when the remaining pooled balance can absorb the full reversal;
+    // otherwise the supplier advance ledger would become negative.
+    if (!supplier || advanceAmount <= 0 ||
+        generalPurchaseSupplierAdvanceBalance(rows, supplier) + 0.005 < advanceAmount) {
+      throw new Error("Advance has already been used. Reverse active supplier advance allocations or reallocate them before reversing this advance; the remaining supplier balance is insufficient.");
     }
   }
   const reversal = assignDocumentNumber(storage, reverseJournalEntry(original, date), "RV", rows);
