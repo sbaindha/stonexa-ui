@@ -122,7 +122,7 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
   if (date < purchase.date) throw new Error("Return date cannot be before the purchase date.");
   const movements = readInventoryMovements(storage);
   const inwardSource = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
-  const inwardRows = movements.filter(row => row.sourceId.startsWith(inwardSource) && row.itemId === purchase.id && row.movement === "IN" && !movements.some(reversal => reversal.reverses === row.id));
+  const inwardRows = movements.filter(row => row.sourceId.startsWith(inwardSource) && row.itemId === purchase.id && row.movement === "IN" && !isEffectivelyReversed(movements, row.id));
   const receivedBalance = round2(inwardRows.reduce((sum, row) => sum + row.quantity, 0));
   const previousReturns = movements.filter(row => row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.itemId === purchase.id);
   const returnedBalance = round2(previousReturns.reduce((sum, row) => sum + (row.movement === "OUT" ? row.quantity : row.movement === "IN" ? -row.quantity : 0), 0));
