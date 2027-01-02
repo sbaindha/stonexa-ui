@@ -114,6 +114,16 @@ function isStoredNote(value: unknown): value is SupplierAdjustmentNote {
   return isValidStoredSupplierAdjustmentNote(value);
 }
 let droppedDraftCount = 0;
+function keepUniqueSubrecords<T extends { id: string }>(rows: T[] | undefined): T[] | undefined {
+  if (!rows) return undefined;
+  const seen = new Set<string>();
+  return rows.filter(row => {
+    const id = row.id.trim().toLocaleLowerCase();
+    if (!id || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
+}
 function quarantineCorrupt() { try { const raw = localStorage.getItem(KEY); if (raw && !localStorage.getItem(KEY + ".corrupt-backup")) localStorage.setItem(KEY + ".corrupt-backup", raw); } catch { /* ignore */ } if (droppedDraftCount === 0) droppedDraftCount = 1; }
 function readDrafts(): PurchaseDraft[] {
   droppedDraftCount = 0;
@@ -138,9 +148,9 @@ function readDrafts(): PurchaseDraft[] {
       blockKeys.forEach(id => permanentIds.add(id));
       const keptDocuments = Array.isArray(row.documents) ? row.documents.filter(isPurchaseDocument) : [];
       const keptSupplierBills = Array.isArray(row.supplierBills) ? row.supplierBills.filter(isStoredPhase2Bill) : undefined;
-      const keptTrips = Array.isArray(row.trips) ? row.trips.filter(isStoredTrip) : undefined;
-      const keptReturns = Array.isArray(row.purchaseReturns) ? row.purchaseReturns.filter(isStoredReturn) : undefined;
-      const keptNotes = Array.isArray(row.supplierNotes) ? row.supplierNotes.filter(isStoredNote) : undefined;
+      const keptTrips = keepUniqueSubrecords(Array.isArray(row.trips) ? row.trips.filter(isStoredTrip) : undefined);
+      const keptReturns = keepUniqueSubrecords(Array.isArray(row.purchaseReturns) ? row.purchaseReturns.filter(isStoredReturn) : undefined);
+      const keptNotes = keepUniqueSubrecords(Array.isArray(row.supplierNotes) ? row.supplierNotes.filter(isStoredNote) : undefined);
       const rawSubrecords = (Array.isArray(row.documents) ? row.documents.length : 0) + (Array.isArray(row.supplierBills) ? row.supplierBills.length : 0) + (Array.isArray(row.trips) ? row.trips.length : 0) + (Array.isArray(row.purchaseReturns) ? row.purchaseReturns.length : 0) + (Array.isArray(row.supplierNotes) ? row.supplierNotes.length : 0);
       const keptSubrecords = keptDocuments.length + (keptSupplierBills?.length || 0) + (keptTrips?.length || 0) + (keptReturns?.length || 0) + (keptNotes?.length || 0);
       if (rawSubrecords > keptSubrecords) droppedDraftCount += rawSubrecords - keptSubrecords;
