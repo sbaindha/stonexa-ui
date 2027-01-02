@@ -37,7 +37,7 @@ export default function Modal({ title, description, icon, onClose, closeLabel, c
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const initialFocus = dialog.querySelector<HTMLElement>(`[autofocus], ${FOCUSABLE}`);
+    const initialFocus = dialog.querySelector<HTMLElement>("[autofocus]") ?? dialog.querySelector<HTMLElement>(FOCUSABLE);
     (initialFocus ?? dialog).focus();
     return () => {
       document.body.style.overflow = previousOverflow;
