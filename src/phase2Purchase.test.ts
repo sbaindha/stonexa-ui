@@ -156,6 +156,20 @@ describe("Phase 2 complete purchase operations", () => {
     expect(result.trips[0].weightTon).toBe(10);
   });
 
+  it("does not net unallocated supplier advances against the bill and only counts journal-linked allocations", () => {
+    const row = draft();
+    row.payments = [...(row.payments || []), { amount: "1000", isAdvance: true }];
+    row.advanceAdjustments = [{ amount: "800" }];
+    expect(phase2Summary(row).supplierOutstanding).toBe(27600);
+    row.advanceAdjustments = [{ amount: "800", accountingVoucherId: "AADJ-1" }];
+    const summary = phase2Summary(row);
+    expect(summary.supplierAdvancePaid).toBe(1000);
+    expect(summary.advanceAdjusted).toBe(800);
+    expect(summary.supplierAdvanceAvailable).toBe(200);
+    expect(summary.supplierPaid).toBe(5800);
+    expect(summary.supplierOutstanding).toBe(26800);
+  });
+
   it("reduces net payable by returns and credit notes, increases by debit notes", () => {
     const summary = phase2Summary(draft());
     expect(summary.purchaseReturns).toBe(2000);
