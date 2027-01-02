@@ -106,6 +106,7 @@ export function SupervisorDashboard({onOpenWorker,onOpenProduction,onOpenModule,
   const isHindi = language === "hi";
   return <div>
     <PageHeading icon={<ClipboardCheck size={14}/>} eyebrow={isHindi ? "शिफ्ट कंट्रोल" : "SHIFT CONTROL"} title={isHindi ? "सुपरवाइजर डैशबोर्ड" : "Supervisor Dashboard"} subtitle={isHindi ? "आज की शिफ्ट, मशीनों और कर्मचारियों की निगरानी करें।" : "Monitor today's shift, machines and assigned workforce."}><button className="primary-btn" onClick={onOpenProduction}><Play size={16}/>{isHindi ? "प्रोडक्शन खोलें" : "Open production"}</button></PageHeading>
+    <p className="dashboard-demo-note" role="note">{isHindi ? "डेमो डेटा: शिफ्ट, मशीन और कर्मचारी आँकड़े उदाहरण के लिए दिखाए गए हैं।" : "Demo data: shift, machine and workforce figures are illustrative examples."}</p>
     <TodayCards language={language} onOpenModule={onOpenModule}/>
     <div className="stat-grid">
       <StatCard label={isHindi ? "आज के प्रोडक्शन जॉब" : "Today's production jobs"} icon={<ClipboardList size={18}/>} tone="blue" value={12} foot={<><span className="positive">8 {isHindi ? "पूरे" : "completed"}</span><span>· 4 {isHindi ? "बाकी" : "remaining"}</span></>} />
@@ -176,6 +177,7 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
   ];
   const overallPct = Math.round(machines.reduce((s, m) => s + m.pct, 0) / machines.length);
   return <div className="reference-dashboard">
+    <p className="dashboard-demo-note" role="note">{isHindi ? "डेमो डेटा: KPI और ट्रेंड के कुछ आँकड़े उदाहरण के लिए हैं; इन्हें वास्तविक व्यावसायिक रिपोर्ट न मानें।" : "Demo data: some KPI and trend figures are illustrative and should not be treated as live business reporting."}</p>
     <div className="ref-welcome">
       <div><h1>{isHindi ? <>Stonexa ERP में आपका स्वागत है</> : <>Welcome to <span>Stonexa</span> ERP</>}</h1><p>{isHindi ? "आपके स्टोन व्यवसाय के प्रबंधन का संपूर्ण समाधान" : "Your Complete Stone Business Management Solution"}</p></div>
       <button className="ref-date" onClick={() => { const next = !last7; setLast7(next); setPeriod(next ? "7D" : "30D"); setHoverIdx(null); }}><CalendarDays size={17}/> {period === "7D" ? (isHindi ? "पिछले 7 दिन" : "Last 7 days") : periodLabel[period] ?? period} </button>
