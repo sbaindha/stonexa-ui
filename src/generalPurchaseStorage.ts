@@ -34,3 +34,21 @@ export function hasCorruptGeneralPurchaseStorage(raw: string | null): boolean {
     return true;
   }
 }
+
+
+/** Prevents duplicate supplier invoice references while allowing the same number for another supplier. */
+export function hasDuplicateGeneralPurchaseBill(
+  records: Array<{ id: string; supplier: string; billNo: string }>,
+  supplier: string,
+  billNo: string,
+  excludeId = "",
+): boolean {
+  const normalizedSupplier = supplier.trim().toLocaleLowerCase().replace(/\\s+/g, " ");
+  const normalizedBillNo = billNo.trim().toLocaleLowerCase();
+  if (!normalizedSupplier || !normalizedBillNo) return false;
+  return records.some(row =>
+    row.id !== excludeId &&
+    row.supplier.trim().toLocaleLowerCase().replace(/\\s+/g, " ") === normalizedSupplier &&
+    row.billNo.trim().toLocaleLowerCase() === normalizedBillNo
+  );
+}

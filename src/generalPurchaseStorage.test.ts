@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasCorruptGeneralPurchaseStorage, isValidGeneralPurchaseDate, isValidGeneralPurchaseRecord } from "./generalPurchaseStorage";
+import { hasCorruptGeneralPurchaseStorage, hasDuplicateGeneralPurchaseBill, isValidGeneralPurchaseDate, isValidGeneralPurchaseRecord } from "./generalPurchaseStorage";
 
 const valid = {
   id: "GP-1", date: "2027-01-02", supplier: "ABC Stones", billNo: "INV-1",
@@ -38,5 +38,26 @@ describe("General Purchase storage integrity", () => {
     expect(hasCorruptGeneralPurchaseStorage(JSON.stringify([valid]))).toBe(false);
     expect(hasCorruptGeneralPurchaseStorage("{broken")).toBe(true);
     expect(hasCorruptGeneralPurchaseStorage(JSON.stringify({ id: "GP-1" }))).toBe(true);
+  });
+});
+
+
+describe("General Purchase supplier invoice duplicate validation", () => {
+  const records = [
+    { id: "GP-1", supplier: "ABC Stones", billNo: "INV-100" },
+    { id: "GP-2", supplier: "Other Supplier", billNo: "INV-100" },
+  ];
+
+  it("blocks the same invoice number for the same supplier, ignoring case and surrounding whitespace", () => {
+    expect(hasDuplicateGeneralPurchaseBill(records, " abc stones ", " inv-100 ")).toBe(true);
+  });
+
+  it("allows the same invoice number for a different supplier and allows blank invoice numbers", () => {
+    expect(hasDuplicateGeneralPurchaseBill(records, "Another Supplier", "INV-100")).toBe(false);
+    expect(hasDuplicateGeneralPurchaseBill(records, "ABC Stones", " ")).toBe(false);
+  });
+
+  it("excludes the current record while editing", () => {
+    expect(hasDuplicateGeneralPurchaseBill(records, "ABC Stones", "INV-100", "GP-1")).toBe(false);
   });
 });
