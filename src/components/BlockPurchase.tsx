@@ -520,6 +520,8 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     });
     const paymentVids = [...(draft.payments || []), ...(draft.transporterPayments || [])].map(payment => payment.accountingVoucherId).filter(Boolean) as string[];
     if (paymentVids.length) lines.push(hi ? `भुगतान voucher पोस्ट हुए: ${paymentVids.join(", ")}` : `Payment vouchers posted: ${paymentVids.join(", ")}`);
+    const advanceAdjustmentVids = (draft.advanceAdjustments || []).map(adjustment => adjustment.accountingVoucherId).filter(Boolean) as string[];
+    if (advanceAdjustmentVids.length) lines.push(hi ? `Advance adjustment voucher: ${advanceAdjustmentVids.join(", ")}` : `Advance adjustment vouchers: ${advanceAdjustmentVids.join(", ")}`);
     const returnVids = ((draft.purchaseReturns || []) as Array<{ accountingVoucherId?: string }>).map(ret => ret.accountingVoucherId).filter(Boolean) as string[];
     if (returnVids.length) lines.push(hi ? `Purchase return voucher: ${returnVids.join(", ")}` : `Purchase return vouchers: ${returnVids.join(", ")}`);
     const noteVids = ((draft.supplierNotes || []) as Array<{ accountingVoucherId?: string }>).map(note => note.accountingVoucherId).filter(Boolean) as string[];
