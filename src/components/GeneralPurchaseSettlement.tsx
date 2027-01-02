@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import type { Language, Role } from "../types";
-import { generalPurchaseTotalOutstanding, returnGeneralPurchaseStock, type GeneralPurchasePosting } from "../generalPurchaseIntegration";
+import { generalPurchaseTotalOutstanding, returnGeneralPurchaseStock, reverseGeneralPurchaseReturn, type GeneralPurchasePosting } from "../generalPurchaseIntegration";
 import { canDo } from "../data";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
 import { buildCsv } from "../csvExport";
@@ -123,8 +123,11 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     if (!window.confirm(hi ? "इस transaction को reverse करना है? Original entry delete नहीं होगी; reversal audit history में दर्ज होगा।" : "Reverse this transaction? The original entry will remain and the reversal will be added to the audit history.")) return;
     setSaving(true);
     try {
-      const reversal = reverseGeneralPurchaseSettlement(localStorage, entryId, today());
-      setNotice(`Transaction reversed · ${journalNumber(entryId)} · ${reversal.documentNo || "RV"}`);
+      const original = journal.find(entry => entry.id === entryId);
+      const reversalNo = original?.type === "PURCHASE_RETURN"
+        ? reverseGeneralPurchaseReturn(localStorage, entryId, today()).journal.documentNo
+        : reverseGeneralPurchaseSettlement(localStorage, entryId, today()).documentNo;
+      setNotice(`Transaction reversed · ${journalNumber(entryId)} · ${reversalNo || "RV"}`);
       setRefresh(value => value + 1);
     } catch (error) { setNotice(error instanceof Error ? error.message : "Transaction reversal failed."); }
     finally { setSaving(false); }
@@ -210,7 +213,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     <section className="panel module-records stonexa-print-target-history">
       <div className="module-records-head"><div><h2>Complete Purchase Transaction History</h2><p>Original bills, returns, payments, advance adjustments and reversals · {journal.filter(entry=>entry.sourceModule==="general-purchase").length} journal entries</p></div><button type="button" className="secondary-btn" onClick={()=>exportCsv("history")}><Download size={15}/> Export Full History</button><button type="button" className="secondary-btn" onClick={printPurchaseHistory}><Printer size={15}/> Print / PDF</button></div>
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Type</th><th>Journal No.</th><th>Purchase / Source</th><th>Supplier / Account</th><th>Description</th><th>Debit</th><th>Credit</th><th>Action</th></tr></thead><tbody>
-        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);const reversible=["PURCHASE_PAYMENT","PURCHASE_ADVANCE","PURCHASE_ADVANCE_ADJUSTMENT"].includes(entry.type);const reversed=journal.some(row=>row.type==="REVERSAL"&&row.reverses===entry.id);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td><td>{canReverse&&reversible&&!reversed?<button type="button" className="secondary-btn" disabled={saving} onClick={()=>reverseSettlement(entry.id)}>Reverse</button>:reversed?"Reversed":"—"}</td></tr>;})}
+        {journal.filter(entry=>entry.sourceModule==="general-purchase").slice().sort((a,b)=>b.date.localeCompare(a.date)||b.createdAt.localeCompare(a.createdAt)).map(entry=>{const line=accountLine(entry);const reversible=["PURCHASE_PAYMENT","PURCHASE_ADVANCE","PURCHASE_ADVANCE_ADJUSTMENT","PURCHASE_RETURN"].includes(entry.type);const reversed=journal.some(row=>row.type==="REVERSAL"&&row.reverses===entry.id);return <tr key={entry.id}><td>{entry.date}</td><td>{entry.type}</td><td>{journalNumber(entry.id)}</td><td>{purchaseNumberForSource(entry.sourceId)}</td><td>{line?.account??"—"}</td><td>{entry.description}</td><td>{money(line?.debit??0)}</td><td>{money(line?.credit??0)}</td><td>{canReverse&&reversible&&!reversed?<button type="button" className="secondary-btn" disabled={saving} onClick={()=>reverseSettlement(entry.id)}>Reverse</button>:reversed?"Reversed":"—"}</td></tr>;})}
         {!journal.some(entry=>entry.sourceModule==="general-purchase")&&<tr><td colSpan={9} className="module-no-results">No General Purchase history found.</td></tr>}
       </tbody></table></div>
     </section>
