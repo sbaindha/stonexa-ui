@@ -220,9 +220,9 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
   // Machine utilization cannot be calculated from master records alone.
   // Do not present illustrative percentages as operational telemetry.
   return <div className="reference-dashboard">
-    <p className="dashboard-demo-note" role="note">{isHindi ? "जहाँ ब्राउज़र में सेव रिकॉर्ड उपलब्ध नहीं हैं, वहाँ नमूना डेटा दिखाया जाता है। प्रोडक्शन ट्रेंड और मशीन उपयोग के आँकड़े उदाहरण मात्र हैं।" : "Sample data is shown where saved browser records are unavailable. Production trend and machine-utilization figures are illustrative only."}</p>
+    <div className="slab-hero">
     <div className="ref-welcome">
-      <div><h1>{isHindi ? <>Stonexa ERP में आपका स्वागत है</> : <>Welcome to <span>Stonexa</span> ERP</>}</h1><p>{isHindi ? "आपके स्टोन व्यवसाय के प्रबंधन का संपूर्ण समाधान" : "Your Complete Stone Business Management Solution"}</p></div>
+      <div><h1>{isHindi ? <>फ़ैक्ट्री का हाल</> : <>Factory overview</>}</h1><p>{isHindi ? "आपके स्टोन व्यवसाय के प्रबंधन का संपूर्ण समाधान" : "Your Complete Stone Business Management Solution"}</p></div>
       <button className="ref-date" onClick={() => { const next = !last7; setLast7(next); setPeriod(next ? "7D" : "30D"); setHoverIdx(null); }}><CalendarDays size={17}/> {period === "7D" ? (isHindi ? "पिछले 7 दिन" : "Last 7 days") : periodLabel[period] ?? period} </button>
     </div>
     <div className="ref-kpis">
@@ -231,6 +231,8 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
         <div className="ref-kpi-content"><span>{item.label}</span><strong>{item.value} <small>{item.unit}</small></strong><p className="dashboard-kpi-source"><em>{hasSampleDashboardData ? (isHindi ? "ब्राउज़र रिकॉर्ड + नमूना डेटा" : "Browser records + sample data") : (isHindi ? "उपलब्ध ब्राउज़र रिकॉर्ड" : "From available browser records")}</em></p></div>
         
       </div>})}
+    </div>
+      <p className="dashboard-demo-note" role="note">{isHindi ? "जहाँ ब्राउज़र में सेव रिकॉर्ड उपलब्ध नहीं हैं, वहाँ नमूना डेटा दिखाया जाता है। प्रोडक्शन ट्रेंड और मशीन उपयोग के आँकड़े उदाहरण मात्र हैं।" : "Sample data is shown where saved browser records are unavailable. Production trend and machine-utilization figures are illustrative only."}</p>
     </div>
     <TodayCards language={language} onOpenModule={onOpenModule}/><IntelPanel language={language}/><ApprovalPanel role={role} language={language}/>
     <div className="ref-middle-grid">
