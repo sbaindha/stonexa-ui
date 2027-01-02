@@ -10,7 +10,7 @@ const valid = {
 describe("General Purchase storage integrity", () => {
   it("accepts valid rows and legacy rows without optional GST metadata", () => {
     expect(isValidGeneralPurchaseRecord(valid)).toBe(true);
-    const { gstAmount: _gstAmount, gstRate: _gstRate, gstMode: _gstMode, ...legacy } = valid;
+    const legacy = { id: valid.id, date: valid.date, supplier: valid.supplier, billNo: valid.billNo, category: valid.category, item: valid.item, quantity: valid.quantity, unit: valid.unit, rate: valid.rate, total: valid.total };
     expect(isValidGeneralPurchaseRecord(legacy)).toBe(true);
   });
 
