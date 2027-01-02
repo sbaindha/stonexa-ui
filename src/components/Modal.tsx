@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useRef } from "react";
+import type { FormEvent, KeyboardEvent, ReactNode } from "react";
 
 type TrapEvent = { key: string; shiftKey: boolean; preventDefault: () => void; currentTarget: HTMLFormElement };
 
@@ -23,7 +24,59 @@ type ModalProps = {
   onKeyDown?: (e: TrapEvent) => void;
 };
 
+const FOCUSABLE = "a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex='-1'])";
+
 export default function Modal({ title, description, icon, onClose, closeLabel, children, footer, footerNote, headerExtra, onHelp, helpLabel, className, labelledBy, describedBy, ariaLabel, onSubmit, onKeyDown }: ModalProps) {
+  const dialogRef = useRef<HTMLFormElement | HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const initialFocus = dialog.querySelector<HTMLElement>(`[autofocus], ${FOCUSABLE}`);
+    (initialFocus ?? dialog).focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onCloseRef.current();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    if (onKeyDown && event.currentTarget instanceof HTMLFormElement) {
+      onKeyDown(event as unknown as TrapEvent);
+      return;
+    }
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    const focusable = [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      .filter(element => !element.hasAttribute("hidden") && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
+    if (!focusable.length) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
   const shell = (
     <>
       <div className="app-modal-top">
@@ -49,8 +102,8 @@ export default function Modal({ title, description, icon, onClose, closeLabel, c
   return (
     <div className="master-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       {onSubmit
-        ? <form className={cls} {...a11y} tabIndex={-1} onSubmit={onSubmit} onKeyDown={onKeyDown} onInput={e => { const t = e.target as HTMLElement; t.classList?.remove("field-invalid"); t.removeAttribute?.("aria-invalid"); t.style?.removeProperty("border-color"); t.style?.removeProperty("box-shadow"); }}>{shell}</form>
-        : <div className={cls} {...a11y} tabIndex={-1}>{shell}</div>}
+        ? <form ref={dialogRef} className={cls} {...a11y} tabIndex={-1} onSubmit={onSubmit} onKeyDown={handleKeyDown} onInput={e => { const t = e.target as HTMLElement; t.classList?.remove("field-invalid"); t.removeAttribute?.("aria-invalid"); t.style?.removeProperty("border-color"); t.style?.removeProperty("box-shadow"); }}>{shell}</form>
+        : <div ref={dialogRef} className={cls} {...a11y} tabIndex={-1} onKeyDown={handleKeyDown}>{shell}</div>}
     </div>
   );
 }
