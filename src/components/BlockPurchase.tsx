@@ -2,7 +2,7 @@ import { formatDate, money } from "../format";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert, Scale, IndianRupee, Wallet, Layers, TrendingUp, Receipt } from "lucide-react";
 import type { Language, Role } from "../types";
-import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById } from "../data";
+import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, readStoredRowsStrict, upsertRowById } from "../data";
 import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, effectiveGstRateFromAmount, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly } from "../blockPurchaseIntegrity";
@@ -472,18 +472,25 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (!party.trim() || !Number.isFinite(amount) || amount <= 0) return null;
     const accountingKey = "stonexa-module-accounting-v1";
     const ledgerKey = "stonexa-module-ledger-v1";
-    const accRows = readStoredRowsOrSeed(accountingKey, (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
+    let accRows: string[][];
+    let ledRows: string[][];
+    try {
+      accRows = readStoredRowsStrict(accountingKey, (moduleDemo.accounting?.rows ?? []).map(r => [...r]));
+      ledRows = readStoredRowsStrict(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Accounting or Ledger storage is malformed.";
+      setNotice(message); setBillNotice(message); setPaymentNotice(message);
+      return null;
+    }
     const vr = accountingVoucherRow(accRows, prefix, party, description, amount, mode, date);
     if (!vr) {
       // Idempotent retry: an earlier attempt may have posted this exact voucher but failed to persist the draft. Return its id instead of double-posting.
       const amt = Math.round(amount * 100) / 100;
       const existing = accRows.find(r => (r[1] || "").trim() === party.trim() && r[2] === description && Math.round((Number(String(r[3] ?? "").replace(/[₹,]/g, "")) || 0) * 100) / 100 === amt);
       if (!existing) return null;
-      const ledRows = readStoredRowsOrSeed(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
       const journal = readJournal(window.localStorage);
       return ledRows.some(r => r[6] === existing[0]) && journal.some(entry => entry.sourceId === existing[0]) ? existing[0] : null;
     }
-    const ledRows = readStoredRowsOrSeed(ledgerKey, (moduleDemo.ledger?.rows ?? []).map(r => [...r]));
     const lr = ledgerRowForVoucher(ledRows, vr);
     if (!lr) return null;
     try {

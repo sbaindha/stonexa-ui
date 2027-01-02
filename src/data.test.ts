@@ -1,7 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, isDownstreamLockedRecord, isStoredRowsPayload, hasStoredRowsConflict, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency } from "./data";
+import { applyPolishingDone, applyQcResult, qcThicknessIssue, blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, isDownstreamLockedRecord, isStoredRowsPayload, hasStoredRowsConflict, compareCell, computeJobCost, computeYield, dispatchSlabsForQty, planSlabDispatch, slabDispatchCriteriaForOrder, ftInToFt, splitFtIn, machineProfile, nextSlabCodeFrom, COST_RATES, thicknessTolerance, thicknessWarning, slabMeasurements, slabCostInr, normalizeSlabRow, formatThickness, metricValueFor, masterConfig, moduleDemo, navGroups, stockValuation, TREND_TARGET, upsertRowById, yardRowFromPurchase, yardRowPreservingStatus, dispatchRowForSale, nextDispatchLr, paymentApprovalFor, ledgerRowForVoucher, billRowForPurchase, voucherRowForInvoice, orderRowForQuotation, applyInvoiceToGst, quotationRowForEnquiry, payrollVoucherRowForPayroll, blockCostingComputed, costReconciliationVariance, costingComputed, workerEfficiency, readStoredRowsStrict } from "./data";
 import { copy } from "./copy";
 import { colHi, descriptions, metricHi } from "./components/Modules";
+
+class TestStorage implements Storage {
+  private values = new Map<string, string>();
+  get length() { return this.values.size; }
+  clear() { this.values.clear(); }
+  getItem(key: string) { return this.values.get(key) ?? null; }
+  key(index: number) { return [...this.values.keys()][index] ?? null; }
+  removeItem(key: string) { this.values.delete(key); }
+  setItem(key: string, value: string) { this.values.set(key, String(value)); }
+}
+
+
+describe("readStoredRowsStrict", () => {
+  it("returns seed rows only when storage is missing and reads valid rows", () => {
+    const storage = new TestStorage();
+    expect(readStoredRowsStrict("stonexa-module-accounting-v1", [["seed"]], storage)).toEqual([["seed"]]);
+    storage.setItem("stonexa-module-accounting-v1", JSON.stringify([["ACC-1", "Supplier"]]));
+    expect(readStoredRowsStrict("stonexa-module-accounting-v1", [], storage)).toEqual([["ACC-1", "Supplier"]]);
+  });
+  it("throws and preserves malformed accounting data instead of falling back to seed rows", () => {
+    const storage = new TestStorage();
+    storage.setItem("stonexa-module-accounting-v1", "{bad json");
+    expect(() => readStoredRowsStrict("stonexa-module-accounting-v1", [["seed"]], storage)).toThrow(/malformed JSON/i);
+    expect(storage.getItem("stonexa-module-accounting-v1")).toBe("{bad json");
+    storage.setItem("stonexa-module-accounting-v1", JSON.stringify([{ invalid: true }]));
+    expect(() => readStoredRowsStrict("stonexa-module-accounting-v1", [["seed"]], storage)).toThrow(/invalid row structure/i);
+  });
+});
 
 describe("metricValueFor", () => {
   const slabs = [
