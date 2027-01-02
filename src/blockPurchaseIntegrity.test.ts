@@ -41,3 +41,26 @@ describe("transporter bill uniqueness", () => {
     expect(hasDuplicateTransporterBill(rows, "P-1", "Fast Freight", "TR-001")).toBe(false);
   });
 });
+describe("stored Block Purchase supplier bill integrity", () => {
+  const bill = {
+    invoiceNo: "INV-1", billDate: "2027-01-02", taxableAmount: "100000", gstRate: "18",
+    freight: "1000", loadingExpense: "500", royalty: "200", otherExpense: "100",
+    notes: "", savedAt: "2027-01-02T00:00:00.000Z", ownTruckFreight: "750",
+  };
+  it("accepts valid bill amounts including own-truck freight", () => {
+    expect(isValidStoredSupplierBill(bill)).toBe(true);
+    expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: undefined })).toBe(true);
+  });
+  it("rejects malformed own-truck freight and other optional cost fields", () => {
+    expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: "-750" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, ownTruckFreight: "NaN" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, freightRate: "-2" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, transportKm: "not-a-number" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, discount: "100001" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, gstRate: "101" })).toBe(false);
+  });
+  it("rejects invalid bill dates and inconsistent manual GST", () => {
+    expect(isValidStoredSupplierBill({ ...bill, billDate: "2027-02-30" })).toBe(false);
+    expect(isValidStoredSupplierBill({ ...bill, gstMode: "manual", gstInclusive: true, gstAmount: "100001" })).toBe(false);
+  });
+});
