@@ -94,6 +94,7 @@ function isValidBlockPurchaseDrafts(value: unknown): boolean {
   if (!Array.isArray(value)) return false;
   const purchaseIds = new Set<string>();
   const permanentBlockIds = new Set<string>();
+  const paymentReferences = new Set<string>();
   return value.every(candidate => {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return false;
     const row = candidate as Record<string, unknown>;
@@ -184,6 +185,12 @@ function isValidBlockPurchaseDrafts(value: unknown): boolean {
     };
     if (!optionalArray("payments", item => validPayment(item))
       || !optionalArray("transporterPayments", item => validPayment(item, true))) return false;
+    for (const payment of [...(Array.isArray(row.payments) ? row.payments : []), ...(Array.isArray(row.transporterPayments) ? row.transporterPayments : [])] as Array<Record<string, unknown>>) {
+      if (typeof payment.reference !== "string" || !payment.reference.trim()) continue;
+      const reference = payment.reference.trim().toLocaleLowerCase();
+      if (paymentReferences.has(reference)) return false;
+      paymentReferences.add(reference);
+    }
 
     if (row.advanceAdjustments !== undefined) {
       if (!Array.isArray(row.advanceAdjustments)) return false;
