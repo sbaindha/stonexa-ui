@@ -103,7 +103,7 @@ export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralP
 
 
 /** Records a supplier return as a separate stock OUT and payable debit; original purchase remains untouched. */
-export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, returnedQuantity: number, date = new Date().toISOString().slice(0, 10)): { movement: InventoryMovement; journal: JournalEntry; returnAmount: number } {
+export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, returnedQuantity: number, date = todayLocal()): { movement: InventoryMovement; journal: JournalEntry; returnAmount: number } {
   if (!generalPurchaseIsStockItem(purchase)) throw new Error("Services cannot be returned through stock purchase return.");
   const purchaseJournal = readJournal(storage);
   const activePurchase = purchaseJournal.find(row => row.sourceId === `GENERAL-PURCHASE:${purchase.id}` && row.type === "PURCHASE" && !purchaseJournal.some(reversal => reversal.reverses === row.id));
