@@ -252,7 +252,7 @@ export function reverseInventoryMovement(storage: Storage, movement: InventoryMo
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
   const original = rows.find(row => row.id === movement.id);
   if (!original) throw new Error("Inventory movement to reverse was not found in the stored ledger.");
-  if (rows.some(row => row.reverses === original.id)) throw new Error("Inventory movement has already been reversed.");
+  if (isEffectivelyReversed(rows, original.id)) throw new Error("Inventory movement has already been reversed.");
   const inverse = reverseInventoryMovementEntry(original);
   commitStorageTransaction(storage, { [MOVEMENT_KEY]: JSON.stringify([...rows, inverse]) }, "inventory.reverse", original.sourceId);
   return inverse;
