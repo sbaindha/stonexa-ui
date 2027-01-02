@@ -4068,3 +4068,15 @@ html[data-theme="dark"] .module-table td:first-child {
 html[data-theme="dark"] .module-table tbody tr:hover td:first-child {
   background: #1d2939;
 }
+
+/* Worker issue report: failed saves must be visible and must not look successful. */
+.master-notice.is-error {
+  border-color: #f1b7b2;
+  background: #fff1f0;
+  color: #a4261d;
+}
+html[data-theme="dark"] .master-notice.is-error {
+  border-color: #71352f;
+  background: #321d20;
+  color: #ffb4ab;
+}
