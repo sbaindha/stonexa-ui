@@ -49,6 +49,19 @@ function readBlockPurchases() {
     return Array.isArray(value) ? value as Array<{id?:string;date?:string;rate?:string|number;blocks?:Array<{weightTon?:string|number}>}> : [];
   } catch { return []; }
 }
+function generalPurchaseRemainingStock(purchase: GeneralPurchase): number | null {
+  try {
+    const movements = readInventoryMovements(localStorage);
+    const activeInwards = movements.filter(movement =>
+      movement.itemId === purchase.id &&
+      movement.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchase.id}`) &&
+      movement.movement === "IN" &&
+      !movements.some(reversal => reversal.reverses === movement.id)
+    );
+    const received = activeInwards.reduce((sum, movement) => sum + movement.quantity, 0);
+    return Math.max(0, Math.round((purchase.quantity - received) * 1000) / 1000);
+  } catch { return null; }
+}
 export function PurchaseWorkspace({ language, role }: { language: Language; role: Role }) {
   const hi = language === "hi";
   const [tab, setTab] = useState<"overview" | "block" | "general">("overview");
@@ -60,6 +73,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const [editingId, setEditingId] = useState("");
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
+  const [inwardForm, setInwardForm] = useState<{ purchaseId: string; quantity: string } | null>(null);
   const blockRows = useMemo(readBlockPurchases, [tab]);
   useEffect(() => {
     if (storageCorrupt) return;
@@ -126,14 +140,26 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       setNotice(error instanceof Error ? error.message : "Purchase could not be deleted.");
     }
   };
-  const receiveStock = (purchase: GeneralPurchase) => {
+  const receiveStock = (purchase: GeneralPurchase, receivedQuantity: number) => {
     try {
-      receiveGeneralPurchaseStock(localStorage, purchase);
+      receiveGeneralPurchaseStock(localStorage, purchase, receivedQuantity);
       setGeneralVersion(value => value + 1);
-      setNotice(hi ? "Stock inward दर्ज हो गया।" : "Stock inward recorded.");
+      setInwardForm(null);
+      setNotice(hi ? `Stock inward दर्ज हुआ: ${receivedQuantity} ${purchase.unit}.` : `Stock inward recorded: ${receivedQuantity} ${purchase.unit}.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Stock inward failed.");
     }
+  };
+  const saveStockInward = () => {
+    if (!inwardForm) return;
+    const purchase = generalRows.find(row => row.id === inwardForm.purchaseId);
+    const remaining = purchase ? generalPurchaseRemainingStock(purchase) : null;
+    const quantity = Number(inwardForm.quantity);
+    if (!purchase || remaining === null || !Number.isFinite(quantity) || quantity <= 0 || quantity > remaining + 0.0005) {
+      setNotice(hi ? "शेष मात्रा के भीतर सही Stock Inward मात्रा दर्ज करें।" : "Enter a valid inward quantity within the remaining purchase quantity.");
+      return;
+    }
+    receiveStock(purchase, quantity);
   };
   return <section className="purchase-hub">
     <header className="purchase-hub-heading">
@@ -178,10 +204,20 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       </form>}
       <div className="general-purchase-list-head"><div><h3>{hi ? "खरीद रिकॉर्ड" : "Purchase Records"}</h3><p>{filteredRows.length} {hi ? "रिकॉर्ड" : "records"}</p></div><label className="general-purchase-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={hi ? "सप्लायर, बिल या सामान खोजें" : "Search supplier, bill or item"}/></label></div>
       <div className="general-purchase-table-wrap"><table className="general-purchase-table"><thead><tr><th>{hi ? "तारीख" : "Date"}</th><th>{hi ? "सप्लायर" : "Supplier"}</th><th>{hi ? "बिल नंबर" : "Bill No."}</th><th>{hi ? "श्रेणी / सामान" : "Category / Item"}</th><th>{hi ? "मात्रा" : "Qty"}</th><th>{hi ? "कुल राशि" : "Total"}</th><th>{hi ? "एक्शन" : "Action"}</th></tr></thead><tbody>{filteredRows.map(row=><tr key={row.id}><td>{row.date}</td><td>{row.supplier}</td><td>{row.billNo || "—"}</td><td><b>{row.category}</b><small>{row.item}</small></td><td>{row.quantity} {row.unit}</td><td>{money(row.total)}</td><td><div className="module-action-group">
-            {row.category.toLowerCase() !== "services" && row.unit.toLowerCase() !== "service" && !readInventoryMovements(localStorage).some(movement => movement.itemId === row.id && movement.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:`) && movement.movement === "IN" && !readInventoryMovements(localStorage).some(reversal => reversal.reverses === movement.id)) && <button type="button" className="secondary-btn" onClick={()=>receiveStock(row)}>Stock Inward</button>}
+            {row.category.toLowerCase() !== "services" && row.unit.toLowerCase() !== "service" && (generalPurchaseRemainingStock(row) ?? 0) > 0.0005 && <button type="button" className="secondary-btn" onClick={()=>setInwardForm({purchaseId:row.id,quantity:(generalPurchaseRemainingStock(row) ?? 0).toFixed(3)})}>Stock Inward · {(generalPurchaseRemainingStock(row) ?? 0).toFixed(3)} {row.unit} left</button>}
             <button type="button" className="secondary-btn" onClick={()=>{setEditingId(row.id);setForm({date:row.date,supplier:row.supplier,billNo:row.billNo,category:row.category,item:row.item,quantity:row.quantity,unit:row.unit,rate:row.rate,gstMode:row.gstMode,gstRate:row.gstRate,gstAmount:row.gstAmount,notes:row.notes});setFormOpen(true);setNotice("");}} aria-label={hi ? "खरीद संपादित करें" : "Edit purchase"}><Pencil size={15}/></button>
             <button type="button" className="general-purchase-delete" onClick={()=>remove(row.id)} aria-label={hi ? "रिकॉर्ड हटाएँ" : "Delete purchase record"}><Trash2 size={15}/></button>
           </div></td></tr>)}</tbody></table>{filteredRows.length === 0 && <div className="general-purchase-empty"><Package size={24}/><b>{hi ? "अभी कोई General Purchase रिकॉर्ड नहीं है" : "No general purchase records yet"}</b><span>{hi ? "पहली खरीद दर्ज करने के लिए नई खरीद चुनें।" : "Choose New Purchase to add the first record."}</span></div>}</div>
+      {inwardForm && (() => {
+        const purchase = generalRows.find(row => row.id === inwardForm.purchaseId);
+        const remaining = purchase ? generalPurchaseRemainingStock(purchase) : null;
+        return purchase ? <div className="module-form-grid general-purchase-inward-form">
+          <label>Stock Inward Quantity ({purchase.unit})<input type="number" min="0.001" max={remaining ?? undefined} step="0.001" value={inwardForm.quantity} onChange={event=>setInwardForm(current=>current?{...current,quantity:event.target.value}:current)}/></label>
+          <span>{hi ? "शेष मात्रा" : "Remaining quantity"}: {remaining === null ? "Unavailable" : `${remaining} ${purchase.unit}`}</span>
+          <button type="button" className="primary-btn" disabled={remaining === null || remaining <= 0.0005 || !(Number(inwardForm.quantity)>0) || Number(inwardForm.quantity)>remaining+0.0005} onClick={saveStockInward}>Confirm Stock Inward</button>
+          <button type="button" className="secondary-btn" onClick={()=>setInwardForm(null)}>Cancel</button>
+        </div> : null;
+      })()}
       <GeneralPurchaseSettlement purchases={generalRows} suppliers={[...new Set(generalRows.map(row => row.supplier))]} language={language} role={role} version={generalVersion} />
       <p className="general-purchase-footnote">{hi ? "खरीद बिल Accounting में post होता है; वास्तविक माल प्राप्ति अलग Stock Inward से दर्ज होती है।" : "Purchase bills post to Accounting; physical receipt is recorded separately through Stock Inward."}</p>
     </div>}
