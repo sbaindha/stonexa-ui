@@ -152,14 +152,14 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         <label>Advance Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
         <label>Advance Amount (₹)<input type="number" min="0.01" step="0.01" value={advanceAmount} onChange={event=>setAdvanceAmount(event.target.value)}/></label>
         <label>Mode<select value={advanceMode} onChange={event=>setAdvanceMode(event.target.value as GeneralPurchasePaymentMode)}>{["Cash","Bank","UPI","Cheque","NEFT/RTGS"].map(value=><option key={value}>{value}</option>)}</select></label>
-        <label>Reference / UTR<input value={advanceReference} maxLength={100} onChange={event=>setAdvanceReference(event.target.value)}/></label>
+        <label>Reference / UTR<input value={advanceReference} maxLength={100} required={advanceMode !== "Cash"} onChange={event=>setAdvanceReference(event.target.value)}/></label>
         <button type="button" className="primary-btn" onClick={saveAdvance} disabled={saving || !advanceSupplier.trim()}>{saving?"Saving…":"Save Supplier Advance"}</button>
       </div>}
       {activeId && <div className="module-form-grid">
         <label>Payment Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
         <label>Amount (₹)<input type="number" min="0.01" step="0.01" value={amount} onChange={event=>setAmount(event.target.value)}/></label>
         <label>Mode<select value={mode} onChange={event=>setMode(event.target.value as GeneralPurchasePaymentMode)}>{["Cash","Bank","UPI","Cheque","NEFT/RTGS"].map(value=><option key={value}>{value}</option>)}</select></label>
-        <label>Reference / UTR<input value={reference} maxLength={100} onChange={event=>setReference(event.target.value)}/></label>
+        <label>Reference / UTR<input value={reference} maxLength={100} required={mode !== "Cash"} onChange={event=>setReference(event.target.value)}/></label>
         <button type="button" className="primary-btn" onClick={savePayment} disabled={saving}>{saving?"Saving…":"Save Payment"}</button>
         <button type="button" className="secondary-btn" onClick={()=>setActiveId("")}>Cancel</button>
       </div>}
