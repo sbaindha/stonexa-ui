@@ -462,10 +462,9 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (!canDo(role, "purchase", "add") || row.status !== "Inwarded") {
       setNotice(hi ? "भुगतान दर्ज करने से पहले inward आवश्यक है।" : "An inwarded purchase is required before recording payment."); return;
     }
-    let paymentRow = row;
-    try { paymentRow = migrateLegacyAdvanceAdjustments(row); }
+    try { migrateLegacyAdvanceAdjustments(row); }
     catch (error) { setNotice(error instanceof Error ? error.message : "Advance adjustment reconciliation failed."); return; }
-    setPaymentEditingId(paymentRow.id); setPaymentForm(emptyPaymentForm()); paymentSnapshotRef.current = JSON.stringify(emptyPaymentForm()); setPaymentCreditor("supplier"); setPaymentNotice(""); setEditingPaymentId(null); setAdvanceAdjustmentAmount(""); setAdvanceAdjustmentDate(localToday()); setAdvanceAdjustmentNotes(""); newPaymentIdRef.current = `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setPaymentEditingId(row.id); setPaymentForm(emptyPaymentForm()); paymentSnapshotRef.current = JSON.stringify(emptyPaymentForm()); setPaymentCreditor("supplier"); setPaymentNotice(""); setEditingPaymentId(null); setAdvanceAdjustmentAmount(""); setAdvanceAdjustmentDate(localToday()); setAdvanceAdjustmentNotes(""); newPaymentIdRef.current = `PAY-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   };
   const startEditPayment = (payment: SupplierPayment) => { const pf = { date: payment.date, amount: String(Number(payment.amount) || ""), mode: payment.mode, reference: payment.reference, notes: payment.notes }; setPaymentForm(pf); paymentSnapshotRef.current = JSON.stringify(pf); setEditingPaymentId(payment.id); setPaymentNotice(""); };
   const postVoucher = (prefix: string, party: string, description: string, amount: number, mode: string, date: string, lines?: JournalLine[]): string | null => {
