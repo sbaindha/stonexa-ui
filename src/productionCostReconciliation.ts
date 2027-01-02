@@ -15,6 +15,23 @@ export type ProductionCostReconciliationResult = {
 const money = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const markerPattern = /\[ALLOCATIONS:(.*?)\]$/;
 
+function isEffectivelyReversed(entry: JournalEntry, journal: JournalEntry[], path = new Set<string>()): boolean {
+  if (path.has(entry.id)) throw new Error("A journal reversal chain is corrupted; resolve it before reconciling production costs.");
+  const nextPath = new Set(path);
+  nextPath.add(entry.id);
+  return journal
+    .filter(candidate => candidate.type === "REVERSAL" && candidate.reverses === entry.id)
+    .some(reversal => !isEffectivelyReversed(reversal, journal, nextPath));
+}
+
+function reversalDescendants(entryId: string, journal: JournalEntry[], path = new Set<string>()): JournalEntry[] {
+  if (path.has(entryId)) throw new Error("A journal reversal chain is corrupted; resolve it before reconciling production costs.");
+  const nextPath = new Set(path);
+  nextPath.add(entryId);
+  const direct = journal.filter(candidate => candidate.type === "REVERSAL" && candidate.reverses === entryId);
+  return direct.flatMap(reversal => [reversal, ...reversalDescendants(reversal.id, journal, nextPath)]);
+}
+
 function isAllocation(value: unknown): value is ProductionCostVoucherAllocation {
   if (!value || typeof value !== "object") return false;
   const row = value as Record<string, unknown>;
@@ -48,10 +65,7 @@ export function reconcileProductionCostVouchers(
     && (entry.sourceId === `PRODUCTION-COST-RECON:${jobId}`
       || entry.sourceId.startsWith(`PRODUCTION-COST-RECON:${jobId}:`))
   );
-  const reversedJournalIds = new Set(journal
-    .filter(entry => entry.type === "REVERSAL" && typeof entry.reverses === "string")
-    .map(entry => entry.reverses as string));
-  const activePriorForJob = priorForJob.filter(entry => !reversedJournalIds.has(entry.id));
+  const activePriorForJob = priorForJob.filter(entry => !isEffectivelyReversed(entry, journal));
   const alreadyReconciled = money(activePriorForJob.reduce((sum, entry) =>
     sum + entry.lines.filter(line => line.account === "Production Cost Clearing")
       .reduce((n, line) => n + line.debit - line.credit, 0), 0));
@@ -61,7 +75,7 @@ export function reconcileProductionCostVouchers(
   // Legacy entries have no source-voucher mapping. Fail closed rather than permit
   // an old allocation to be silently counted as zero and reused across jobs.
   const allocatedAcrossJobs = new Map<string, number>();
-  for (const entry of journal.filter(row => row.type === "PRODUCTION_COST_RECONCILIATION" && !reversedJournalIds.has(row.id))) {
+  for (const entry of journal.filter(row => row.type === "PRODUCTION_COST_RECONCILIATION" && !isEffectivelyReversed(row, journal))) {
     const marker = typeof entry.description === "string" ? entry.description.match(markerPattern) : null;
     if (!marker) {
       throw new Error("A legacy reconciliation has no voucher allocation details. Review and migrate that entry before creating another reconciliation.");
@@ -96,7 +110,7 @@ export function reconcileProductionCostVouchers(
       || source.type === "REVERSAL") {
       throw new Error("A selected source must be a posted accounting voucher, not a reversal or production journal.");
     }
-    const sourceReversals = journal.filter(entry => entry.type === "REVERSAL" && entry.reverses === source.id);
+    const sourceReversals = reversalDescendants(source.id, journal);
     const available = money([
       ...source.lines,
       ...sourceReversals.flatMap(entry => entry.lines),
