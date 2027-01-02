@@ -23,7 +23,14 @@ export function planPurchaseReturnInventoryMovements<T extends ReturnIdentity>(
   const balances = new Map<string, number>();
   for (const movement of movements) balances.set(movement.itemId, (balances.get(movement.itemId) || 0) + delta(movement));
   const apply = (movement: InventoryMovement) => balances.set(movement.itemId, (balances.get(movement.itemId) || 0) + delta(movement));
-  const reversed = (movement: InventoryMovement) => movements.some(row => row.reverses === movement.id);
+  function isEffectivelyReversed(movement: InventoryMovement, path = new Set<string>()): boolean {
+    if (path.has(movement.id)) throw new Error("An inventory movement reversal chain is corrupted; resolve it before editing purchase returns.");
+    const nextPath = new Set(path);
+    nextPath.add(movement.id);
+    return movements
+      .filter(row => row.reverses === movement.id)
+      .some(reversal => !isEffectivelyReversed(reversal, nextPath));
+  }
   const originalFor = (ret: ReturnIdentity, itemId: string) => {
     if (ret.inventoryMovementId) {
       const byId = movements.find(row => row.id === ret.inventoryMovementId);
@@ -33,7 +40,7 @@ export function planPurchaseReturnInventoryMovements<T extends ReturnIdentity>(
     return movements.find(row => row.sourceId === `${purchaseId}:PURCHASE-RETURN:${ret.id}` && row.itemId === itemId && row.movement === "OUT");
   };
   const reverse = (original: InventoryMovement) => {
-    if (reversed(original)) return;
+    if (isEffectivelyReversed(original)) return;
     const reversal = reverseInventoryMovementEntry(original);
     movements.push(reversal);
     apply(reversal);
@@ -58,7 +65,7 @@ export function planPurchaseReturnInventoryMovements<T extends ReturnIdentity>(
     const previousOriginal = previous ? originalFor(previous, previousItemId || itemId) : undefined;
     const original = ret.inventoryMovementId ? originalFor(ret, itemId) : previousOriginal || originalFor(ret, itemId);
     if (original && original.movement !== "OUT") throw new Error("Purchase return inventory reference is not an OUT movement.");
-    if (original && !reversed(original) && original.itemId === itemId && Math.abs(original.quantity - quantity) < 0.000001) {
+    if (original && !isEffectivelyReversed(original) && original.itemId === itemId && Math.abs(original.quantity - quantity) < 0.000001) {
       return { ...ret, inventoryMovementId: original.id };
     }
     if (original) reverse(original);
