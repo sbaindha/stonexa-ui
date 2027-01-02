@@ -160,7 +160,8 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
     if (bill.gstTreatment !== undefined && !TREATMENTS.includes(bill.gstTreatment)) warnings.push(`Invalid GST treatment: ${label}`);
     if (bill.tdsRate !== undefined && Number(bill.tdsRate) > 100) warnings.push(`Invalid TDS rate: ${label}`);
     if (bill.gstRate !== undefined && Number(bill.gstRate) > 100) warnings.push(`Invalid GST rate: ${label}`);
-    if (bill.gstMode === "manual" && (!Number.isFinite(Number(bill.gstAmount)) || Number(bill.gstAmount) < 0 || Number(bill.gstAmount) > 100000000)) warnings.push(`Invalid manual GST amount: ${label}`);\n    if (bill.gstMode === "manual" && bill.gstInclusive && Number.isFinite(Number(bill.gstAmount)) && Number(bill.gstAmount) > Math.max(0, money(bill.taxableAmount) - money(bill.discount)) + 0.005) warnings.push(`Manual GST exceeds GST-inclusive invoice amount: ${label}`);
+    if (bill.gstMode === "manual" && (!Number.isFinite(Number(bill.gstAmount)) || Number(bill.gstAmount) < 0 || Number(bill.gstAmount) > 100000000)) warnings.push(`Invalid manual GST amount: ${label}`);
+    if (bill.gstMode === "manual" && bill.gstInclusive && Number.isFinite(Number(bill.gstAmount)) && Number(bill.gstAmount) > Math.max(0, money(bill.taxableAmount) - money(bill.discount)) + 0.005) warnings.push(`Manual GST exceeds GST-inclusive invoice amount: ${label}`);
     const invoiceKey = `${supplier}::${key(bill.invoiceNo || "")}`;
     if (invoiceSeen.has(invoiceKey)) warnings.push(`Duplicate supplier invoice in this purchase: ${label}`);
     invoiceSeen.add(invoiceKey);
