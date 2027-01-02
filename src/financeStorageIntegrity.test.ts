@@ -60,6 +60,18 @@ describe("Accounting local storage integrity", () => {
     ]), "journal")).toBe(true);
   });
 
+  it("validates long reversal chains iteratively without recursion or quadratic scans", () => {
+    const rows = Array.from({ length: 5000 }, (_, index) => ({
+      ...validJournalEntry,
+      id: `J-LONG-${index}`,
+      sourceId: `PUR-LONG-${index}`,
+      ...(index > 0 ? { reverses: `J-LONG-${index - 1}` } : {}),
+    }));
+    expect(hasCorruptFinanceStorage(JSON.stringify(rows), "journal")).toBe(false);
+    rows[0] = { ...rows[0], reverses: "J-LONG-4999" };
+    expect(hasCorruptFinanceStorage(JSON.stringify(rows), "journal")).toBe(true);
+  });
+
   it("rejects approval rows missing required fields instead of treating them as an empty list", () => {
     expect(hasCorruptFinanceStorage(JSON.stringify([{ id: "APR-1", type: "Payment approval", entity: "PV-1", status: "Pending" }]), "approvals")).toBe(true);
     expect(hasCorruptFinanceStorage(JSON.stringify([{ id: "APR-1", type: "Payment approval", entity: "PV-1", detail: "₹ 2,00,000", status: "Pending", at: "2027-01-02T00:00:00.000Z" }]), "approvals")).toBe(false);
