@@ -20,7 +20,7 @@ function validJournalEntry(value: unknown): boolean {
     || typeof value.sourceId !== "string" || !value.sourceId.trim()
     || typeof value.sourceModule !== "string" || !value.sourceModule.trim()
     || typeof value.type !== "string" || !value.type.trim()
-    || typeof value.date !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value.date)
+    || typeof value.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value.date)
     || typeof value.description !== "string"
     || typeof value.createdAt !== "string" || !Number.isFinite(Date.parse(value.createdAt))
     || !Array.isArray(value.lines) || value.lines.length < 2
@@ -53,7 +53,7 @@ export function hasCorruptFinanceStorage(raw: string | null, kind: FinanceStorag
   if (kind === "bank") {
     return value.some(row => !isRecord(row) ||
       typeof row.id !== "string" || !row.id.trim() ||
-      typeof row.date !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(row.date) ||
+      typeof row.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
       typeof row.description !== "string" ||
       typeof row.amount !== "number" || !Number.isFinite(row.amount) || row.amount === 0 ||
       typeof row.reference !== "string" ||
