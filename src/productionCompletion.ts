@@ -108,6 +108,18 @@ export function syncApprovedProductionSlabs(storage: Storage, jobId: string, sna
   if (snapshot.slabCount !== sourceSlabs.length) {
     throw new Error("Approved slab count does not match the saved production job. Review the job before posting inventory.");
   }
+  const sourceSlabIds = new Set<string>();
+  for (const item of sourceSlabs) {
+    if (sourceSlabIds.has(item.code)) throw new Error(`Production job contains duplicate slab code ${item.code}. Inventory was not updated.`);
+    sourceSlabIds.add(item.code);
+  }
+  const existingSlabIds = new Set<string>();
+  for (const row of rows) {
+    const code = row[0]?.trim();
+    if (!code) continue;
+    if (existingSlabIds.has(code)) throw new Error(`Slab inventory contains duplicate slab code ${code}. Production approval was not completed.`);
+    existingSlabIds.add(code);
+  }
   const calculatedArea = round2(sourceSlabs.reduce((sum, item) => sum + item.area, 0));
   if (Math.abs(calculatedArea - round2(snapshot.totalArea)) > 0.01) {
     throw new Error("Approved production area does not match the saved slab dimensions. Review the job before posting inventory.");
@@ -162,8 +174,21 @@ export function decideProductionCompletionApproval(storage: Storage, approvalId:
   const approvalsRaw = storage.getItem(approvalKey);
   if (hasCorruptFinanceStorage(approvalsRaw, "approvals")) throw new Error("Approval data is unreadable. The production decision was not saved.");
   const approvals = approvalsRaw === null ? [] : JSON.parse(approvalsRaw) as Array<Record<string, unknown>>;
-  const approvalIndex = approvals.findIndex(row => row.id === approvalId && row.type === "Production completion" && row.entity === jobId && row.status === "Pending");
-  if (approvalIndex < 0) throw new Error("The pending production approval no longer matches this job.");
+  if (!Array.isArray(approvals) || approvals.some(row => !row || typeof row.id !== "string" || !row.id.trim())) {
+    throw new Error("Production approvals contain a missing or invalid approval ID. The decision was not saved.");
+  }
+  const approvalIds = new Set<string>();
+  for (const row of approvals) {
+    const id = row.id as string;
+    if (approvalIds.has(id)) throw new Error("Production approvals contain duplicate approval IDs. The decision was not saved.");
+    approvalIds.add(id);
+  }
+  const matchingApprovals = approvals.reduce<number[]>((matches, row, index) => {
+    if (row.id === approvalId && row.type === "Production completion" && row.entity === jobId && row.status === "Pending") matches.push(index);
+    return matches;
+  }, []);
+  if (matchingApprovals.length !== 1) throw new Error("Production approval ID must identify exactly one pending approval for this job.");
+  const approvalIndex = matchingApprovals[0];
   const stagedValues = new Map<string, string>();
   const stagedStorage = {
     getItem: (key: string) => stagedValues.has(key) ? stagedValues.get(key)! : storage.getItem(key),
