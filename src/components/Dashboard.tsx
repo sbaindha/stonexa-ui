@@ -85,8 +85,19 @@ function TodayCards({ language, onOpenModule }: { language: Language; onOpenModu
   const bpDrafts = (() => { try { const v: unknown = JSON.parse(localStorage.getItem("stonexa-block-purchase-drafts-v1") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } })();
   const bpPending = bpDrafts.filter((d: unknown) => { const s = phase2Summary(d as Parameters<typeof phase2Summary>[0]); return s.supplierOutstanding > 0.005 || s.transporterOutstanding > 0.005; }).length;
   const payments = bpDrafts.length ? bpPending : legacyPayments;
-  const jobsLeft = (moduleDemo.productionBatches?.rows ?? []).filter(r => r[7] !== "Completed").length;
-  const card = (label: string, count: number, sub: string, onClick: () => void) => (
+  const productionRows = readStoredRows("stonexa-module-productionBatches-v1");
+  const productionJobs = productionRows.length ? productionRows : (moduleDemo.productionBatches?.rows ?? []);
+  const jobsLeft = productionJobs.filter(row => !["Completed", "Complete"].includes(row[7] ?? "")).length;
+  const machines = (() => {
+    try {
+      const raw = window.localStorage.getItem("stonexa-master-records-v1");
+      if (!raw) return masterConfig.machines.seed;
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      return Array.isArray(parsed?.machines) ? parsed.machines as Array<Record<string, unknown>> : masterConfig.machines.seed;
+    } catch { return masterConfig.machines.seed; }
+  })();
+  const activeMachines = machines.filter(machine => String(machine.status ?? "").toLowerCase() === "active").length;
+  const card = (label: string, count: number | string, sub: string, onClick: () => void) => (
     <button type="button" className="today-card" onClick={onClick}><span>{label}</span><b>{count}</b><small>{sub}</small></button>
   );
   return (
@@ -96,7 +107,7 @@ function TodayCards({ language, onOpenModule }: { language: Language; onOpenModu
         {card(isHindi ? "लंबित अनुमोदन" : "Pending approvals", approvals, isHindi ? "Panel mein dekhein" : "Review in panel below", () => document.getElementById("today-approvals")?.scrollIntoView({ behavior: "smooth" }))}
         {card(isHindi ? "बकाया भुगतान" : "Pending payments", payments, "Supplier bills", () => go("supplierBills"))}
         {card(isHindi ? "अधूरे जॉब" : "Jobs not completed", jobsLeft, "Production batches", () => go("productionBatches"))}
-        {card(isHindi ? "खाली मशीनें" : "Idle machines", 1, "Machine capacity", () => go("productionDashboard"))}
+        {card(isHindi ? "सक्रिय मशीनें" : "Active machines", `${activeMachines} / ${machines.length}`, isHindi ? "मशीन मास्टर रिकॉर्ड" : "Machine master records", () => go("productionDashboard"))}
       </div>
     </section>
   );
