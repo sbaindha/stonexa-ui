@@ -49,6 +49,8 @@ export function createGeneralPurchaseJournal(purchase: GeneralPurchasePosting): 
   const total = round2(purchase.total);
   if (!purchase.id.trim() || !purchase.supplier.trim() || !purchase.item.trim() ||
       !validDate(purchase.date) || purchase.date > todayLocal() ||
+      !Number.isFinite(purchase.quantity) || purchase.quantity <= 0 ||
+      !Number.isFinite(purchase.rate) || purchase.rate < 0 ||
       !Number.isFinite(taxable) || taxable < 0 || !Number.isFinite(gst) || gst < 0 ||
       !Number.isFinite(total) || total <= 0 || Math.abs(round2(taxable + gst - total)) > 0.01) {
     throw new Error("Invalid General Purchase totals; accounting entry was not created.");
