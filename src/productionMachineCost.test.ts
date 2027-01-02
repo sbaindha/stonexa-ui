@@ -10,11 +10,15 @@ describe("production machine availability", () => {
     { code: "CUT-2", category: "Block Cutting", status: "Inactive" },
     { code: "POL-1", category: "Polishing", status: "Active" },
     { code: "CUT-3", category: "Block Cutting", status: "Maintenance" },
+    { code: "CUT-4", category: "Block Cutting" },
+    { code: "CUT-5", category: "Block Cutting", status: "Unknown" },
     { code: "", category: "Block Cutting", status: "Active" },
   ];
   it("returns only active coded machines for the requested stage", () => {
     expect(availableMachinesForStage(rows, "Block Cutting").map(row => row.code)).toEqual(["CUT-1"]);
     expect(availableMachinesForStage(rows, "Polishing").map(row => row.code)).toEqual(["POL-1"]);
+    expect(availableMachinesForStage(rows, "Block Cutting").map(row => row.code)).not.toContain("CUT-4");
+    expect(availableMachinesForStage(rows, "Block Cutting").map(row => row.code)).not.toContain("CUT-5");
   });
   it("does not silently substitute demo machines when every configured machine is unavailable", () => {
     expect(availableMachinesForStage(rows.filter(row => row.category === "Block Cutting" && row.status !== "Active"), "Block Cutting")).toEqual([]);

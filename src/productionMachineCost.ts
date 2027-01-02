@@ -41,8 +41,7 @@ export function availableMachinesForStage<T extends { category?: string; status?
   return rows.filter(row =>
     row &&
     row.category === stage &&
-    row.status !== "Inactive" &&
-    row.status !== "Maintenance" &&
+    row.status === "Active" &&
     typeof row.code === "string" &&
     row.code.trim() !== "",
   );
