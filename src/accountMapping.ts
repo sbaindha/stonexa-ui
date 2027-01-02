@@ -14,8 +14,8 @@ export function accountGroupFor(name: string, chart: Map<string, { group: string
   const canonical = canonicalAccountName(name);
   const match = chart.get(canonical.toLowerCase()) || chart.get(name.trim().toLowerCase());
   if (match) return match.active ? match.group : null;
-  if (/gst input credit|input tax credit/i.test(name)) return "Asset";
-  if (/payable|tds/i.test(name)) return "Liability";
+  if (/gst input credit|input tax credit|input gst|supplier advances?/i.test(name)) return "Asset";
+  if (/gst.*(payable|output)|output.*gst|payable|tds/i.test(name)) return "Liability";
   if (/expense/i.test(name)) return "Expense";
   return null;
 }
