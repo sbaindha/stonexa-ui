@@ -84,3 +84,35 @@ export function isValidStoredSupplierBill(value: unknown): boolean {
     && optionalText(row.transporterVoucherId) && optionalText(row.tdsVoucherId) && optionalText(row.tdsSection)
     && optionalText(row.voucherSignature) && optionalText(row.ewayBillNo) && optionalText(row.savedAt);
 }
+/** Validates persisted trip weights and shared expenses before landed-cost allocation. */
+export function isValidStoredPurchaseTrip(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  const optionalText = (v: unknown) => v === undefined || typeof v === "string";
+  const optionalAmount = (v: unknown) => v === undefined || (typeof v === "string" || typeof v === "number")
+    && (typeof v !== "string" || v.trim() === "" || (Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 100000000))
+    && (typeof v !== "number" || (Number.isFinite(v) && v >= 0 && v <= 100000000));
+  return typeof row.id === "string" && row.id.trim() !== ""
+    && typeof row.date === "string" && isValidDateOnly(row.date) && !isFutureDate(row.date)
+    && typeof row.vehicleNo === "string" && Array.isArray(row.blockIds)
+    && row.blockIds.every(id => typeof id === "string" && id.trim() !== "")
+    && new Set(row.blockIds).size === row.blockIds.length
+    && ["grossWeightTon", "tareWeightTon", "freight", "royalty", "loadingExpense", "otherExpense"].every(key => optionalAmount(row[key]))
+    && optionalText(row.notes);
+}
+
+/** Validates persisted supplier debit/credit notes before journal voucher generation. */
+export function isValidStoredSupplierAdjustmentNote(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  const amount = Number(row.amount);
+  const optionalText = (v: unknown) => v === undefined || typeof v === "string";
+  return typeof row.id === "string" && row.id.trim() !== ""
+    && (row.kind === "DEBIT" || row.kind === "CREDIT")
+    && typeof row.number === "string"
+    && typeof row.date === "string" && isValidDateOnly(row.date) && !isFutureDate(row.date)
+    && Number.isFinite(amount) && amount > 0 && amount <= 100000000
+    && typeof row.reason === "string" && row.reason.trim() !== ""
+    && optionalText(row.billId) && optionalText(row.notes) && optionalText(row.createdAt)
+    && optionalText(row.accountingVoucherId);
+}
