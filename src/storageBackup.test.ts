@@ -49,6 +49,41 @@ describe("frontend local backup", () => {
     expect(storage.getItem("stonexa-chart-of-accounts-v1")).toContain("Cash");
     expect(storage.getItem("stonexa-chart-of-accounts-v1")).not.toContain("Unknown");
   });
+  it("rejects malformed Bank Reconciliation rows without replacing current data", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-bank-reconciliation-v1", JSON.stringify([{ id: "BANK-1", date: "2027-01-01", description: "Opening", amount: 100, reference: "", matched: "" }]));
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2027-01-02",
+      data: { "stonexa-bank-reconciliation-v1": JSON.stringify([{ id: "BANK-2", date: "invalid", description: "Deposit", amount: 100, reference: "", matched: "" }]) },
+    });
+    const result = restoreLocalBackup(backup, storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-bank-reconciliation-v1")).toContain("BANK-1");
+  });
+  it("rejects malformed Payment Approval rows without replacing current data", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("stonexa-approvals-v1", JSON.stringify([{ id: "APP-1", type: "PAYMENT", entity: "Supplier", detail: "Bill", status: "pending", at: "2027-01-02T00:00:00.000Z" }]));
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: "2027-01-02",
+      data: { "stonexa-approvals-v1": JSON.stringify([{ id: "APP-2", type: "PAYMENT", entity: "Supplier", detail: "Bill", status: "pending" }]) },
+    });
+    const result = restoreLocalBackup(backup, storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-approvals-v1")).toContain("APP-1");
+  });
+  it("rejects malformed General Purchase rows without replacing current data", () => {
+    const storage = new MemoryStorage();
+    const date = new Date();
+    const today = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    storage.setItem("stonexa-general-purchases-v1", JSON.stringify([{ id: "GP-1", date: today, supplier: "ABC", billNo: "", category: "Consumables", item: "Blade", unit: "Nos", quantity: 1, rate: 100, total: 100 }]));
+    const backup = JSON.stringify({
+      format: "stonexa-local-backup", version: 1, exportedAt: today,
+      data: { "stonexa-general-purchases-v1": JSON.stringify([{ id: "GP-2", date: today, supplier: "ABC", billNo: "", category: "Consumables", item: "Blade", unit: "Nos", quantity: "one", rate: 100, total: 100 }]) },
+    });
+    const result = restoreLocalBackup(backup, storage);
+    expect(result.ok).toBe(false);
+    expect(storage.getItem("stonexa-general-purchases-v1")).toContain("GP-1");
+  });
   it("rejects non-list values for known record-list keys", () => {
     const storage = new MemoryStorage();
     const backup = JSON.stringify({
