@@ -296,6 +296,7 @@ export function reverseInventoryMovement(storage: Storage, movement: InventoryMo
   const rows = readArray<InventoryMovement>(storage, MOVEMENT_KEY);
   assertInventoryMovementLedgerIntegrity(rows);
   const matches = rows.filter(row => row.id === movement.id);
+  if (matches.length === 0) throw new Error("Inventory movement to reverse was not found in the stored ledger.");
   if (matches.length !== 1) throw new Error("Inventory movement to reverse must identify exactly one stored ledger row.");
   const original = matches[0];
   if (isEffectivelyReversed(rows, original.id)) throw new Error("Inventory movement has already been reversed.");
