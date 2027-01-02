@@ -9,8 +9,13 @@ const valid = {
 
 describe("General Purchase storage integrity", () => {
   it("accepts valid current and past dates and rejects future or malformed dates", () => {
-    expect(isValidGeneralPurchaseDate("2027-01-02")).toBe(true);
-    expect(isValidGeneralPurchaseDate("2027-01-03")).toBe(false);
+    const today = new Date();
+    const todayValue = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const tomorrow = new Date(today);
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowValue = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    expect(isValidGeneralPurchaseDate(todayValue)).toBe(true);
+    expect(isValidGeneralPurchaseDate(tomorrowValue)).toBe(false);
     expect(isValidGeneralPurchaseDate("2027-02-30")).toBe(false);
     expect(isValidGeneralPurchaseDate("02-01-2027")).toBe(false);
     expect(isValidGeneralPurchaseDate(null)).toBe(false);
