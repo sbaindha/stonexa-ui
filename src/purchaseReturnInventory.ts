@@ -20,6 +20,30 @@ export function planPurchaseReturnInventoryMovements<T extends ReturnIdentity>(
   blockByDraftId: Map<string, string>,
 ): { movements: InventoryMovement[]; returns: T[] } {
   const movements = [...currentMovements];
+  const movementIds = new Set<string>();
+  for (const movement of movements) {
+    if (!movement || typeof movement.id !== "string" || !movement.id.trim()
+      || movementIds.has(movement.id)
+      || typeof movement.sourceId !== "string" || !movement.sourceId.trim()
+      || typeof movement.itemId !== "string" || !movement.itemId.trim()) {
+      throw new Error("Inventory movement ledger contains a missing or duplicate movement identity; resolve it before editing purchase returns.");
+    }
+    movementIds.add(movement.id);
+  }
+  const oldReturnIds = new Set<string>();
+  for (const ret of oldReturns) {
+    if (!ret || typeof ret.id !== "string" || !ret.id.trim() || oldReturnIds.has(ret.id)) {
+      throw new Error("Existing purchase returns contain a missing or duplicate return ID.");
+    }
+    oldReturnIds.add(ret.id);
+  }
+  const nextReturnIds = new Set<string>();
+  for (const ret of nextReturns) {
+    if (!ret || typeof ret.id !== "string" || !ret.id.trim() || nextReturnIds.has(ret.id)) {
+      throw new Error("Purchase returns contain a missing or duplicate return ID.");
+    }
+    nextReturnIds.add(ret.id);
+  }
   const balances = new Map<string, number>();
   for (const movement of movements) balances.set(movement.itemId, (balances.get(movement.itemId) || 0) + delta(movement));
   const apply = (movement: InventoryMovement) => balances.set(movement.itemId, (balances.get(movement.itemId) || 0) + delta(movement));
@@ -33,11 +57,13 @@ export function planPurchaseReturnInventoryMovements<T extends ReturnIdentity>(
   }
   const originalFor = (ret: ReturnIdentity, itemId: string) => {
     if (ret.inventoryMovementId) {
-      const byId = movements.find(row => row.id === ret.inventoryMovementId);
-      if (!byId) throw new Error("Purchase return references a missing inventory movement.");
-      return byId;
+      const matches = movements.filter(row => row.id === ret.inventoryMovementId);
+      if (matches.length !== 1) throw new Error("Purchase return must reference exactly one stored inventory movement.");
+      return matches[0];
     }
-    return movements.find(row => row.sourceId === `${purchaseId}:PURCHASE-RETURN:${ret.id}` && row.itemId === itemId && row.movement === "OUT");
+    const matches = movements.filter(row => row.sourceId === `${purchaseId}:PURCHASE-RETURN:${ret.id}` && row.itemId === itemId && row.movement === "OUT");
+    if (matches.length > 1) throw new Error("Purchase return matches multiple original inventory movements.");
+    return matches[0];
   };
   const reverse = (original: InventoryMovement) => {
     if (isEffectivelyReversed(original)) return;
