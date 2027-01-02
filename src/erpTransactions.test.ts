@@ -487,6 +487,38 @@ describe("stock approval identity integrity", () => {
     expect(readInventoryMovements(s)).toHaveLength(0);
   });
 
+  it("fails closed when a stock adjustment item ID matches duplicate slab or block inventory rows", () => {
+    const scenarios = [
+      {
+        itemId: "SLB-ADJ-DUP",
+        inventoryKey: "stonexa-module-slabInventory-v1",
+        inventoryRow: ["SLB-ADJ-DUP", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available", "—", "—", "—", "—", "Rack A1"],
+      },
+      {
+        itemId: "BLK-ADJ-DUP",
+        inventoryKey: "stonexa-module-blockYard-v1",
+        inventoryRow: ["BLK-ADJ-DUP", "Black Galaxy", "10", "Available", "Yard A"],
+      },
+    ];
+    for (const scenario of scenarios) {
+      const s = storage();
+      const snapshot = { adjustmentId: "ADJ-" + scenario.itemId, itemId: scenario.itemId, reason: "Count correction", quantityChange: -1, unit: "pc" as const, date: "01 Jan 2027" };
+      const adjustments = [[snapshot.adjustmentId, snapshot.date, scenario.itemId, snapshot.reason, "-1 pc", "Pending"]];
+      const approvals = [{ id: "APR-" + scenario.itemId, type: "Stock adjustment", entity: snapshot.adjustmentId, detail: "Count correction", status: "Pending", at: "2027-01-01T00:00:00.000Z" }];
+      const duplicateInventory = [scenario.inventoryRow, [...scenario.inventoryRow]];
+      s.setItem("stonexa-module-stockAdjustment-v1", JSON.stringify(adjustments));
+      s.setItem(scenario.inventoryKey, JSON.stringify(duplicateInventory));
+      s.setItem("stonexa-approvals-v1", JSON.stringify(approvals));
+      const beforeInventory = s.getItem(scenario.inventoryKey);
+
+      expect(() => decideStockAdjustment(s, snapshot, approvals, "Approved")).toThrow(/exactly one inventory row/i);
+      expect(s.getItem(scenario.inventoryKey)).toBe(beforeInventory);
+      expect(JSON.parse(s.getItem("stonexa-module-stockAdjustment-v1") || "[]")[0][5]).toBe("Pending");
+      expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]")[0].status).toBe("Pending");
+      expect(readInventoryMovements(s)).toHaveLength(0);
+    }
+  });
+
   it("rejects duplicate approval IDs before approving a stock adjustment", () => {
     const s = storage();
     const snapshot = { adjustmentId: "ADJ-APR-ID", itemId: "SLB-APR-ID", reason: "Damage", quantityChange: -1, unit: "pc" as const, date: "01 Jan 2027" };

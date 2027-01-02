@@ -443,8 +443,14 @@ export function decideStockAdjustment(
   if (!isSlab && !isBlock) throw new Error("Only existing slab or block IDs can be adjusted.");
   const inventoryKey = isSlab ? "stonexa-module-slabInventory-v1" : "stonexa-module-blockYard-v1";
   const inventoryRows = readArray<string[]>(storage, inventoryKey);
-  const itemIndex = inventoryRows.findIndex(row => row[0] === itemId);
-  if (itemIndex < 0) throw new Error("Adjustment item was not found in slab or Block Yard inventory.");
+  const matchingItems = inventoryRows.reduce<number[]>((matches, row, index) => {
+    if (Array.isArray(row) && row[0] === itemId) matches.push(index);
+    return matches;
+  }, []);
+  if (matchingItems.length !== 1) {
+    throw new Error("Stock adjustment item ID must identify exactly one inventory row.");
+  }
+  const itemIndex = matchingItems[0];
   const item = inventoryRows[itemIndex];
   const statusIndex = isSlab ? 5 : 3;
   const currentStatus = item[statusIndex] ?? "";
