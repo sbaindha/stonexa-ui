@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Download, Printer } from "lucide-react";
 import type { Language, Role } from "../types";
-import type { GeneralPurchasePosting } from "../generalPurchaseIntegration";
+import { returnGeneralPurchaseStock, type GeneralPurchasePosting } from "../generalPurchaseIntegration";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
 import { buildCsv } from "../csvExport";
 import {
@@ -24,16 +24,21 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const [advanceAmount, setAdvanceAmount] = useState(""), [advanceMode, setAdvanceMode] = useState<GeneralPurchasePaymentMode>("Bank");
   const [advanceReference, setAdvanceReference] = useState("");
   const [adjustId, setAdjustId] = useState(""), [adjustAmount, setAdjustAmount] = useState("");
+  const [returnId, setReturnId] = useState(""), [returnQuantity, setReturnQuantity] = useState("");
   const journal = useMemo(() => readJournal(localStorage), [refresh, version]);
   const movements = useMemo(() => readInventoryMovements(localStorage), [refresh, version]);
   const returns = useMemo(() => journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
   const advances = useMemo(() => listGeneralPurchaseAdvances(journal), [journal]);
   const suppliers = [...new Set([...supplierNames, ...purchases.map(p => p.supplier.trim())].map(name=>name.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
-  const outstandingRows = purchases.map(purchase => ({
-    purchase, outstanding: generalPurchaseOutstanding(journal, purchase.id),
-    advance: generalPurchaseSupplierAdvanceBalance(journal, purchase.supplier),
-  }));
+  const outstandingRows = purchases.map(purchase => {
+    const inwardRows = movements.filter(row => row.itemId === purchase.id && row.sourceId.startsWith(`GENERAL-PURCHASE-INWARD:${purchase.id}`) && row.movement === "IN" && !movements.some(reversal => reversal.reverses === row.id));
+    const received = inwardRows.reduce((sum, row) => sum + row.quantity, 0);
+    const returnRows = movements.filter(row => row.itemId === purchase.id && row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`));
+    const returned = returnRows.reduce((sum, row) => sum + (row.movement === "OUT" ? row.quantity : row.movement === "IN" ? -row.quantity : 0), 0);
+    const stockAvailable = purchase.category.trim().toLowerCase() === "services" || purchase.unit.toLowerCase() === "service" ? 0 : Math.max(0, received - returned);
+    return { purchase, outstanding: generalPurchaseOutstanding(journal, purchase.id), advance: generalPurchaseSupplierAdvanceBalance(journal, purchase.supplier), stockAvailable };
+  });
   const totalOutstanding = outstandingRows.reduce((sum, row) => sum + row.outstanding, 0);
   const returnTotal = returns.reduce((sum, entry) => sum + (entry.lines.find(line => line.account.startsWith("Accounts Payable - "))?.debit ?? 0), 0);
   const paymentTotal = payments.reduce((sum, entry) => sum + (entry.lines.find(line => line.account.startsWith("Accounts Payable - "))?.debit ?? 0), 0);
@@ -99,6 +104,18 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
     } catch (error) { setNotice(error instanceof Error ? error.message : "Advance adjustment failed."); }
     finally { setSaving(false); }
   };
+  const saveReturn = () => {
+    if (saving) return;
+    const purchase = purchases.find(row => row.id === returnId);
+    if (!purchase) return;
+    setSaving(true);
+    try {
+      const result = returnGeneralPurchaseStock(localStorage, purchase, Number(returnQuantity), date);
+      setNotice(`Supplier return recorded · ${money(result.returnAmount)} · ${journalNumber(result.journal.id)}`);
+      setReturnId(""); setReturnQuantity(""); setRefresh(value => value + 1);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Supplier return could not be recorded."); }
+    finally { setSaving(false); }
+  };
   const reverseSettlement = (entryId: string) => {
     if (!editable || saving) return;
     if (!window.confirm(hi ? "इस transaction को reverse करना है? Original entry delete नहीं होगी; reversal audit history में दर्ज होगा।" : "Reverse this transaction? The original entry will remain and the reversal will be added to the audit history.")) return;
@@ -146,12 +163,20 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         <button type="button" className="secondary-btn" onClick={()=>setActiveId("")}>Cancel</button>
       </div>}
       <div className="module-table-wrap"><table className="module-table"><thead><tr><th>Date</th><th>Supplier / Bill</th><th>Bill Total</th><th>Outstanding</th><th>Advance Available</th><th>Action</th></tr></thead><tbody>
-        {outstandingRows.map(({purchase,outstanding,advance})=><tr key={purchase.id}><td>{purchase.date}</td><td>{purchase.supplier}<br/><small>{purchase.billNo || purchaseNumbers.get(purchase.id) || "—"} · {purchase.item}</small></td><td>{money(purchase.total)}</td><td>{money(outstanding)}</td><td>{money(advance)}</td><td>{editable && outstanding>0.005 ? <div className="module-action-group">
-          <button type="button" className="secondary-btn" onClick={()=>{setActiveId(purchase.id);setAmount(outstanding.toFixed(2));setDate(today());setNotice("");}}>Record Payment</button>
-          {advance>0.005 && <button type="button" className="secondary-btn" onClick={()=>{setAdjustId(purchase.id);setAdjustAmount(Math.min(advance,outstanding).toFixed(2));setDate(today());}}>Adjust Advance</button>}
-        </div> : outstanding<=0.005 ? "Paid / Settled" : "View only"}</td></tr>)}
+        {outstandingRows.map(({purchase,outstanding,advance,stockAvailable})=><tr key={purchase.id}><td>{purchase.date}</td><td>{purchase.supplier}<br/><small>{purchase.billNo || purchaseNumbers.get(purchase.id) || "—"} · {purchase.item}</small></td><td>{money(purchase.total)}</td><td>{money(outstanding)}</td><td>{money(advance)}</td><td>{editable ? <div className="module-action-group">
+          {outstanding>0.005 && <button type="button" className="secondary-btn" onClick={()=>{setActiveId(purchase.id);setAmount(outstanding.toFixed(2));setDate(today());setNotice("");}}>Record Payment</button>}
+          {advance>0.005 && outstanding>0.005 && <button type="button" className="secondary-btn" onClick={()=>{setAdjustId(purchase.id);setAdjustAmount(Math.min(advance,outstanding).toFixed(2));setDate(today());}}>Adjust Advance</button>}
+          {stockAvailable>0.0005 && <button type="button" className="secondary-btn" onClick={()=>{setReturnId(purchase.id);setReturnQuantity(stockAvailable.toFixed(3));setDate(today());setNotice("");}}>Return Stock · {stockAvailable} {purchase.unit}</button>}
+          {outstanding<=0.005 && stockAvailable<=0.0005 ? "Paid / Settled" : null}
+        </div> : "View only"}</td></tr>)}
         {!outstandingRows.length&&<tr><td colSpan={6} className="module-no-results">No General Purchase bills found.</td></tr>}
       </tbody></table></div>
+      {returnId && <div className="module-form-grid">
+        <label>Return Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
+        <label>Return Quantity<input type="number" min="0.001" step="0.001" value={returnQuantity} onChange={event=>setReturnQuantity(event.target.value)}/></label>
+        <button type="button" className="primary-btn" onClick={saveReturn} disabled={saving || !(Number(returnQuantity)>0)}>{saving?"Saving…":"Record Supplier Return"}</button>
+        <button type="button" className="secondary-btn" onClick={()=>{setReturnId("");setReturnQuantity("");}}>Cancel</button>
+      </div>}
       {adjustId && <div className="module-form-grid">
         <label>Adjustment Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
         <label>Adjustment Amount (₹)<input type="number" min="0.01" step="0.01" value={adjustAmount} onChange={event=>setAdjustAmount(event.target.value)}/></label>
