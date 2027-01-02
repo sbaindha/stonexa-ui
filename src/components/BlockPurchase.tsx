@@ -576,6 +576,13 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     const payment: SupplierPayment = editingOld ? { ...paymentForm, id: editingOld.id, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: editingOld.savedAt } : { ...paymentForm, id: newPaymentIdRef.current || `PAY-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, amount: amount.toFixed(2), reference: paymentForm.reference.trim(), notes: paymentForm.notes.trim(), savedAt: new Date().toISOString() };
     const creditorName = editingOld?.party?.trim() || (paymentCreditor === "supplier" ? paymentDraft.supplier : (paymentDraft.supplierBill?.transporterName || draftBills(paymentDraft).find(bill => bill.freightMode === "transporter_bill")?.transporterName || ""));
     const paymentDescription = isSupplierAdvance ? `Block purchase supplier advance payment ${payment.id}` : `Block purchase payment ${payment.id}`;
+    const oldPaymentJournal = editingOld?.accountingVoucherId
+      ? readJournal(localStorage).find(entry => entry.id === editingOld.accountingVoucherId && entry.sourceId === editingOld.accountingVoucherId)
+      : undefined;
+    if (editingOld?.accountingVoucherId && !oldPaymentJournal) {
+      setPaymentNotice(hi ? "पुराने भुगतान की Journal entry नहीं मिली। बदलाव रोक दिया गया है; पहले Ledger/Journal मिलान करें।" : "The original payment journal entry is missing. The edit was stopped; reconcile the Ledger and Journal first.");
+      return;
+    }
     if (amount > 100000) {
       if (editingOld) {
         setPaymentNotice(hi ? "₹1 लाख से अधिक के मौजूदा भुगतान में बदलाव करने से पहले उसे अलग से reverse करें।" : "Reverse the existing payment separately before revising a payment above ₹1,00,000.");
@@ -601,12 +608,12 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       setPaymentNotice(hi ? "भुगतान approval के लिए भेजा गया। मंजूरी से पहले Ledger, Journal या Paid balance में कोई entry नहीं बनेगी।" : "Payment submitted for approval. No Ledger, Journal or paid-balance entry is created until approval.");
       return;
     }
-    const oldPaymentDescription = editingOld?.isAdvance ? `Block purchase supplier advance payment ${editingOld.id}` : `Block purchase payment ${editingOld?.id || ""}`;
-    if (editingOld && !reverseVoucher(creditorName, oldPaymentDescription, Number(editingOld.amount) || 0, editingOld.date, editingOld.accountingVoucherId)) { setPaymentNotice(hi ? "पुराने भुगतान का accounting reversal सेव नहीं हुआ। कोई बदलाव नहीं किया गया।" : "Could not save the old payment reversal. No payment changes were made."); return; }
+    const oldPaymentDescription = oldPaymentJournal?.description || (editingOld?.isAdvance ? `Block purchase supplier advance payment ${editingOld.id}` : `Block purchase payment ${editingOld?.id || ""}`);
+    if (editingOld && !reverseVoucher(creditorName, oldPaymentDescription, Number(editingOld.amount) || 0, editingOld.date, editingOld.accountingVoucherId, oldPaymentJournal?.lines)) { setPaymentNotice(hi ? "पुराने भुगतान का accounting reversal सेव नहीं हुआ। कोई बदलाव नहीं किया गया।" : "Could not save the old payment reversal. No payment changes were made."); return; }
     const voucherId = postVoucher("PY", creditorName, `${paymentDescription}${editingOld ? ` (revision ${Date.now()})` : ""}${reference ? " " + reference : ""}`, amount, paymentForm.mode, paymentForm.date);
     if (!voucherId) {
       let restoreFailed = false;
-      if (editingOld) restoreFailed = !postVoucher("PY", creditorName, `Restoration of ${oldPaymentDescription} ${Date.now()}`, Number(editingOld.amount) || 0, editingOld.mode, editingOld.date);
+      if (editingOld) restoreFailed = !postVoucher("PY", creditorName, `Restoration of ${oldPaymentDescription} ${Date.now()}`, Number(editingOld.amount) || 0, editingOld.mode, editingOld.date, oldPaymentJournal?.lines);
       setPaymentNotice(restoreFailed ? (hi ? "Accounting में भुगतान पोस्ट नहीं हुआ और पुराना भुगतान restore भी नहीं हो पाया — Accounting/Ledger की जाँच करें।" : "The payment could not be posted to accounting and the old payment could not be restored — please review Accounting/Ledger.") : (hi ? "Accounting में भुगतान पोस्ट नहीं हुआ। भुगतान रिकॉर्ड सेव नहीं किया गया।" : "The payment could not be posted to accounting. The payment record was not saved.")); return;
     }
     const savedPayment = { ...payment, party: creditorName, isAdvance: paymentCreditor === "supplier" ? (editingOld?.isAdvance ?? isSupplierAdvance) : false, accountingVoucherId: voucherId };
@@ -620,6 +627,20 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     if (storageMutationBlocked()) return;
     if (!canDo(role, "purchase", "add") || !paymentDraft || !paymentDraft.supplierBill) {
       setPaymentNotice(hi ? "Advance adjustment के लिए supplier bill और अनुमति आवश्यक है।" : "A saved supplier bill and permission are required to adjust an advance."); return;
+    }
+    const legacyAdvance = (paymentDraft.payments || []).filter(payment => payment.isAdvance).find(payment => {
+      if (!payment.accountingVoucherId) return true;
+      const party = payment.party?.trim() || paymentDraft.supplier;
+      const entry = readJournal(localStorage).find(item => item.id === payment.accountingVoucherId && item.sourceId === payment.accountingVoucherId);
+      if (!entry) return true;
+      const amount = Number(payment.amount) || 0;
+      const hasAdvanceDebit = entry.lines.some(line => line.account === `Supplier Advances - ${party}` && line.debit >= amount - 0.005);
+      const hasLegacyPayableDebit = entry.lines.some(line => line.account === `Accounts Payable - ${party}` && line.debit >= amount - 0.005);
+      return !hasAdvanceDebit && hasLegacyPayableDebit;
+    });
+    if (legacyAdvance) {
+      setPaymentNotice(hi ? "पुराना Supplier Advance सीधे Accounts Payable में पोस्ट हुआ था। पहले उस advance payment को Edit करके दोबारा सेव करें; इससे मूल voucher reverse होकर Supplier Advances में सही reclassify होगा। अभी कोई adjustment पोस्ट नहीं हुआ।" : "A legacy supplier advance was posted directly to Accounts Payable. Edit and save that advance once to reverse the old voucher and reclassify it to Supplier Advances. No adjustment was posted.");
+      return;
     }
     const value = Number(advanceAdjustmentAmount);
     if (!isValidDateOnly(advanceAdjustmentDate) || isFutureDate(advanceAdjustmentDate) || !isValidAdvanceAdjustment(value, advanceAdjustableNow)) {
@@ -679,8 +700,12 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       if (totalAdvance - (Number(payment.amount) || 0) < adjusted - 0.005) { setPaymentNotice(hi ? "यह advance पहले समायोजित है। पहले adjustment reverse करें।" : "This advance is already allocated. Reverse its adjustment before removing the payment."); return; }
     }
     const party = payment.party?.trim() || (target === "supplier" ? row.supplier : (row.supplierBill?.transporterName || draftBills(row).find(bill => bill.freightMode === "transporter_bill")?.transporterName || ""));
-    const paymentDescription = payment.isAdvance ? `Block purchase supplier advance payment ${payment.id}` : `Block purchase payment ${payment.id}`;
-    if (!reverseVoucher(party, paymentDescription, Number(payment.amount) || 0, payment.date, payment.accountingVoucherId)) { setPaymentNotice(hi ? "Accounting reversal सेव नहीं हुआ; भुगतान रिकॉर्ड सुरक्षित रखा गया।" : "Accounting reversal failed; the payment record was kept."); return; }
+    const originalPaymentJournal = payment.accountingVoucherId
+      ? readJournal(localStorage).find(entry => entry.id === payment.accountingVoucherId && entry.sourceId === payment.accountingVoucherId)
+      : undefined;
+    if (payment.accountingVoucherId && !originalPaymentJournal) { setPaymentNotice(hi ? "मूल भुगतान Journal entry नहीं मिली; रिकॉर्ड सुरक्षित रखा गया।" : "The original payment journal entry is missing; the payment record was kept."); return; }
+    const paymentDescription = originalPaymentJournal?.description || (payment.isAdvance ? `Block purchase supplier advance payment ${payment.id}` : `Block purchase payment ${payment.id}`);
+    if (!reverseVoucher(party, paymentDescription, Number(payment.amount) || 0, payment.date, payment.accountingVoucherId, originalPaymentJournal?.lines)) { setPaymentNotice(hi ? "Accounting reversal सेव नहीं हुआ; भुगतान रिकॉर्ड सुरक्षित रखा गया।" : "Accounting reversal failed; the payment record was kept."); return; }
     setDrafts(old => old.map(item => item.id === row.id ? { ...item, ...(target === "supplier" ? { payments: (item.payments || []).filter(itemPayment => itemPayment.id !== paymentId) } : { transporterPayments: (item.transporterPayments || []).filter(itemPayment => itemPayment.id !== paymentId) }) } : item));
     logActivity(row.id, `${target} payment reversed and removed`);
     setPaymentNotice(hi ? "भुगतान हटाया गया और accounting में reversal दर्ज हुआ।" : "Payment removed and an accounting reversal was recorded.");
