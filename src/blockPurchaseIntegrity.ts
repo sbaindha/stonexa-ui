@@ -96,7 +96,7 @@ export function isValidStoredPurchaseTrip(value: unknown): boolean {
     && typeof row.date === "string" && isValidDateOnly(row.date) && !isFutureDate(row.date)
     && typeof row.vehicleNo === "string" && Array.isArray(row.blockIds)
     && row.blockIds.every(id => typeof id === "string" && id.trim() !== "")
-    && new Set(row.blockIds).size === row.blockIds.length
+    && new Set(row.blockIds.map(id => id.trim().toLocaleLowerCase())).size === row.blockIds.length
     && ["grossWeightTon", "tareWeightTon", "freight", "royalty", "loadingExpense", "otherExpense"].every(key => optionalAmount(row[key]))
     && optionalText(row.notes);
 }
