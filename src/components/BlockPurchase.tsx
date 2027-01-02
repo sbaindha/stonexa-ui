@@ -446,7 +446,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       }
       const linkedEntry = journalRows.find(item => item.id === voucherId && item.sourceId === voucherId);
       if (!linkedEntry) throw new Error("The advance adjustment voucher is not linked to the Journal.");
-      const existingReversal = journalRows.find(item => item.type === "REVERSAL" && item.reverses === linkedEntry.id);
+      const existingReversal = journalRows.find(item => item.sourceModule === "blockPurchase" && item.description === `Reversal of ${linkedEntry.description} [${linkedEntry.id}]`);
       const updatedAdjustment = { ...adjustment, accountingVoucherId: voucherId, ...(existingReversal ? { reversedAt: existingReversal.date + "T00:00:00.000Z", reversalNote: "Previously reversed in Journal" } : {}) };
       nextRow = { ...nextRow, advanceAdjustments: (nextRow.advanceAdjustments || []).map(item => item.id === adjustment.id ? updatedAdjustment : item) };
       nextRows = nextRows.map(item => item.id === row.id ? nextRow : item);
@@ -643,13 +643,10 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       const journalRows = readJournal(localStorage);
       const original = journalRows.find(entry => entry.id === adjustment.accountingVoucherId && entry.sourceId === adjustment.accountingVoucherId);
       if (!original) throw new Error("The linked advance adjustment Journal entry could not be found.");
-      const existingReversal = journalRows.find(entry => entry.type === "REVERSAL" && entry.reverses === original.id);
+      const reversalId = reverseVoucher(paymentDraft.supplier, original.description, Number(adjustment.amount), localToday(), original.id, original.lines);
+      if (!reversalId) throw new Error("Advance adjustment reversal could not be posted to Accounting, Ledger and Journal. The original allocation remains active.");
       const reversedAt = new Date().toISOString();
       const nextDrafts = drafts.map(row => row.id === paymentDraft.id ? { ...row, advanceAdjustments: (row.advanceAdjustments || []).map(item => item.id === adjustmentId ? { ...item, reversedAt, reversalNote: "Reversed by authorized user" } : item) } : row);
-      if (!existingReversal) {
-        const reversalId = reverseVoucher(paymentDraft.supplier, original.description, Number(adjustment.amount), localToday(), original.id, original.lines);
-        if (!reversalId) throw new Error("Advance adjustment reversal could not be posted to Accounting, Ledger and Journal. The original allocation remains active.");
-      }
       commitStorageTransaction(localStorage, { [KEY]: JSON.stringify(nextDrafts) }, "block-purchase.advance.adjustment.reverse", adjustmentId);
       setDrafts(nextDrafts);
       logActivity(paymentDraft.id, `supplier advance adjustment reversed ${adjustmentId}`);
