@@ -5,6 +5,7 @@ import { generalPurchaseTotalOutstanding, returnGeneralPurchaseStock, reverseGen
 import { canDo } from "../data";
 import { readInventoryMovements, readJournal } from "../erpTransactions";
 import { buildCsv } from "../csvExport";
+import { hasCorruptFinanceStorage } from "../financeStorageIntegrity";
 import {
   allocateGeneralPurchaseAdvance, generalPurchaseOutstanding, generalPurchaseSupplierAdvanceBalance,
   listGeneralPurchaseAdvances, listGeneralPurchasePayments, postGeneralPurchaseAdvance, postGeneralPurchasePayment, reverseGeneralPurchaseSettlement,
@@ -27,7 +28,8 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const [adjustId, setAdjustId] = useState(""), [adjustAmount, setAdjustAmount] = useState("");
   const [returnId, setReturnId] = useState(""), [returnQuantity, setReturnQuantity] = useState("");
   // Re-read local records on each render so local refresh/version updates are reflected.
-  const journal = readJournal(localStorage);
+  const journalStorageCorrupt = hasCorruptFinanceStorage(localStorage.getItem("stonexa-accounting-journal-v1"), "journal");
+  const journal = journalStorageCorrupt ? [] : readJournal(localStorage);
   const movements = readInventoryMovements(localStorage);
   const returns = useMemo(() => journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
@@ -139,6 +141,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const journalNumbers = useMemo(() => new Map(journal.map(entry => [entry.id, entry.documentNo ?? "—"])), [journal]);
   const journalNumber = (id: string) => journalNumbers.get(id) ?? "—";
   const purchaseNumberForSource = (sourceId: string) => purchaseNumbers.get(purchaseForEntry(sourceId)) ?? "—";
+  if (journalStorageCorrupt) return <div className="general-purchase-settlement"><div className="module-notice" role="alert">Accounting journal data is malformed. General Purchase settlement, returns, advances and payment history are temporarily blocked. Original browser data has not been overwritten; restore a verified backup before continuing.</div></div>;
   return <div className="general-purchase-settlement">
     {notice && <div className="module-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>×</button></div>}
     <div className="module-stat-grid">
