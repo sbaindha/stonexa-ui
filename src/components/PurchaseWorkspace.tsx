@@ -75,6 +75,10 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   const update = <K extends keyof GeneralForm,>(key: K, value: GeneralForm[K]) => setForm(old => ({ ...old, [key]: value }));
   const save = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (storageCorrupt) {
+      setNotice(hi ? "पुराना General Purchase डेटा पढ़ा नहीं जा रहा। डेटा overwrite से बचाने के लिए पहले backup restore करें।" : "Existing General Purchase data is unreadable. Restore a backup before saving to avoid overwriting it.");
+      return;
+    }
     if (!form.date || !form.supplier.trim() || !form.item.trim() || !(Number(form.quantity) > 0) || Number(form.rate) < 0) {
       setNotice(hi ? "तारीख, सप्लायर, सामान, सही मात्रा और दर भरें।" : "Enter date, supplier, item, a valid quantity and rate.");
       return;
@@ -82,7 +86,6 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     const record: GeneralPurchase = { ...form, id: `GP-${Date.now()}`, supplier: form.supplier.trim(), billNo: form.billNo.trim(), item: form.item.trim(), quantity: Number(form.quantity), rate: Number(form.rate), gstRate: Number(form.gstRate) || 0, gstAmount: gst, total, notes: form.notes.trim() };
     try {
       postGeneralPurchaseAccounting(localStorage, record);
-      setStorageCorrupt(false);
       setGeneralRows(rows => [record, ...rows]);
       setGeneralVersion(value => value + 1);
       setForm(emptyForm()); setFormOpen(false);
