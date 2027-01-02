@@ -73,13 +73,19 @@ export function billStatutoryAmounts(bill: Phase2Bill, defaults: StatutoryDefaul
   const roundOffRaw = Number(bill.roundOff ?? 0);
   const roundOff = Number.isFinite(roundOffRaw) ? round2(roundOffRaw) : 0;
   const effectiveGstRate = treatment === "taxable" ? rate(bill.gstRate) : 0;
-  const inclusive = !!bill.gstInclusive && treatment === "taxable" && effectiveGstRate > 0;
-  const grossAmount = Math.max(0, round2(taxable - discount));
-  const taxableAfterDiscount = inclusive ? round2(grossAmount / (1 + effectiveGstRate / 100)) : grossAmount;
   const gstMode = bill.gstMode === "manual" ? "manual" : "rate";
   const manualGst = Number(bill.gstAmount ?? 0);
+  const manualGstValid = Number.isFinite(manualGst) && manualGst >= 0;
+  const inclusive = !!bill.gstInclusive && treatment === "taxable" &&
+    (gstMode === "manual" ? manualGstValid && manualGst > 0 : effectiveGstRate > 0);
+  const grossAmount = Math.max(0, round2(taxable - discount));
+  const taxableAfterDiscount = inclusive
+    ? gstMode === "manual" && manualGstValid
+      ? round2(Math.max(0, grossAmount - manualGst))
+      : round2(grossAmount / (1 + effectiveGstRate / 100))
+    : grossAmount;
   const gst = treatment !== "taxable" ? 0 : gstMode === "manual"
-    ? (Number.isFinite(manualGst) && manualGst >= 0 ? round2(manualGst) : 0)
+    ? (manualGstValid ? round2(manualGst) : 0)
     : inclusive ? round2(grossAmount - taxableAfterDiscount) : round2(taxableAfterDiscount * effectiveGstRate / 100);
   const itcEligible = (bill.itcEligible ?? defaults.itcEligible ?? treatment === "taxable") && treatment === "taxable";
   const itc = itcEligible ? gst : 0;
@@ -155,6 +161,7 @@ export function validatePhase2(draft: Phase2PurchaseDraft, allDrafts: Phase2Purc
     if (bill.tdsRate !== undefined && Number(bill.tdsRate) > 100) warnings.push(`Invalid TDS rate: ${label}`);
     if (bill.gstRate !== undefined && Number(bill.gstRate) > 100) warnings.push(`Invalid GST rate: ${label}`);
     if (bill.gstMode === "manual" && (!Number.isFinite(Number(bill.gstAmount)) || Number(bill.gstAmount) < 0 || Number(bill.gstAmount) > 100000000)) warnings.push(`Invalid manual GST amount: ${label}`);
+    if (bill.gstMode === "manual" && bill.gstInclusive && Number.isFinite(Number(bill.gstAmount)) && Number(bill.gstAmount) > Math.max(0, money(bill.taxableAmount) - money(bill.discount)) + 0.005) warnings.push(`Manual GST exceeds GST-inclusive invoice amount: ${label}`);
     const invoiceKey = `${supplier}::${key(bill.invoiceNo || "")}`;
     if (invoiceSeen.has(invoiceKey)) warnings.push(`Duplicate supplier invoice in this purchase: ${label}`);
     invoiceSeen.add(invoiceKey);

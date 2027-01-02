@@ -60,6 +60,12 @@ export function allocateTripLandedCost(blocks: TripCostBlock[], sharedExpense: n
 }
 
 
+/** Converts an entered GST amount into an effective percentage for block-wise display allocation. */
+export function effectiveGstRateFromAmount(taxableAmount: number, gstAmount: number): number {
+  if (!Number.isFinite(taxableAmount) || !Number.isFinite(gstAmount) || taxableAmount <= 0 || gstAmount < 0) return 0;
+  return Number((gstAmount / taxableAmount * 100).toFixed(6));
+}
+
 /** GST is calculated only on the block purchase value (TON × negotiated rate). */
 export function purchaseGst(totalTon: number, negotiatedRate: number, gstRate: number): number {
   const base = blockPurchaseValue(totalTon, negotiatedRate);

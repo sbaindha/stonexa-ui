@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, supplierOutstanding, truckWeighment, accountingVoucherRow, transportAmount, allocatePurchaseLandedCosts } from "./blockPurchaseCalculations";
+import { blockPurchaseValue, isPaymentWithinOutstanding, supplierBillAmounts, supplierOutstanding, truckWeighment, accountingVoucherRow, transportAmount, allocatePurchaseLandedCosts, effectiveGstRateFromAmount } from "./blockPurchaseCalculations";
 
 describe("Block Purchase calculations", () => {
   it("values block purchase by TON multiplied by negotiated rate", () => {
@@ -52,6 +52,11 @@ describe("Block Purchase calculations", () => {
   it("rejects invalid landed-cost allocations instead of writing zero costs", () => {
     expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 0 }], [{ taxableAfterDiscount: 100 }]).valid).toBe(false);
     expect(allocatePurchaseLandedCosts([{ id: "B1", weightTon: 1 }], [{ taxableAfterDiscount: -100 }]).valid).toBe(false);
+  });
+  it("derives the block-wise display rate from a manually entered GST amount", () => {
+    expect(effectiveGstRateFromAmount(100000, 12345)).toBe(12.345);
+    expect(effectiveGstRateFromAmount(0, 100)).toBe(0);
+    expect(effectiveGstRateFromAmount(100000, -1)).toBe(0);
   });
   it("calculates GST and separate additional expenses", () => {
     expect(supplierBillAmounts({ taxableAmount: 100000, gstRate: 18, freight: 2000, loadingExpense: 500, royalty: 1000, otherExpense: 250 }))
