@@ -588,3 +588,82 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
   .module-records-head .filter-date { justify-content: space-between; }
   .module-records-head .filter-date input { flex: 1; }
 }
+
+
+/* Record detail opens as a right-side inspector, while forms remain centered modals. */
+.master-modal-backdrop:has(.module-detail-drawer) {
+  align-items: stretch;
+  justify-content: flex-end;
+  padding: 0;
+  background: rgba(15, 18, 22, .38);
+  backdrop-filter: blur(2px);
+}
+.module-detail-drawer {
+  width: min(520px, 94vw) !important;
+  max-width: min(520px, 94vw) !important;
+  height: 100dvh;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  border: 0 !important;
+  border-left: 1px solid var(--line, #e1e3e4) !important;
+  border-radius: 16px 0 0 16px !important;
+  box-shadow: -18px 0 48px rgba(12, 18, 26, .18) !important;
+  animation: stonexa-detail-enter .2s ease-out both;
+}
+.module-detail-drawer .app-modal-top {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--white, #fff);
+  border-bottom: 1px solid var(--line, #e1e3e4);
+}
+.module-detail-drawer .app-modal-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.module-detail-drawer .detail-list {
+  display: grid;
+  grid-template-columns: minmax(120px, .85fr) minmax(0, 1.15fr);
+  gap: 0;
+}
+.module-detail-drawer .detail-list > div {
+  display: contents;
+}
+.module-detail-drawer .detail-list > div > span,
+.module-detail-drawer .detail-list > div > b {
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--line, #e1e3e4);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.module-detail-drawer .detail-list > div > span {
+  color: var(--muted, #747a80);
+  font-weight: 550;
+}
+.module-detail-drawer .detail-list > div > b {
+  color: var(--text-strong, #22252a);
+  text-align: right;
+  font-weight: 650;
+}
+:root[data-theme="dark"] .module-detail-drawer .app-modal-top {
+  background: #202226;
+}
+:root[data-theme="dark"] .module-detail-drawer .detail-list > div > b {
+  color: #e4e7ea;
+}
+@keyframes stonexa-detail-enter {
+  from { transform: translateX(24px); opacity: .7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@media (max-width: 600px) {
+  .module-detail-drawer {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    border-radius: 0 !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .module-detail-drawer { animation: none; }
+}
