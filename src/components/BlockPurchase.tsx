@@ -434,7 +434,6 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     let migrated = 0;
     for (const adjustment of row.advanceAdjustments || []) {
       if (adjustment.reversedAt) continue;
-      const sourceId = `BLOCK-PURCHASE-ADVANCE-ALLOCATION:${row.id}:${adjustment.id}`;
       let journalRows = readJournal(localStorage);
       let voucherId = adjustment.accountingVoucherId;
       if (voucherId && !journalRows.some(item => item.id === voucherId && item.sourceId === voucherId)) throw new Error("An advance adjustment points to a missing Journal entry. No further changes were made.");
@@ -447,6 +446,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       const linkedEntry = journalRows.find(item => item.id === voucherId && item.sourceId === voucherId);
       if (!linkedEntry) throw new Error("The advance adjustment voucher is not linked to the Journal.");
       const existingReversal = journalRows.find(item => item.sourceModule === "blockPurchase" && item.description === `Reversal of ${linkedEntry.description} [${linkedEntry.id}]`);
+      if (adjustment.accountingVoucherId && !existingReversal) continue;
       const updatedAdjustment = { ...adjustment, accountingVoucherId: voucherId, ...(existingReversal ? { reversedAt: existingReversal.date + "T00:00:00.000Z", reversalNote: "Previously reversed in Journal" } : {}) };
       nextRow = { ...nextRow, advanceAdjustments: (nextRow.advanceAdjustments || []).map(item => item.id === adjustment.id ? updatedAdjustment : item) };
       nextRows = nextRows.map(item => item.id === row.id ? nextRow : item);
