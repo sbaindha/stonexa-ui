@@ -154,3 +154,32 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     padding: 12px 14px !important;
   }
 }
+
+
+@media (max-width: 680px) {
+  .module-table.dt tfoot tr {
+    margin-top: 8px;
+    padding: 8px 0;
+    border: 1px solid #c9a35b88;
+    border-radius: 9px;
+    background: #f5f2eb;
+  }
+  .module-table.dt tfoot td {
+    position: static;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 14px !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  .module-table.dt tfoot td::before {
+    color: var(--muted, #73777e);
+    font-size: 12px;
+    font-weight: 500;
+    text-align: left;
+  }
+  :root[data-theme="dark"] .module-table.dt tfoot tr {
+    background: #292722;
+  }
+}
