@@ -5,7 +5,7 @@ import type { Language, Role } from "../types";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, readStoredRowsStrict, upsertRowById } from "../data";
 import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, effectiveGstRateFromAmount, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
-import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly } from "../blockPurchaseIntegrity";
+import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly, isValidStoredSupplierBill } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
 import { sanitizeText } from "../security";
 import { useDebouncedValue } from "../performance";
@@ -77,10 +77,7 @@ function isDraft(value: unknown): value is PurchaseDraft {
   const validBill = row.supplierBill === undefined || (!!row.supplierBill && typeof row.supplierBill === "object" && [row.supplierBill.invoiceNo, row.supplierBill.billDate, row.supplierBill.taxableAmount, row.supplierBill.gstRate, row.supplierBill.freight, row.supplierBill.loadingExpense, row.supplierBill.royalty, row.supplierBill.otherExpense, row.supplierBill.notes, row.supplierBill.savedAt].every(item => typeof item === "string"));
   const validPayments = row.payments === undefined || (Array.isArray(row.payments) && row.payments.every(payment => !!payment && typeof payment.id === "string" && typeof payment.date === "string" && typeof payment.amount === "string" && Number.isFinite(Number(payment.amount)) && Number(payment.amount) > 0 && (payment.isAdvance === undefined || typeof payment.isAdvance === "boolean") && ["Cash", "Bank Transfer", "UPI", "Cheque", "Other"].includes(payment.mode)));
   const validPurchaseDate = typeof row.date === "string" && isValidDateOnly(row.date) && !isFutureDate(row.date);
-  const validBillValues = !row.supplierBill || (isValidDateOnly(row.supplierBill.billDate) && !isFutureDate(row.supplierBill.billDate)
-    && [row.supplierBill.taxableAmount, row.supplierBill.gstRate, row.supplierBill.freight, row.supplierBill.loadingExpense, row.supplierBill.royalty, row.supplierBill.otherExpense].every(value => value.trim() !== "" && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 100000000)
-    && Number(row.supplierBill.taxableAmount) > 0 && Number(row.supplierBill.gstRate) <= 100
-    && (row.supplierBill.gstAmount === undefined || (Number.isFinite(Number(row.supplierBill.gstAmount)) && Number(row.supplierBill.gstAmount) >= 0 && Number(row.supplierBill.gstAmount) <= 100000000)));
+  const validBillValues = !row.supplierBill || isValidStoredSupplierBill(row.supplierBill);
   const validAdvanceAdjustments = row.advanceAdjustments === undefined || (Array.isArray(row.advanceAdjustments) && row.advanceAdjustments.every(item => !!item && typeof item.id === "string" && typeof item.date === "string" && isValidDateOnly(item.date) && !isFutureDate(item.date) && typeof item.amount === "string" && Number.isFinite(Number(item.amount)) && Number(item.amount) > 0 && typeof item.notes === "string" && typeof item.createdAt === "string" && (item.reversedAt === undefined || typeof item.reversedAt === "string") && (item.reversalNote === undefined || typeof item.reversalNote === "string")) && !hasDuplicateIds(row.advanceAdjustments.map(item => item.id)));
   const advanceReceivedAmount = (row.payments || []).filter(payment => payment.isAdvance).reduce((sum, payment) => sum + (Number(payment.amount) || 0), 0);
   const activeAdvanceAdjustmentAmount = (row.advanceAdjustments || []).filter(item => !item.reversedAt).reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
@@ -105,10 +102,7 @@ function isPurchaseDocument(value: unknown): value is PurchaseDocument {
   return typeof row.id === "string" && row.id.trim() !== "" && ["weighbridge", "supplier-invoice", "transport-bill", "other"].includes(String(row.kind)) && typeof row.name === "string" && typeof row.dataUrl === "string" && row.dataUrl.startsWith("data:") && typeof row.sizeKb === "number" && Number.isFinite(row.sizeKb) && row.sizeKb >= 0 && typeof row.at === "string";
 }
 function isStoredPhase2Bill(value: unknown): value is SupplierBill {
-  if (!value || typeof value !== "object") return false;
-  const row = value as Partial<SupplierBill>;
-  const optStr = (v: unknown) => v === undefined || typeof v === "string";
-  return typeof row.invoiceNo === "string" && row.invoiceNo.trim() !== "" && typeof row.billDate === "string" && typeof row.taxableAmount === "string" && Number.isFinite(Number(row.taxableAmount)) && Number(row.taxableAmount) > 0 && optStr(row.accountingVoucherId) && optStr(row.transporterVoucherId) && optStr(row.tdsVoucherId);
+  return isValidStoredSupplierBill(value);
 }
 function isStoredTrip(value: unknown): value is PurchaseTrip {
   if (!value || typeof value !== "object") return false;
