@@ -21,7 +21,7 @@ const num = (v: unknown) => { const n = Number(v ?? 0); return Number.isFinite(n
 const norm = (v: string) => v.trim().toLocaleLowerCase().replace(/\s+/g, " ");
 function loadDrafts(): Draft[] { try { const parsed: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]"); return Array.isArray(parsed) ? parsed.filter(x => x && typeof x === "object") as Draft[] : []; } catch { return []; } }
 function loadParties(): Party[] { try { const parsed = JSON.parse(localStorage.getItem(PARTY_KEY) ?? "null") as { parties?: unknown } | null; return Array.isArray(parsed?.parties) ? parsed!.parties!.filter((p): p is Party => !!p && typeof p === "object" && typeof (p as Party).id === "number" && typeof (p as Party).name === "string") : []; } catch { return []; } }
-function makeEntries(drafts: Draft[], parties: Party[]): Entry[] {
+function makeEntries(drafts: Draft[], parties: Party[], journal: ReturnType<typeof readJournal>): Entry[] {
   const out: Entry[] = [];
   const findParty = (name: string, type: "Supplier" | "Transporter") => parties.find(p => norm(p.name) === norm(name) && (String(p.type || "").toLowerCase().includes(type.toLowerCase()) || String(p.type || "").toLowerCase() === "both"));
   for (const p of parties) {
@@ -54,6 +54,26 @@ function makeEntries(drafts: Draft[], parties: Party[]): Entry[] {
     for (const note of d.supplierNotes || []) { const amount = Math.max(0, num(note.amount)); if (amount <= 0) continue; const isCredit = note.kind === "CREDIT"; out.push({ date: note.date || d.date || "", party: supplier, partyId: supplierId, type: "Supplier", ref: note.number || note.id || "—", narration: `${isCredit ? "Credit" : "Debit"} note · ${d.id || ""}`, debit: isCredit ? amount : 0, credit: isCredit ? 0 : amount, purchaseId: d.id || "", mode: "Note" }); }
     for (const payment of d.payments || []) out.push({ date: payment.date || "", party: supplier, partyId: supplierId, type: "Supplier", ref: payment.reference || payment.id || "—", narration: `Payment · ${d.id || ""}`, debit: Math.max(0, num(payment.amount)), credit: 0, purchaseId: d.id || "", mode: payment.mode || "Payment" });
   }
+  for (const entry of journal) {
+    if (entry.sourceModule !== "general-purchase") continue;
+    const payable = entry.lines.find(line => line.account.startsWith("Accounts Payable - "));
+    if (!payable || (payable.debit <= 0 && payable.credit <= 0)) continue;
+    const party = payable.account.slice("Accounts Payable - ".length).trim() || "Unknown supplier";
+    const matchedParty = findParty(party, "Supplier");
+    const parts = entry.sourceId.split(":");
+    out.push({
+      date: entry.date,
+      party,
+      partyId: matchedParty ? `Supplier:${matchedParty.id}` : `Supplier:name:${norm(party)}`,
+      type: "Supplier",
+      ref: entry.documentNo || entry.sourceId,
+      narration: entry.description,
+      debit: Math.max(0, payable.debit),
+      credit: Math.max(0, payable.credit),
+      purchaseId: parts[1] || "",
+      mode: entry.type,
+    });
+  }
   return out.sort((a,b) => Number(!!b.opening) - Number(!!a.opening) || a.date.localeCompare(b.date) || a.purchaseId.localeCompare(b.purchaseId) || (a.debit-b.debit));
 }
 export function CreditorLedger({ language }: { language: Language }) {
@@ -67,12 +87,12 @@ export function CreditorLedger({ language }: { language: Language }) {
   const [selectedParty, setSelectedParty] = useState("All");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
   const drafts = useMemo(() => loadDrafts(), [refresh]);
-  const entries = useMemo(() => makeEntries(drafts, loadParties()), [drafts]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
+  const journal = useMemo(() => { try { return readJournal(localStorage); } catch { return []; } }, [refresh]);
+  const entries = useMemo(() => makeEntries(drafts, loadParties(), journal), [drafts, journal]);
   const reconciliation = useMemo(() => buildPurchaseReconciliation(drafts), [drafts]);
   const reconciliationTotals = useMemo(() => reconciliation.reduce((a, r) => ({ supplierPayable: a.supplierPayable + r.supplierPayable, supplierPaid: a.supplierPaid + r.supplierPaid, supplierOutstanding: a.supplierOutstanding + r.supplierOutstanding, transporterPayable: a.transporterPayable + r.transporterPayable, transporterPaid: a.transporterPaid + r.transporterPaid, transporterOutstanding: a.transporterOutstanding + r.transporterOutstanding }), { supplierPayable: 0, supplierPaid: 0, supplierOutstanding: 0, transporterPayable: 0, transporterPaid: 0, transporterOutstanding: 0 }), [reconciliation]);
   const warningCount = reconciliation.reduce((sum, row) => sum + row.warnings.length, 0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
-  const journal = useMemo(() => { try { return readJournal(localStorage); } catch { return []; } }, [refresh]);
   const supplierAdvances = useMemo(() => buildSupplierAdvances(drafts), [drafts]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- refresh is the localStorage reload trigger (Refresh button)
   const moduleLedgerRows = useMemo(() => readStoredRowsOrSeed("stonexa-module-ledger-v1", []), [refresh]);
