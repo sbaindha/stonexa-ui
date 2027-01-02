@@ -65,7 +65,7 @@ describe("General Purchase accounting and stock lifecycle", () => {
     const storage = new MemoryStorage();
     postGeneralPurchaseAccounting(storage, purchase, { "stonexa-general-purchases-v1": JSON.stringify([purchase]) });
     receiveGeneralPurchaseStock(storage, purchase);
-    const revised = { ...purchase, rate: 120, total: 1416 };
+    const revised = { ...purchase, rate: 120, gstAmount: 216, total: 1416 };
     replaceGeneralPurchasePostings(storage, revised, { "stonexa-general-purchases-v1": JSON.stringify([revised]) });
     expect(JSON.parse(storage.getItem("stonexa-general-purchases-v1") ?? "[]")).toEqual([revised]);
     expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(1416);
