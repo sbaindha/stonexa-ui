@@ -171,6 +171,8 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
     const stored = readStoredRows(`stonexa-module-${key}-v1`);
     return stored.length ? stored : (moduleDemo[key]?.rows ?? []);
   };
+  const hasSampleDashboardData = (["blockYard", "productionBatches", "finishedSlabs", "sales"] as const)
+    .some(key => readStoredRows(`stonexa-module-${key}-v1`).length === 0);
   const blockRows = rowsFor("blockYard");
   const productionRows = rowsFor("productionBatches");
   const finishedRows = rowsFor("finishedSlabs");
@@ -185,13 +187,14 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
     { label: isHindi ? "बिक्री योग्य स्लैब" : "Saleable Slabs", value: readySlabs.toLocaleString("en-IN"), unit: isHindi ? "स्लैब" : "slabs", tone: "orange", icon: Warehouse },
     { label: isHindi ? "खुले ऑर्डर" : "Open Orders", value: openOrders.toLocaleString("en-IN"), unit: "", tone: "purple", icon: ClipboardList }
   ];
-  const batches = [
-    ["CUT-2026-0158","BLK-1047","Multi Blade Cutter","620.50 sq.ft","Completed","Dec 28, 2026"],
-    ["CUT-2026-0157","BLK-1046","Single Blade","318.75 sq.ft","In Progress","Dec 28, 2026"],
-    ["CUT-2026-0156","BLK-1045","Multi Blade Cutter","745.20 sq.ft","Completed","Dec 27, 2026"],
-    ["CUT-2026-0155","BLK-1044","Single Blade","402.10 sq.ft","Completed","Dec 27, 2026"],
-    ["CUT-2026-0154","BLK-1043","Single Blade","376.60 sq.ft","Pending QC","Dec 26, 2026"]
-  ];
+  const batches = productionRows.slice(0, 5).map(row => [
+    row[0] || "—",
+    row[2] || "—",
+    row[3] || "—",
+    "—",
+    row[7] || "—",
+    row[5] || "—"
+  ]);
   const trendByPeriod: Record<string, { values: number[]; labels: string[]; axis: string[] }> = {
     "7D": { values: [3210, 2950, 3100, 3380, 3750, 3620, 4820], labels: ["Dec 22", "Dec 23", "Dec 24", "Dec 25", "Dec 26", "Dec 27", "Dec 28"], axis: ["Dec 22", "Dec 25", "Dec 28"] },
     "30D": { values: [2050, 2380, 2260, 2820, 3050, 2890, 2670, 3100, 3210, 3380, 4820], labels: ["Nov 29", "Dec 02", "Dec 05", "Dec 08", "Dec 11", "Dec 14", "Dec 17", "Dec 20", "Dec 23", "Dec 26", "Dec 28"], axis: ["Nov 29", "Dec 05", "Dec 12", "Dec 19", "Dec 28"] },
@@ -220,7 +223,7 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
   ];
   const overallPct = Math.round(machines.reduce((s, m) => s + m.pct, 0) / machines.length);
   return <div className="reference-dashboard">
-    <p className="dashboard-demo-note" role="note">{isHindi ? "डेमो डेटा: KPI और ट्रेंड के कुछ आँकड़े उदाहरण के लिए हैं; इन्हें वास्तविक व्यावसायिक रिपोर्ट न मानें।" : "Demo data: some KPI and trend figures are illustrative and should not be treated as live business reporting."}</p>
+    <p className="dashboard-demo-note" role="note">{isHindi ? "जहाँ ब्राउज़र में सेव रिकॉर्ड उपलब्ध नहीं हैं, वहाँ नमूना डेटा दिखाया जाता है। प्रोडक्शन ट्रेंड और मशीन उपयोग के आँकड़े उदाहरण मात्र हैं।" : "Sample data is shown where saved browser records are unavailable. Production trend and machine-utilization figures are illustrative only."}</p>
     <div className="ref-welcome">
       <div><h1>{isHindi ? <>Stonexa ERP में आपका स्वागत है</> : <>Welcome to <span>Stonexa</span> ERP</>}</h1><p>{isHindi ? "आपके स्टोन व्यवसाय के प्रबंधन का संपूर्ण समाधान" : "Your Complete Stone Business Management Solution"}</p></div>
       <button className="ref-date" onClick={() => { const next = !last7; setLast7(next); setPeriod(next ? "7D" : "30D"); setHoverIdx(null); }}><CalendarDays size={17}/> {period === "7D" ? (isHindi ? "पिछले 7 दिन" : "Last 7 days") : periodLabel[period] ?? period} </button>
@@ -228,7 +231,7 @@ export function Dashboard({ t, onOpenProduction, onOpenModule, language, role }:
     <div className="ref-kpis">
       {stats.map((item,idx)=>{const Icon=item.icon;return <div className={`ref-kpi ${item.tone}`} key={idx}>
         <div className="ref-kpi-icon"><Icon size={30}/></div>
-        <div className="ref-kpi-content"><span>{item.label}</span><strong>{item.value} <small>{item.unit}</small></strong><p className="dashboard-kpi-source"><em>{isHindi ? "उपलब्ध ब्राउज़र रिकॉर्ड" : "From available browser records"}</em></p></div>
+        <div className="ref-kpi-content"><span>{item.label}</span><strong>{item.value} <small>{item.unit}</small></strong><p className="dashboard-kpi-source"><em>{hasSampleDashboardData ? (isHindi ? "ब्राउज़र रिकॉर्ड + नमूना डेटा" : "Browser records + sample data") : (isHindi ? "उपलब्ध ब्राउज़र रिकॉर्ड" : "From available browser records")}</em></p></div>
         
       </div>})}
     </div>
