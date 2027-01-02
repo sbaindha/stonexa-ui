@@ -109,7 +109,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       setGeneralRows(nextRows);
       setGeneralVersion(value => value + 1);
       setForm(emptyForm()); setFormOpen(false); setEditingId("");
-      setNotice(hi ? (editingId ? "खरीद और संबंधित entries अपडेट की गईं।" : "General Purchase रिकॉर्ड और Accounting Voucher सेव हुआ।") : (editingId ? "Purchase and linked entries updated." : "General Purchase and accounting voucher saved."));
+      setNotice(hi ? (editingId ? "खरीद अपडेट हुई। पुरानी linked payment, return और stock entries reverse हुईं; जरूरत अनुसार दोबारा दर्ज करें।" : "General Purchase रिकॉर्ड और Accounting Voucher सेव हुआ।") : (editingId ? "Purchase updated. Previous linked payments, returns and stock entries were reversed; re-enter them if applicable." : "General Purchase and accounting voucher saved."));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "General Purchase could not be saved.");
     }
