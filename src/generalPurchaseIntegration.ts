@@ -160,6 +160,40 @@ export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPu
   return { movement, journal, returnAmount };
 }
 
+/** Reverses one supplier return in both the accounting journal and stock ledger. */
+export function reverseGeneralPurchaseReturn(storage: Storage, entryId: string, date = todayLocal()): { journal: JournalEntry; movement: InventoryMovement } {
+  if (date.length !== 10 || date[4] !== "-" || date[7] !== "-") throw new Error("Enter a valid return reversal date.");
+  const parsedDate = new Date(`${date}T00:00:00.000Z`);
+  if (!Number.isFinite(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || date > todayLocal()) {
+    throw new Error("Enter a valid return reversal date that is not in the future.");
+  }
+  const journalRows = readJournal(storage);
+  const original = journalRows.find(row => row.id === entryId);
+  if (!original || original.sourceModule !== "general-purchase" || original.type !== "PURCHASE_RETURN"
+    || !original.sourceId.startsWith("GENERAL-PURCHASE-RETURN:")) {
+    throw new Error("Only an active General Purchase supplier return can be reversed here.");
+  }
+  if (date < original.date) throw new Error("Return reversal date cannot be before the original return date.");
+  if (journalRows.some(row => row.type === "REVERSAL" && row.reverses === original.id)) {
+    throw new Error("This supplier return has already been reversed.");
+  }
+
+  const movementRows = readInventoryMovements(storage);
+  const originalMovement = movementRows.find(row => row.sourceId === original.sourceId && row.movement === "OUT");
+  if (!originalMovement) throw new Error("The stock movement linked to this supplier return was not found.");
+  if (movementRows.some(row => row.reverses === originalMovement.id)) {
+    throw new Error("The stock movement for this supplier return has already been reversed.");
+  }
+
+  const journalReversal = assignDocumentNumber(storage, reverseJournalEntry(original, date), "RV", journalRows);
+  const movementReversal = assignDocumentNumber(storage, reverseInventoryMovementEntry(originalMovement), "SRV", movementRows);
+  commitStorageTransaction(storage, {
+    [JOURNAL_KEY]: JSON.stringify([...journalRows, journalReversal]),
+    [MOVEMENT_KEY]: JSON.stringify([...movementRows, movementReversal]),
+  }, "general-purchase.return.reverse", original.id);
+  return { journal: journalReversal, movement: movementReversal };
+}
+
 /** Reversals are append-only. Call before editing/deleting an already-posted purchase. */
 export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: string, additionalChanges: Record<string, string> = {}): { journalReversed: boolean; stockReversed: number } {
   const journal = readJournal(storage);

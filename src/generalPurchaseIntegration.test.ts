@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, returnGeneralPurchaseStock,
+  postGeneralPurchaseAccounting, receiveGeneralPurchaseStock, returnGeneralPurchaseStock, reverseGeneralPurchaseReturn,
   reverseGeneralPurchasePostings, replaceGeneralPurchasePostings, generalPurchaseTotalOutstanding,
 } from "./generalPurchaseIntegration";
 import {
@@ -85,6 +85,23 @@ describe("General Purchase accounting and stock lifecycle", () => {
     const returnEntry = readJournal(storage).find(row => row.id === returned.journal.id);
     expect(returnEntry?.lines.find(line => line.account === `Accounts Payable - ${purchase.supplier}`)?.debit).toBe(236);
     expect(readInventoryMovements(storage).filter(row => row.movement === "OUT")).toHaveLength(1);
+  });
+
+  it("reverses a supplier return in both the journal and inventory ledger", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    receiveGeneralPurchaseStock(storage, purchase);
+    const returned = returnGeneralPurchaseStock(storage, purchase, 2, purchase.date);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(944);
+    expect(readInventoryMovements(storage).filter(row => row.movement === "OUT")).toHaveLength(1);
+
+    const reversal = reverseGeneralPurchaseReturn(storage, returned.journal.id, purchase.date);
+    expect(reversal.journal.type).toBe("REVERSAL");
+    expect(reversal.journal.reverses).toBe(returned.journal.id);
+    expect(reversal.movement.movement).toBe("IN");
+    expect(reversal.movement.reverses).toBe(returned.movement.id);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(1180);
+    expect(() => reverseGeneralPurchaseReturn(storage, returned.journal.id, purchase.date)).toThrow(/already been reversed/i);
   });
 
   it("nets supplier credits only against the same supplier in the dashboard total", () => {
