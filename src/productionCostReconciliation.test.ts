@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createJournalEntry, postJournalEntry, readJournal } from "./erpTransactions";
+import { createJournalEntry, postJournalEntry, readJournal, reverseJournalEntry } from "./erpTransactions";
 import { reconcileProductionCostVouchers } from "./productionCostReconciliation";
 
 function storage(): Storage {
@@ -69,6 +69,28 @@ describe("production source voucher reconciliation", () => {
       lines: [{ account: "Production Cost Clearing", debit: 10, credit: 0 }, { account: "Cutting Machine Expense", debit: 0, credit: 10 }] });
     postJournalEntry(s, corrupt);
     expect(() => reconcileProductionCostVouchers(s, "JOB-6", [{ voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 10 }])).toThrow(/corrupted/);
+  });
+
+
+  it("releases source expense capacity after its voucher is reversed", () => {
+    const s = storage(); job(s, "JOB-REV-SOURCE", 100); const source = expense(s, "EXP-REV-SOURCE", 50);
+    postJournalEntry(s, reverseJournalEntry(source));
+    expect(() => reconcileProductionCostVouchers(s, "JOB-REV-SOURCE", [
+      { voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 1 },
+    ])).toThrow(/remaining debit/);
+  });
+
+  it("restores clearing and source allocation capacity after a reconciliation is reversed", () => {
+    const s = storage(); job(s, "JOB-REV-RECON", 100); const source = expense(s, "EXP-REV-RECON", 80);
+    const first = reconcileProductionCostVouchers(s, "JOB-REV-RECON", [
+      { voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 60 },
+    ]);
+    postJournalEntry(s, reverseJournalEntry(first.journal));
+    const second = reconcileProductionCostVouchers(s, "JOB-REV-RECON", [
+      { voucherJournalId: source.id, account: "Cutting Machine Expense", amount: 80 },
+    ]);
+    expect(second.reconciledAmount).toBe(80);
+    expect(second.remainingClearingCredit).toBe(20);
   });
 
   it("rejects malformed rows, non-finite values and invalid source journals", () => {

@@ -48,7 +48,11 @@ export function reconcileProductionCostVouchers(
     && (entry.sourceId === `PRODUCTION-COST-RECON:${jobId}`
       || entry.sourceId.startsWith(`PRODUCTION-COST-RECON:${jobId}:`))
   );
-  const alreadyReconciled = money(priorForJob.reduce((sum, entry) =>
+  const reversedJournalIds = new Set(journal
+    .filter(entry => entry.type === "REVERSAL" && typeof entry.reverses === "string")
+    .map(entry => entry.reverses as string));
+  const activePriorForJob = priorForJob.filter(entry => !reversedJournalIds.has(entry.id));
+  const alreadyReconciled = money(activePriorForJob.reduce((sum, entry) =>
     sum + entry.lines.filter(line => line.account === "Production Cost Clearing")
       .reduce((n, line) => n + line.debit - line.credit, 0), 0));
   const remainingClearing = money(clearingCredit - alreadyReconciled);
@@ -57,7 +61,7 @@ export function reconcileProductionCostVouchers(
   // Legacy entries have no source-voucher mapping. Fail closed rather than permit
   // an old allocation to be silently counted as zero and reused across jobs.
   const allocatedAcrossJobs = new Map<string, number>();
-  for (const entry of journal.filter(row => row.type === "PRODUCTION_COST_RECONCILIATION")) {
+  for (const entry of journal.filter(row => row.type === "PRODUCTION_COST_RECONCILIATION" && !reversedJournalIds.has(row.id))) {
     const marker = typeof entry.description === "string" ? entry.description.match(markerPattern) : null;
     if (!marker) {
       throw new Error("A legacy reconciliation has no voucher allocation details. Review and migrate that entry before creating another reconciliation.");
@@ -92,7 +96,11 @@ export function reconcileProductionCostVouchers(
       || source.type === "REVERSAL") {
       throw new Error("A selected source must be a posted accounting voucher, not a reversal or production journal.");
     }
-    const available = money(source.lines.filter(line => line.account === allocation.account)
+    const sourceReversals = journal.filter(entry => entry.type === "REVERSAL" && entry.reverses === source.id);
+    const available = money([
+      ...source.lines,
+      ...sourceReversals.flatMap(entry => entry.lines),
+    ].filter(line => line.account === allocation.account)
       .reduce((sum, line) => sum + line.debit - line.credit, 0));
     const key = `${source.id}| ${allocation.account}`;
     const used = allocatedAcrossJobs.get(key) ?? 0;
