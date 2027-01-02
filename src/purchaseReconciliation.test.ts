@@ -48,7 +48,7 @@ describe("purchase bill and creditor reconciliation", () => {
       status: "Inwarded", supplier: "ABC",
       supplierBill: { invoiceNo: "ADV-1", taxableAmount: "1000", gstRate: "0", freight: "0", freightMode: "purchase_bill" },
       payments: [{ amount: "400", isAdvance: true }, { amount: "100", isAdvance: false }],
-      advanceAdjustments: [{ amount: "200" }],
+      advanceAdjustments: [{ amount: "200", accountingVoucherId: "AADJ-1" }],
     }]);
     expect(row.supplierPaid).toBe(300);
     expect(row.supplierOutstanding).toBe(700);
