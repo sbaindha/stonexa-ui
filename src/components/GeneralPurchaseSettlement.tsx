@@ -148,7 +148,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
         {editable && <button type="button" className="secondary-btn" onClick={() => {setAdvanceOpen(value=>!value);setAdvanceSupplier(suppliers[0]??"");}}> {advanceOpen ? "Close Advance" : "Record Supplier Advance"} </button>}
       </div>
       {advanceOpen && <div className="module-form-grid">
-        <label>Supplier<select value={advanceSupplier} onChange={event=>setAdvanceSupplier(event.target.value)}>{suppliers.map(name=><option key={name} value={name}>{name}</option>)}</select></label>
+        <label>Supplier<input list="general-purchase-supplier-suggestions" value={advanceSupplier} onChange={event=>setAdvanceSupplier(event.target.value)} placeholder="Enter supplier name" required/><datalist id="general-purchase-supplier-suggestions">{suppliers.map(name=><option key={name} value={name}/>)}</datalist></label>
         <label>Advance Date<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
         <label>Advance Amount (₹)<input type="number" min="0.01" step="0.01" value={advanceAmount} onChange={event=>setAdvanceAmount(event.target.value)}/></label>
         <label>Mode<select value={advanceMode} onChange={event=>setAdvanceMode(event.target.value as GeneralPurchasePaymentMode)}>{["Cash","Bank","UPI","Cheque","NEFT/RTGS"].map(value=><option key={value}>{value}</option>)}</select></label>
