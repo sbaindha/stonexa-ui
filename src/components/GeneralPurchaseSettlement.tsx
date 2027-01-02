@@ -26,7 +26,7 @@ export function GeneralPurchaseSettlement({ purchases, suppliers: supplierNames 
   const [adjustId, setAdjustId] = useState(""), [adjustAmount, setAdjustAmount] = useState("");
   const journal = useMemo(() => readJournal(localStorage), [refresh, version]);
   const movements = useMemo(() => readInventoryMovements(localStorage), [refresh, version]);
-  const returns = useMemo(() => journal.filter(entry => entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
+  const returns = useMemo(() => journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_RETURN" && !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)), [journal]);
   const payments = useMemo(() => listGeneralPurchasePayments(journal), [journal]);
   const advances = useMemo(() => listGeneralPurchaseAdvances(journal), [journal]);
   const suppliers = [...new Set([...supplierNames, ...purchases.map(p => p.supplier.trim())].map(name=>name.trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
