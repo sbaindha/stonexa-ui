@@ -45,9 +45,6 @@ export const navGroups: NavGroup[] = [
     { id: "invoices", icon: Receipt, label: "invoices", roles: ["owner"] },
     { id: "dispatch", icon: Truck, label: "dispatch", roles: ["owner"] },
     { id: "enquiries", icon: MessageCircle, label: "enquiries", roles: ["owner", "supervisor"] },
-    { id: "accounting", icon: Activity, label: "accounting", roles: ["owner"] },
-    { id: "ledger", icon: Landmark, label: "ledger", roles: ["owner"] },
-    { id: "gst", icon: Percent, label: "gst", roles: ["owner"] },
     { id: "attendance", icon: CalendarCheck, label: "attendance", roles: ["owner", "supervisor"] },
     { id: "payroll", icon: Wallet, label: "payroll", roles: ["owner"] },
     { id: "workerPerformance", icon: TrendingUp, label: "workerPerformance", roles: ["owner", "supervisor"] },
@@ -55,6 +52,17 @@ export const navGroups: NavGroup[] = [
     { id: "costing", icon: Calculator, label: "costing", roles: ["owner"] },
     { id: "blockCosting", icon: Receipt, label: "blockCosting", roles: ["owner"] },
     { id: "costReconciliation", icon: Scale, label: "costReconciliation", roles: ["owner"] }
+  ]},
+  { title: "ACCOUNTING", items: [
+    { id: "accounting", icon: Activity, label: "accounting", roles: ["owner"] },
+    { id: "chartOfAccounts", icon: Calculator, label: "chartOfAccounts", roles: ["owner"] },
+    { id: "journal", icon: ScrollText, label: "journal", roles: ["owner"] },
+    { id: "ledger", icon: Landmark, label: "ledger", roles: ["owner"] },
+    { id: "financialStatements", icon: ChartNoAxesCombined, label: "financialStatements", roles: ["owner"] },
+    { id: "bankReconciliation", icon: ArrowLeftRight, label: "bankReconciliation", roles: ["owner"] },
+    { id: "productionCostReconciliation", icon: Scale, label: "productionCostReconciliation", roles: ["owner"] },
+    { id: "inventoryLedger", icon: Boxes, label: "inventoryLedger", roles: ["owner"] },
+    { id: "gst", icon: Percent, label: "gst", roles: ["owner"] }
   ]},
   { title: "ADMINISTRATION", items: [
     { id: "company", icon: Building2, label: "company", roles: ["owner"] },
