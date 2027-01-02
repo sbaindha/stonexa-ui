@@ -25,8 +25,9 @@ type GeneralPurchase = {
 type GeneralForm = Omit<GeneralPurchase, "id" | "total">;
 const GENERAL_KEY = "stonexa-general-purchases-v1";
 const CATEGORIES = ["Raw Material", "Consumables", "Machine Spare Parts", "Tools & Equipment", "Fuel & Lubricants", "Packing Material", "Maintenance", "Office Supplies", "Services", "Other"];
+const todayLocal = () => { const date = new Date(); date.setMinutes(date.getMinutes() - date.getTimezoneOffset()); return date.toISOString().slice(0, 10); };
 const emptyForm = (): GeneralForm => ({
-  date: new Date().toISOString().slice(0, 10), supplier: "", billNo: "", category: "Consumables",
+  date: todayLocal(), supplier: "", billNo: "", category: "Consumables",
   item: "", quantity: 1, unit: "Nos", rate: 0, gstMode: "rate", gstRate: 18, gstAmount: 0, notes: ""
 });
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(Number.isFinite(value) ? value : 0);
@@ -65,7 +66,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
   }, [generalRows, hi, storageCorrupt]);
   const blockValue = blockRows.reduce((sum, row) => sum + (row.blocks || []).reduce((subtotal, block) => subtotal + (Number(block.weightTon) || 0) * (Number(row.rate) || 0), 0), 0);
   const generalValue = generalRows.reduce((sum, row) => sum + (Number(row.total) || 0), 0);
-  const month = new Date().toISOString().slice(0, 7);
+  const month = todayLocal().slice(0, 7);
   const monthValue = blockRows.filter(row => row.date?.startsWith(month)).reduce((sum, row) => sum + (row.blocks || []).reduce((subtotal, block) => subtotal + (Number(block.weightTon) || 0) * (Number(row.rate) || 0), 0), 0)
     + generalRows.filter(row => row.date.startsWith(month)).reduce((sum, row) => sum + row.total, 0);
   const filteredRows = generalRows.filter(row => [row.id,row.date,row.supplier,row.billNo,row.category,row.item].join(" ").toLowerCase().includes(query.toLowerCase()));
@@ -79,11 +80,15 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
       setNotice(hi ? "पुराना General Purchase डेटा पढ़ा नहीं जा रहा। डेटा overwrite से बचाने के लिए पहले backup restore करें।" : "Existing General Purchase data is unreadable. Restore a backup before saving to avoid overwriting it.");
       return;
     }
-    if (!form.date || !form.supplier.trim() || !form.item.trim() || !(Number(form.quantity) > 0) || Number(form.rate) < 0) {
-      setNotice(hi ? "तारीख, सप्लायर, सामान, सही मात्रा और दर भरें।" : "Enter date, supplier, item, a valid quantity and rate.");
+    const quantity = Number(form.quantity), rate = Number(form.rate), gstRate = Number(form.gstRate), manualGst = Number(form.gstAmount);
+    if (!form.date || !form.supplier.trim() || !form.item.trim() || !Number.isFinite(quantity) || quantity <= 0 ||
+        !Number.isFinite(rate) || rate < 0 || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100 ||
+        (form.gstMode === "manual" && (!Number.isFinite(manualGst) || manualGst < 0)) ||
+        !Number.isFinite(total) || total <= 0) {
+      setNotice(hi ? "तारीख, सप्लायर, सामान, मात्रा, दर और GST की सही राशि भरें।" : "Enter valid date, supplier, item, quantity, rate and GST values.");
       return;
     }
-    const record: GeneralPurchase = { ...form, id: `GP-${Date.now()}`, supplier: form.supplier.trim(), billNo: form.billNo.trim(), item: form.item.trim(), quantity: Number(form.quantity), rate: Number(form.rate), gstRate: Number(form.gstRate) || 0, gstAmount: gst, total, notes: form.notes.trim() };
+    const record: GeneralPurchase = { ...form, id: `GP-${Date.now()}`, supplier: form.supplier.trim(), billNo: form.billNo.trim(), item: form.item.trim(), quantity, rate, gstRate, gstAmount: gst, total, notes: form.notes.trim() };
     try {
       postGeneralPurchaseAccounting(localStorage, record);
       setGeneralRows(rows => [record, ...rows]);
