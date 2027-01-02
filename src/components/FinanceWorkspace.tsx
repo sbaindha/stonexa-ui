@@ -13,6 +13,7 @@ import { createApproval, ledgerRowForVoucher, moduleDemo, paymentApprovalFor, re
 import { accountingVoucherRow } from "../blockPurchaseCalculations";
 import { isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isFutureDate, todayISO } from "../validation";
+import { voucherDraftForPage } from "../accountingVoucherDraft";
 
 const isValidAccountingDate = (value: string) => isValidDateOnly(value) && !isFutureDate(value);
 
@@ -29,7 +30,8 @@ export function FinanceWorkspace({page,language}:{page:Page;language:Language}){
  const [accounts,setAccounts]=useState<Account[]>(()=>read(ACCOUNTS_KEY,seedAccounts)); const [journal,setJournal]=useState<JournalEntry[]>(()=>readJournal(localStorage)); const [movements,setMovements]=useState<InventoryMovement[]>(()=>readInventoryMovements(localStorage)); const [bank,setBank]=useState<BankLine[]>(()=>read(BANK_KEY,[])); const [approvals,setApprovals]=useState<Approval[]>(()=>readApprovals());
  const [notice,setNotice]=useState(""); const [conflict,setConflict]=useState<{key:string;remote:string;local:string}|null>(null); const [base,setBase]=useState(()=>localStorage.getItem(ACCOUNTS_KEY)??JSON.stringify(seedAccounts));
  const [draft,setDraft]=useState({code:"",name:"",group:"Asset" as Account["group"],opening:"0"}); const [move,setMove]=useState({itemId:"",movement:"IN" as "IN"|"OUT"|"ADJUST",quantity:"",unit:"pcs",from:"",to:"",reason:""});
- const [bankDraft,setBankDraft]=useState({date:todayISO(),description:"",amount:"",reference:""}); const [voucherDraft,setVoucherDraft]=useState({date:todayISO(),account:page==="contraVoucher"?"":page==="receiptVoucher"?"Accounts Receivable":"Factory Expenses",cashAccount:"Cash & Bank",amount:"",narration:""});
+ const [bankDraft,setBankDraft]=useState({date:todayISO(),description:"",amount:"",reference:""}); const [voucherDraft,setVoucherDraft]=useState(()=>voucherDraftForPage(page));
+ useEffect(()=>{setVoucherDraft(voucherDraftForPage(page));},[page]);
  const [productionJob,setProductionJob]=useState(""); const [sourceVoucher,setSourceVoucher]=useState(""); const [sourceAccount,setSourceAccount]=useState(""); const [reconcileAmount,setReconcileAmount]=useState("");
  useEffect(()=>{const onStorage=(e:StorageEvent)=>{if(!e.key)return;if(e.key===ACCOUNTS_KEY){const remote=e.newValue??"[]";const local=JSON.stringify(accounts);if(remote!==base)setConflict({key:e.key,remote,local});}if(e.key===STOCK_KEY){setMovements(readInventoryMovements(localStorage));}if(e.key==="stonexa-accounting-journal-v1"){setJournal(readJournal(localStorage));}if(e.key===BANK_KEY)setBank(read(BANK_KEY,[]));};window.addEventListener("storage",onStorage);return()=>window.removeEventListener("storage",onStorage)},[base,accounts]);
  const saveAccounts=(next:Account[])=>{if(accountStorageCorrupt){setNotice("Chart of Accounts storage is malformed. Restore a verified backup before editing; original data was preserved.");return}try{localStorage.setItem(ACCOUNTS_KEY,JSON.stringify(next));setAccounts(next);setBase(JSON.stringify(next));setNotice(hi?"खाता सूची सेव हुई।":"Chart of accounts saved.")}catch{setNotice(hi?"Storage में जगह नहीं है।":"Could not save: browser storage is unavailable or full.")}};
