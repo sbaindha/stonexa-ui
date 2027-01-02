@@ -212,3 +212,64 @@ describe("General Purchase settlement reversal and supplier isolation", () => {
     expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(980);
   });
 });
+
+
+describe("General Purchase edit and delete linked transaction integrity", () => {
+  it("reverses bill-linked payments, returns, advance allocations and stock together when editing", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    receiveGeneralPurchaseStock(storage, purchase);
+    const returned = returnGeneralPurchaseStock(storage, purchase, 2, purchase.date);
+    const payment = postGeneralPurchasePayment(storage, purchase, {
+      date: purchase.date, amount: 200, mode: "Bank", reference: "EDIT-LINKED-PAY-200",
+    });
+    postGeneralPurchaseAdvance(storage, {
+      supplier: purchase.supplier, date: purchase.date, amount: 100, mode: "Bank", reference: "EDIT-LINKED-ADV-100",
+    });
+    const allocation = allocateGeneralPurchaseAdvance(storage, purchase, 100, purchase.date);
+    expect(generalPurchaseOutstanding(readJournal(storage), purchase.id)).toBe(644);
+
+    const revised = { ...purchase, rate: 120, gstAmount: 216, total: 1416 };
+    replaceGeneralPurchasePostings(storage, revised, {
+      "stonexa-general-purchases-v1": JSON.stringify([revised]),
+    });
+
+    const journal = readJournal(storage);
+    const reversals = journal.filter(row => row.type === "REVERSAL");
+    expect(reversals.map(row => row.reverses)).toEqual(expect.arrayContaining([
+      returned.journal.id, payment.id, allocation.id,
+    ]));
+    expect(generalPurchaseOutstanding(journal, purchase.id)).toBe(1416);
+    expect(generalPurchaseSupplierAdvanceBalance(journal, purchase.supplier)).toBe(100);
+    expect(readInventoryMovements(storage).filter(row => row.reverses)).toHaveLength(2);
+  });
+
+  it("reverses every active linked posting and stock movement when deleting a bill", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    receiveGeneralPurchaseStock(storage, purchase);
+    const returned = returnGeneralPurchaseStock(storage, purchase, 1, purchase.date);
+    const payment = postGeneralPurchasePayment(storage, purchase, {
+      date: purchase.date, amount: 100, mode: "Bank", reference: "DELETE-LINKED-PAY-100",
+    });
+    const allocationAdvance = postGeneralPurchaseAdvance(storage, {
+      supplier: purchase.supplier, date: purchase.date, amount: 50, mode: "Bank", reference: "DELETE-LINKED-ADV-50",
+    });
+    const allocation = allocateGeneralPurchaseAdvance(storage, purchase, 50, purchase.date);
+
+    reverseGeneralPurchasePostings(storage, purchase.id, {
+      "stonexa-general-purchases-v1": JSON.stringify([]),
+    });
+
+    const journal = readJournal(storage);
+    const reversedIds = new Set(journal.filter(row => row.type === "REVERSAL").map(row => row.reverses));
+    expect(reversedIds).toEqual(expect.arrayContaining([
+      payment.id, allocation.id, returned.journal.id,
+      journal.find(row => row.sourceId === `GENERAL-PURCHASE:${purchase.id}` && row.type === "PURCHASE")!.id,
+    ]));
+    expect(generalPurchaseOutstanding(journal, purchase.id)).toBe(0);
+    expect(generalPurchaseSupplierAdvanceBalance(journal, purchase.supplier)).toBe(50);
+    expect(readInventoryMovements(storage).filter(row => row.reverses)).toHaveLength(2);
+    expect(journal.some(row => row.id === allocationAdvance.id)).toBe(true);
+  });
+});
