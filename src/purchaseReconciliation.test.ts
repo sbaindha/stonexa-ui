@@ -122,6 +122,23 @@ describe("v0.69 reconciliation closure", () => {
     expect(xyz.difference).toBe(-50);
   });
 
+  it("matches supplier AP after a supplier advance is posted to the advance asset and allocated once", () => {
+    const [row] = buildPurchaseReconciliation([{
+      id: "BP-ADV-1", status: "Inwarded", supplier: "ABC Stones",
+      supplierBill: { invoiceNo: "ADV-INV-1", taxableAmount: "1000", gstRate: "0", freight: "0", freightMode: "purchase_bill" },
+      payments: [{ amount: "400", isAdvance: true }, { amount: "100", isAdvance: false }],
+      advanceAdjustments: [{ amount: "200", accountingVoucherId: "AADJ-1" }],
+    }]);
+    const journal: JournalEntry[] = [
+      { id: "JV-BILL-1", sourceId: "JV-BILL-1", sourceModule: "blockPurchase", type: "Supplier bill", date: "2026-01-01", description: "Supplier bill ADV-INV-1", createdAt: "2026-01-01T00:00:00.000Z", lines: [{ account: "Inventory / Purchase", debit: 1000, credit: 0 }, { account: "Accounts Payable - ABC Stones", debit: 0, credit: 1000 }] },
+      { id: "PY-ADV-1", sourceId: "PY-ADV-1", sourceModule: "blockPurchase", type: "Block purchase supplier advance payment PAY-ADV-1", date: "2026-01-01", description: "Block purchase supplier advance payment PAY-ADV-1", createdAt: "2026-01-01T00:00:00.000Z", lines: [{ account: "Supplier Advances - ABC Stones", debit: 400, credit: 0 }, { account: "Cash / Bank", debit: 0, credit: 400 }] },
+      { id: "PY-1", sourceId: "PY-1", sourceModule: "blockPurchase", type: "Block purchase payment PAY-1", date: "2026-01-02", description: "Block purchase payment PAY-1", createdAt: "2026-01-02T00:00:00.000Z", lines: [{ account: "Accounts Payable - ABC Stones", debit: 100, credit: 0 }, { account: "Cash / Bank", debit: 0, credit: 100 }] },
+      { id: "AADJ-1", sourceId: "AADJ-1", sourceModule: "blockPurchase", type: "PURCHASE_ADVANCE_ADJUSTMENT", date: "2026-01-03", description: "Supplier advance adjustment payment AADJ-1", createdAt: "2026-01-03T00:00:00.000Z", lines: [{ account: "Accounts Payable - ABC Stones", debit: 200, credit: 0 }, { account: "Supplier Advances - ABC Stones", debit: 0, credit: 200 }] },
+    ];
+    const [match] = buildSupplierLedgerMatches([row], journal);
+    expect(row).toMatchObject({ supplierPaid: 300, supplierOutstanding: 700, advanceAvailable: 200 });
+    expect(match).toMatchObject({ billPayable: 1000, billPaid: 300, billOutstanding: 700, ledgerCredit: 1000, ledgerDebit: 300, ledgerNet: 700, difference: 0, matched: true });
+  });
   it("includes General Purchase payment and advance-allocation journal entries in supplier matching", () => {
     const generalPurchaseEntries: JournalEntry[] = [
       {
