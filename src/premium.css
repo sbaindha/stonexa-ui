@@ -195,3 +195,23 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline:2px so
     background: #292722;
   }
 }
+
+/* Same ledger style for the tables that do not use DataTable */
+.module-table:not(.dt), .general-purchase-table { border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
+.module-table:not(.dt) th, .general-purchase-table th { background: var(--white, #fff) !important; color: var(--muted, #73777e) !important; font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0 !important; text-transform: none !important; border: 0 !important; border-bottom: 1px solid var(--line, #e5e7eb) !important; padding: 14px 16px !important; }
+.module-table:not(.dt) td, .general-purchase-table td { border: 0 !important; border-bottom: 1px solid var(--line, #e5e7eb) !important; padding: 14px 16px !important; font-size: 13px; }
+.general-purchase-table tr > :is(th, td):nth-child(5), .general-purchase-table tr > :is(th, td):nth-child(6), .module-table .bp-num { text-align: right !important; }
+.general-purchase-table tfoot td { font-weight: 700; background: #f5f2eb; }
+.general-purchase-table tfoot td:nth-child(2) { text-align: right !important; }
+:root[data-theme="dark"] :is(.module-table:not(.dt), .general-purchase-table) th, :root[data-theme="dark"] .general-purchase-table tfoot td { background: #202226 !important; }
+@media (max-width: 700px) {
+  .general-purchase-table tfoot td { padding: 10px 12px !important; }
+}
+
+/* Keep premium table spacing compact in printed registers as well. */
+@media print {
+  .module-table:not(.dt) th, .module-table:not(.dt) td,
+  .general-purchase-table th, .general-purchase-table td {
+    padding: 5px 4px !important;
+  }
+}
