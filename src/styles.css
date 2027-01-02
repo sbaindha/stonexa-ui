@@ -4057,3 +4057,14 @@ html[data-theme="dark"] .app-modal .master-form-grid input::placeholder,
 html[data-theme="dark"] .app-modal .master-form-grid textarea::placeholder {
   color: #8291a7;
 }
+
+/* Keep sticky table cells on the same dark surface as their scrollable rows. */
+html[data-theme="dark"] .module-table th:first-child {
+  background: #131a26;
+}
+html[data-theme="dark"] .module-table td:first-child {
+  background: #171e29;
+}
+html[data-theme="dark"] .module-table tbody tr:hover td:first-child {
+  background: #1d2939;
+}
