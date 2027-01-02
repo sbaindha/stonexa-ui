@@ -1112,8 +1112,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
         if (!rv) { failNotice(rollback()); return; }
         executed.push({ action, voucherId: rv });
         if (action.refKey.startsWith("bill:")) {
-          const target = (stamped.supplierBills || []).find(bill => (bill.invoiceNo || "").trim().toLocaleLowerCase() === action.refKey.slice(5));
-          if (target) { delete target.accountingVoucherId; delete target.transporterVoucherId; delete target.tdsVoucherId; delete target.ownTruckFreightVoucherId; delete target.voucherSignature; }
+          Object.assign(stamped, clearDraftBillVoucherReferences(stamped, action.refKey.slice(5)));
         } else if (action.refKey.startsWith("return:")) {
           const target = (stamped.purchaseReturns || []).find(ret => ret.id === action.refKey.slice(7));
           if (target) delete target.accountingVoucherId;
