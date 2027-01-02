@@ -1,5 +1,4 @@
 import { assignDocumentNumber } from "./documentNumbering";
-import { generalPurchaseOutstanding } from "./generalPurchasePayments";
 import {
   commitStorageTransaction,
   createJournalEntry,
