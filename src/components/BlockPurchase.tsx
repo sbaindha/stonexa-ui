@@ -522,7 +522,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
     }
     draftBills(draft).forEach(bill => {
       if (bill.invoiceNo) lines.push(hi ? `Supplier Bill ${bill.invoiceNo} सेव हुआ` : `Supplier bill ${bill.invoiceNo} saved`);
-      const vids = [bill.accountingVoucherId, bill.transporterVoucherId, bill.tdsVoucherId].filter(Boolean) as string[];
+      const vids = [bill.accountingVoucherId, bill.transporterVoucherId, bill.tdsVoucherId, bill.ownTruckFreightVoucherId].filter(Boolean) as string[];
       if (vids.length) lines.push(`${hi ? "Bill voucher" : "Bill vouchers"}: ${vids.join(", ")}`);
     });
     const paymentVids = [...(draft.payments || []), ...(draft.transporterPayments || [])].map(payment => payment.accountingVoucherId).filter(Boolean) as string[];
@@ -1113,7 +1113,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
         executed.push({ action, voucherId: rv });
         if (action.refKey.startsWith("bill:")) {
           const target = (stamped.supplierBills || []).find(bill => (bill.invoiceNo || "").trim().toLocaleLowerCase() === action.refKey.slice(5));
-          if (target) { delete target.accountingVoucherId; delete target.transporterVoucherId; delete target.tdsVoucherId; delete target.voucherSignature; }
+          if (target) { delete target.accountingVoucherId; delete target.transporterVoucherId; delete target.tdsVoucherId; delete target.ownTruckFreightVoucherId; delete target.voucherSignature; }
         } else if (action.refKey.startsWith("return:")) {
           const target = (stamped.purchaseReturns || []).find(ret => ret.id === action.refKey.slice(7));
           if (target) delete target.accountingVoucherId;
