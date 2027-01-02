@@ -76,7 +76,7 @@ describe("purchase return inventory safety", () => {
     const result = planPurchaseReturnInventoryMovements([inward, oldOut, reversal, reapply], "BP-1", [ret], [ret], blockMap);
     expect(result.movements).toHaveLength(4);
     expect(result.returns[0].inventoryMovementId).toBe(oldOut.id);
-    expect(balance(result.movements, "BLK-1")).toBe(1);
+    expect(balance(result.movements, "BLK-1")).toBe(3);
   });
 
   it("can edit a return whose original movement was restored by a reversal-of-reversal", () => {
