@@ -51,7 +51,7 @@ export function FinanceWorkspace({page,language}:{page:Page;language:Language}){
    const rawPurchases=localStorage.getItem(purchaseKey);let purchaseRows:unknown;
    try{purchaseRows=rawPurchases===null?[]:JSON.parse(rawPurchases)}catch{throw new Error("Block Purchase storage is malformed. Restore a verified backup before approving.");}
    if(!Array.isArray(purchaseRows))throw new Error("Block Purchase storage is malformed. Restore a verified backup before approving.");
-   const index=purchaseRows.findIndex((row:any)=>row&&row.id===payload.purchaseId);
+   const index=purchaseRows.findIndex(row=>!!row&&typeof row==="object"&&"id" in row&&row.id===payload.purchaseId);
    if(index<0)throw new Error("The linked Block Purchase record no longer exists.");
    const purchase=purchaseRows[index] as {status?:string;payments?:Array<{id?:string;accountingVoucherId?:string}>;transporterPayments?:Array<{id?:string;accountingVoucherId?:string}>};
    if(purchase.status!=="Inwarded")throw new Error("The linked Block Purchase is not inwarded.");
