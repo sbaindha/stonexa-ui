@@ -7,6 +7,7 @@ import {
   readJournal,
   reverseInventoryMovementEntry,
   reverseJournalEntry,
+  isEffectivelyReversed,
   type InventoryMovement,
   type JournalEntry,
 } from "./erpTransactions";
@@ -72,7 +73,7 @@ export function createGeneralPurchaseJournal(purchase: GeneralPurchasePosting): 
 export function postGeneralPurchaseAccounting(storage: Storage, purchase: GeneralPurchasePosting, additionalChanges: Record<string, string> = {}): JournalEntry {
   const journal = readJournal(storage);
   const sourceId = `GENERAL-PURCHASE:${purchase.id}`;
-  const activePurchasePosting = journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !journal.some(reversal => reversal.reverses === row.id));
+  const activePurchasePosting = journal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !isEffectivelyReversed(journal, row.id));
   if (activePurchasePosting) throw new Error("This General Purchase is already posted to accounting.");
   const entry = assignDocumentNumber(storage, createGeneralPurchaseJournal(purchase), "JV", journal);
   commitStorageTransaction(storage, { [JOURNAL_KEY]: JSON.stringify([...journal, entry]), ...additionalChanges }, "general-purchase.accounting.post", purchase.id);
@@ -88,7 +89,7 @@ export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralP
   const rows = readInventoryMovements(storage);
   const prefix = `GENERAL-PURCHASE-INWARD:${purchase.id}`;
   const activeInwards = rows.filter(row => row.sourceId.startsWith(prefix) && row.itemId === purchase.id && row.movement === "IN" &&
-    !rows.some(reversal => reversal.reverses === row.id));
+    !isEffectivelyReversed(rows, row.id));
   const receivedSoFar = round2(activeInwards.reduce((sum, row) => sum + row.quantity, 0));
   const remaining = round2(purchase.quantity - receivedSoFar);
   if (receivedQuantity > remaining) throw new Error(`Received quantity exceeds remaining bill quantity (${remaining} ${purchase.unit}).`);
@@ -106,7 +107,7 @@ export function receiveGeneralPurchaseStock(storage: Storage, purchase: GeneralP
 export function returnGeneralPurchaseStock(storage: Storage, purchase: GeneralPurchasePosting, returnedQuantity: number, date = todayLocal()): { movement: InventoryMovement; journal: JournalEntry; returnAmount: number } {
   if (!generalPurchaseIsStockItem(purchase)) throw new Error("Services cannot be returned through stock purchase return.");
   const purchaseJournal = readJournal(storage);
-  const activePurchase = purchaseJournal.find(row => row.sourceId === `GENERAL-PURCHASE:${purchase.id}` && row.type === "PURCHASE" && !purchaseJournal.some(reversal => reversal.reverses === row.id));
+  const activePurchase = purchaseJournal.find(row => row.sourceId === `GENERAL-PURCHASE:${purchase.id}` && row.type === "PURCHASE" && !isEffectivelyReversed(purchaseJournal, row.id));
   if (!activePurchase) throw new Error("Return requires an active posted purchase bill.");
   const payableLine = activePurchase.lines.find(line => line.account.startsWith("Accounts Payable - "));
   if (!payableLine || normalizeSupplier(payableLine.account.slice("Accounts Payable - ".length)) !== normalizeSupplier(purchase.supplier)) {
@@ -174,14 +175,14 @@ export function reverseGeneralPurchaseReturn(storage: Storage, entryId: string, 
     throw new Error("Only an active General Purchase supplier return can be reversed here.");
   }
   if (date < original.date) throw new Error("Return reversal date cannot be before the original return date.");
-  if (journalRows.some(row => row.type === "REVERSAL" && row.reverses === original.id)) {
+  if (isEffectivelyReversed(journalRows, original.id)) {
     throw new Error("This supplier return has already been reversed.");
   }
 
   const movementRows = readInventoryMovements(storage);
   const originalMovement = movementRows.find(row => row.sourceId === original.sourceId && row.movement === "OUT");
   if (!originalMovement) throw new Error("The stock movement linked to this supplier return was not found.");
-  if (movementRows.some(row => row.reverses === originalMovement.id)) {
+  if (isEffectivelyReversed(movementRows, originalMovement.id)) {
     throw new Error("The stock movement for this supplier return has already been reversed.");
   }
 
@@ -205,12 +206,12 @@ export function reverseGeneralPurchasePostings(storage: Storage, purchaseId: str
   const nextMovements = [...movements];
   let journalReversed = false;
   for (const entry of posted) {
-    if (nextJournal.some(row => row.reverses === entry.id)) continue;
+    if (isEffectivelyReversed(nextJournal, entry.id)) continue;
     nextJournal.push(assignDocumentNumber(storage, reverseJournalEntry(entry), "RV", nextJournal));
     journalReversed = true;
   }
   for (const movement of stock) {
-    if (nextMovements.some(row => row.reverses === movement.id)) continue;
+    if (isEffectivelyReversed(nextMovements, movement.id)) continue;
     nextMovements.push(assignDocumentNumber(storage, reverseInventoryMovementEntry(movement), "SRV", nextMovements));
   }
   if (journalReversed || nextMovements.length !== movements.length) {
@@ -239,10 +240,10 @@ export function replaceGeneralPurchasePostings(storage: Storage, purchase: Gener
     (row.sourceId.startsWith(`GENERAL-PURCHASE-RETURN:${purchase.id}:`) && row.movement === "OUT"));
   const nextJournal = [...journal];
   const nextMovements = [...movements];
-  for (const entry of posted) if (!nextJournal.some(row => row.reverses === entry.id)) nextJournal.push(assignDocumentNumber(storage, reverseJournalEntry(entry), "RV", nextJournal));
-  for (const movement of stock) if (!nextMovements.some(row => row.reverses === movement.id)) nextMovements.push(assignDocumentNumber(storage, reverseInventoryMovementEntry(movement), "SRV", nextMovements));
+  for (const entry of posted) if (!isEffectivelyReversed(nextJournal, entry.id)) nextJournal.push(assignDocumentNumber(storage, reverseJournalEntry(entry), "RV", nextJournal));
+  for (const movement of stock) if (!isEffectivelyReversed(nextMovements, movement.id)) nextMovements.push(assignDocumentNumber(storage, reverseInventoryMovementEntry(movement), "SRV", nextMovements));
   const entry = assignDocumentNumber(storage, createGeneralPurchaseJournal(purchase), "JV", nextJournal);
-  if (nextJournal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !nextJournal.some(reversal => reversal.reverses === row.id))) {
+  if (nextJournal.some(row => row.sourceId === sourceId && row.type === "PURCHASE" && !isEffectivelyReversed(nextJournal, row.id))) {
     throw new Error("This General Purchase is already posted to accounting.");
   }
   commitStorageTransaction(storage, {
