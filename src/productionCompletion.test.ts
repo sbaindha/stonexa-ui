@@ -86,6 +86,19 @@ describe("production approval inventory handoff", () => {
     expect(rows.some(row => row[0] === "SLB-2026-OTHER")).toBe(true);
   });
 
+
+  it("rejects a slab-code collision owned by another production block without changing inventory", async () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-CURRENT", slabs: [
+      { code: "SLB-COLLISION-1", length: "10", width: "5", thickness: "18", polishing: "Done", qc: "Approved", block: "BLK-CURRENT", batch: "BAT-CURRENT", grade: "A" },
+    ] }));
+    const existing = [["SLB-COLLISION-1", "Other Granite", "Polished · Rack B", "10 × 5 ft", "18 mm", "Available", "BLK-OTHER", "BAT-OLD", "Manual", "A", "Rack B", "₹900.00"]];
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify(existing));
+    const { syncApprovedProductionSlabs } = await import("./productionCompletion");
+    expect(() => syncApprovedProductionSlabs(s, "BLK-CURRENT", { ...snapshot, slabCount: 1, totalCost: 1500, totalArea: 50 })).toThrow(/already belongs to production block BLK-OTHER/);
+    expect(JSON.parse(s.getItem("stonexa-module-slabInventory-v1") ?? "[]")).toEqual(existing);
+  });
+
   it("reopens a rejected job without deleting its recorded slabs", async () => {
     const s = storage();
     s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-REWORK-1", started: true, paused: true, completed: true, slabs: [{ code: "SLB-2027-0003" }] }));
