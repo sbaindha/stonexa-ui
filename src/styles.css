@@ -3687,6 +3687,26 @@ button.nav-group-title { display:flex; justify-content:space-between; width:100%
 @media print {
   .module-table-wrap, .master-table-wrap, .ref-table-wrap { border: 0; border-radius: 0; box-shadow: none; }
 }
+
+/* Print only the selected General Purchase register/report. */
+@media print {
+  body.stonexa-printing-purchase-advances .general-purchase-settlement > :not(.stonexa-print-target-advances),
+  body.stonexa-printing-return-register .general-purchase-settlement > :not(.stonexa-print-target),
+  body.stonexa-printing-purchase-payments .general-purchase-settlement > :not(.stonexa-print-target-payments),
+  body.stonexa-printing-purchase-history .general-purchase-settlement > :not(.stonexa-print-target-history),
+  body.stonexa-printing-purchase-stock .general-purchase-settlement > :not(.stonexa-print-target-stock) {
+    display: none !important;
+  }
+  body.stonexa-printing-purchase-advances .general-purchase-settlement > .stonexa-print-target-advances,
+  body.stonexa-printing-return-register .general-purchase-settlement > .stonexa-print-target,
+  body.stonexa-printing-purchase-payments .general-purchase-settlement > .stonexa-print-target-payments,
+  body.stonexa-printing-purchase-history .general-purchase-settlement > .stonexa-print-target-history,
+  body.stonexa-printing-purchase-stock .general-purchase-settlement > .stonexa-print-target-stock {
+    display: block !important;
+    break-inside: auto;
+  }
+}
+
 /* v0.66 page polish: soft background, panels, stat cards, page inputs, pagination chips */
 :root, body { background: linear-gradient(180deg, #edf2f9 0, #f4f6fa 240px, #f4f6fa 100%); }
 .panel, .ref-panel { border: 1px solid #e3eaf2; border-radius: 16px; box-shadow: 0 10px 28px rgba(15,28,55,.06); }
