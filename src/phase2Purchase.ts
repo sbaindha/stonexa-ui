@@ -299,8 +299,11 @@ export function billVoucherSpecs(bill: Phase2Bill, supplier: string, purchaseId:
   const specs: Phase2VoucherSpec[] = [];
   if (a.grossPayable > 0) {
     const lines: Phase2VoucherSpec["lines"] = [];
-    if (a.grossPayable - a.itc > 0) lines.push({ account: "Inventory / Purchase", debit: round2(a.grossPayable - a.itc), credit: 0 });
+    const inventoryCost = round2(a.grossPayable - a.gst);
+    const nonRecoverableGst = round2(a.gst - a.itc);
+    if (inventoryCost > 0) lines.push({ account: "Inventory / Purchase", debit: inventoryCost, credit: 0 });
     if (a.itc > 0) lines.push({ account: "GST Input Credit", debit: a.itc, credit: 0 });
+    if (nonRecoverableGst > 0) lines.push({ account: "Non-recoverable GST Expense", debit: nonRecoverableGst, credit: 0 });
     lines.push({ account: AP(supplier), debit: 0, credit: a.grossPayable });
     specs.push({ kind: "bill", voucherField: "accountingVoucherId", party: supplier, description: `Supplier bill ${bill.invoiceNo || ""} purchase ${purchaseId}`, amount: a.grossPayable, date, mode: "Credit", lines });
   }
