@@ -256,3 +256,41 @@ describe("atomic production completion approval decision", () => {
     expect(JSON.parse(s.getItem("stonexa-approvals-v1") ?? "[]")[0].status).toBe("Pending");
   });
 });
+
+
+describe("production approval and slab identity integrity", () => {
+  const oneSlabSnapshot = { ...snapshot, slabCount: 1, totalArea: 50 };
+  const job = { blockCode: "BLK-ID-CHECK", slabs: [{ code: "SLB-ID-CHECK", length: "10", width: "5", thickness: "18", polishing: "Done", qc: "Approved", stock: "Available", block: "BLK-ID-CHECK", batch: "BAT-1", grade: "A" }] };
+  const approval = { id: "APR-ID-CHECK", type: "Production completion", entity: "BLK-ID-CHECK", detail: "Production ready", status: "Pending", at: "2027-01-02T08:00:00.000Z", productionCost: oneSlabSnapshot };
+
+  it("rejects duplicate production approval IDs without posting or changing status", () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify(job));
+    s.setItem("stonexa-approvals-v1", JSON.stringify([approval, { ...approval, type: "Other", entity: "OTHER" }]));
+    expect(() => decideProductionCompletionApproval(s, approval.id, approval.entity, "Approved", oneSlabSnapshot)).toThrow(/duplicate approval IDs/i);
+    expect(readJournal(s)).toHaveLength(0);
+    expect(JSON.parse(s.getItem("stonexa-approvals-v1") || "[]").every((row: { status: string }) => row.status === "Pending")).toBe(true);
+    expect(s.getItem("stonexa-module-slabInventory-v1")).toBeNull();
+  });
+
+  it("rejects duplicate slab codes in the saved production job", async () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-DUP-SLAB", slabs: [
+      { ...job.slabs[0], code: "SLB-DUP-SLAB" },
+      { ...job.slabs[0], code: "SLB-DUP-SLAB" },
+    ] }));
+    const { syncApprovedProductionSlabs } = await import("./productionCompletion");
+    expect(() => syncApprovedProductionSlabs(s, "BLK-DUP-SLAB", { ...snapshot, slabCount: 2, totalArea: 100 })).toThrow(/duplicate slab code/i);
+    expect(s.getItem("stonexa-module-slabInventory-v1")).toBeNull();
+  });
+
+  it("rejects duplicate existing slab inventory codes without overwriting either row", async () => {
+    const s = storage();
+    s.setItem("stonexa-production-job-v1", JSON.stringify(job));
+    const existing = ["SLB-ID-CHECK", "Black Galaxy", "Polished · Rack A1", "10 × 5 ft", "18 mm", "Available", "BLK-ID-CHECK"];
+    s.setItem("stonexa-module-slabInventory-v1", JSON.stringify([existing, [...existing]]));
+    const { syncApprovedProductionSlabs } = await import("./productionCompletion");
+    expect(() => syncApprovedProductionSlabs(s, "BLK-ID-CHECK", oneSlabSnapshot)).toThrow(/duplicate slab code/i);
+    expect(JSON.parse(s.getItem("stonexa-module-slabInventory-v1") || "[]")).toHaveLength(2);
+  });
+});
