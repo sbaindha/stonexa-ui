@@ -259,6 +259,17 @@ describe("planPhase2Vouchers", () => {
     actions.forEach(a => balanced(a.lines));
   });
 
+  it("keeps blocked or non-recoverable GST outside inventory landed cost", () => {
+    const actions = planPhase2Vouchers(empty(), { ...empty(), supplierBills: [bill({ itcEligible: false })] });
+    const billAction = actions.find(action => action.kind === "bill");
+    expect(billAction?.lines).toEqual([
+      { account: "Inventory / Purchase", debit: 10600, credit: 0 },
+      { account: "Non-recoverable GST Expense", debit: 1800, credit: 0 },
+      { account: "Accounts Payable - ABC Stones", debit: 0, credit: 12400 },
+    ]);
+    if (billAction) balanced(billAction.lines);
+  });
+
   it("splits transporter freight into its own JV when freight is transporter_bill", () => {
     const actions = planPhase2Vouchers(empty(), { ...empty(), supplierBills: [bill({ freightMode: "transporter_bill", transporterName: "XYZ Transport", transporterBillNo: "TB-1" })] });
     expect(actions.map(a => a.kind)).toEqual(["bill", "transporter", "tds"]);
