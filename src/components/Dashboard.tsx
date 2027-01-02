@@ -5,7 +5,7 @@ import type { T } from "../copy";
 import { blockCostFromBlockPurchaseDrafts, blockCostFromPurchase, buildTrend, canDo, computeJobCost, computeYield, FALLBACK_BLOCK_COSTS, logActivity, readApprovals, readStoredRows, setApprovalStatus, TREND_TARGET, moduleDemo } from "../data";
 import { PageHeading, StatCard, GraniteSwatch } from "./ui";
 import { phase2Summary } from "../phase2Purchase";
-import { postProductionCompletionJournal, reopenRejectedProductionJob, syncApprovedProductionSlabs } from "../productionCompletion";
+import { decideProductionCompletionApproval } from "../productionCompletion";
 import { decideStockAdjustment, decideStockTransfer } from "../erpTransactions";
 
 function ApprovalPanel({role, language}:{role:Role; language:Language}) {
@@ -26,10 +26,10 @@ function ApprovalPanel({role, language}:{role:Role; language:Language}) {
         } else {
           if (a.type === "Production completion") {
             if (!a.productionCost) throw new Error(isHindi ? "इस पुराने अनुमोदन में लागत विवरण नहीं है। Worker में उत्पादन लागत जाँचकर नया completion approval बनाएँ।" : "This legacy approval has no cost snapshot. Verify the production cost in Worker and create a new completion approval.");
-            postProductionCompletionJournal(window.localStorage, a.entity, a.productionCost, a.at.slice(0,10));
-            syncApprovedProductionSlabs(window.localStorage, a.entity, a.productionCost);
+            decideProductionCompletionApproval(window.localStorage, a.id, a.entity, "Approved", a.productionCost, a.at.slice(0,10));
+          } else if (!setApprovalStatus(a.id, "Approved")) {
+            throw new Error(isHindi ? "अनुमोदन स्थिति सेव नहीं हुई। दोबारा प्रयास करें।" : "Approval status could not be saved. Please retry.");
           }
-          if (!setApprovalStatus(a.id, "Approved")) throw new Error(isHindi ? "अनुमोदन स्थिति सेव नहीं हुई। दोबारा प्रयास करें।" : "Approval status could not be saved. Please retry.");
         }
       }
       logActivity(a.entity, `approval approved: ${a.type}`); setNotice(""); setTick(t => t + 1);
@@ -41,8 +41,8 @@ function ApprovalPanel({role, language}:{role:Role; language:Language}) {
         if (!a.inventoryAdjustment) throw new Error(isHindi ? "इस पुराने adjustment में item-level snapshot नहीं है।" : "This legacy adjustment has no item-level snapshot.");
         decideStockAdjustment(window.localStorage, a.inventoryAdjustment, readApprovals(), "Rejected");
       } else {
-        if (a.type === "Production completion") reopenRejectedProductionJob(window.localStorage, a.entity);
-        if (!setApprovalStatus(a.id, "Rejected")) throw new Error(isHindi ? "अस्वीकृति स्थिति सेव नहीं हुई। दोबारा प्रयास करें।" : "Rejection status could not be saved. Please retry.");
+        if (a.type === "Production completion") decideProductionCompletionApproval(window.localStorage, a.id, a.entity, "Rejected");
+        else if (!setApprovalStatus(a.id, "Rejected")) throw new Error(isHindi ? "अस्वीकृति स्थिति सेव नहीं हुई। दोबारा प्रयास करें।" : "Rejection status could not be saved. Please retry.");
       }
       logActivity(a.entity, `approval rejected: ${a.type}`); setNotice(""); setTick(t => t + 1);
     } catch (error) { setNotice(error instanceof Error ? error.message : "Approval could not be rejected."); }}}>{isHindi ? "अस्वीकार करें" : "Reject"}</button></div>)}
