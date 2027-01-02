@@ -651,7 +651,7 @@ export function BlockPurchaseWorkspace({ language, role }: { language: Language;
       const amount = Number(payment.amount) || 0;
       const hasAdvanceDebit = entry.lines.some(line => line.account === `Supplier Advances - ${party}` && line.debit >= amount - 0.005);
       const hasLegacyPayableDebit = entry.lines.some(line => line.account === `Accounts Payable - ${party}` && line.debit >= amount - 0.005);
-      return !hasAdvanceDebit && hasLegacyPayableDebit;
+      return !hasAdvanceDebit || hasLegacyPayableDebit;
     });
     if (legacyAdvance) {
       setPaymentNotice(hi ? "पुराना Supplier Advance सीधे Accounts Payable में पोस्ट हुआ था। पहले उस advance payment को Edit करके दोबारा सेव करें; इससे मूल voucher reverse होकर Supplier Advances में सही reclassify होगा। अभी कोई adjustment पोस्ट नहीं हुआ।" : "A legacy supplier advance was posted directly to Accounts Payable. Edit and save that advance once to reverse the old voucher and reclassify it to Supplier Advances. No adjustment was posted.");
