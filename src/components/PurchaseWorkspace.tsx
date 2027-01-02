@@ -9,6 +9,7 @@ import { readInventoryMovements, isEffectivelyReversed } from "../erpTransaction
 import { hasCorruptGeneralPurchaseStorage, hasDuplicateGeneralPurchaseBill, isValidGeneralPurchaseDate, isValidGeneralPurchaseRecord } from "../generalPurchaseStorage";
 import { canDo } from "../data";
 import { getBrowserStorage, readBrowserStorageItem } from "../browserStorage";
+import { isValidGeneralPurchaseGstInput } from "../generalPurchaseTax";
 
 type GeneralPurchase = {
   id: string;
@@ -141,8 +142,7 @@ export function PurchaseWorkspace({ language, role }: { language: Language; role
     }
     const quantity = Number(form.quantity), rate = Number(form.rate), gstRate = Number(form.gstRate), manualGst = Number(form.gstAmount);
     if (!isValidGeneralPurchaseDate(form.date) || !form.supplier.trim() || !form.item.trim() || !Number.isFinite(quantity) || quantity <= 0 ||
-        !Number.isFinite(rate) || rate < 0 || !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100 ||
-        (form.gstMode === "manual" && (!Number.isFinite(manualGst) || manualGst < 0)) ||
+        !Number.isFinite(rate) || rate < 0 || !isValidGeneralPurchaseGstInput(form.gstMode, gstRate, manualGst) ||
         !Number.isFinite(total) || total <= 0) {
       setNotice(hi ? "तारीख, सप्लायर, सामान, मात्रा, दर और GST की सही राशि भरें।" : "Enter valid date, supplier, item, quantity, rate and GST values.");
       return;
