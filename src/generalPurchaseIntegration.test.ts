@@ -273,3 +273,34 @@ describe("General Purchase edit and delete linked transaction integrity", () => 
     expect(journal.some(row => row.id === allocationAdvance.id)).toBe(true);
   });
 });
+
+
+describe("General Purchase pooled supplier advance reversal", () => {
+  it("allows reversing an advance when the remaining supplier pool can absorb it", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    const first = postGeneralPurchaseAdvance(storage, {
+      supplier: purchase.supplier, date: purchase.date, amount: 1000, mode: "Bank", reference: "POOL-ADV-1000-A",
+    });
+    postGeneralPurchaseAdvance(storage, {
+      supplier: purchase.supplier, date: purchase.date, amount: 1000, mode: "Bank", reference: "POOL-ADV-1000-B",
+    });
+    allocateGeneralPurchaseAdvance(storage, purchase, 500, purchase.date);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(1500);
+
+    expect(() => reverseGeneralPurchaseSettlement(storage, first.id, purchase.date)).not.toThrow();
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(500);
+  });
+
+  it("blocks reversing an advance when it would make the supplier pool negative", () => {
+    const storage = new MemoryStorage();
+    postGeneralPurchaseAccounting(storage, purchase);
+    const advance = postGeneralPurchaseAdvance(storage, {
+      supplier: purchase.supplier, date: purchase.date, amount: 1000, mode: "Bank", reference: "POOL-ADV-1000-C",
+    });
+    allocateGeneralPurchaseAdvance(storage, purchase, 900, purchase.date);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(100);
+    expect(() => reverseGeneralPurchaseSettlement(storage, advance.id, purchase.date)).toThrow(/advance has already been used/i);
+    expect(generalPurchaseSupplierAdvanceBalance(readJournal(storage), purchase.supplier)).toBe(100);
+  });
+});
