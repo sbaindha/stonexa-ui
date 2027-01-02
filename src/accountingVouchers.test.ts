@@ -30,5 +30,6 @@ describe("accounting voucher journal lines", () => {
     expect(() => buildVoucherJournalLines("PAYMENT", "Factory Expenses", "Cash & Bank", 0, groups)).toThrow(/greater than zero/i);
     expect(() => buildVoucherJournalLines("RECEIPT", "Cash & Bank", "Cash & Bank", 10, groups)).toThrow(/different accounts/i);
     expect(() => buildVoucherJournalLines("PAYMENT", "Missing", "Cash & Bank", 10, groups)).toThrow(/must exist/i);
+    expect(() => buildVoucherJournalLines("PAYMENT", "Factory Expenses", "Sales Revenue", 10, groups)).toThrow(/asset account/i);
   });
 });
