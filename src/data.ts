@@ -3,6 +3,7 @@ import type { Page, Role } from "./types";
 import type { T } from "./copy";
 import { appendAuditEntry } from "./auditTrail";
 import { commitStorageTransaction, type StockAdjustmentSnapshot, type StockTransferSnapshot } from "./erpTransactions";
+import { hasCorruptFinanceStorage } from "./financeStorageIntegrity";
 
 export type NavItem = { id: Page; icon: typeof LayoutDashboard; label: keyof T; roles: Role[] };
 export type NavGroup = { title: string; items: NavItem[] };
@@ -666,10 +667,9 @@ export type ProductionCostSnapshot = { blockCost: number; processingCost: number
 export type Approval = { id: string; type: string; entity: string; detail: string; status: string; at: string; productionCost?: ProductionCostSnapshot; inventoryTransfer?: StockTransferSnapshot; inventoryAdjustment?: StockAdjustmentSnapshot };
 
 export function readApprovals(): Approval[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem("stonexa-approvals-v1") ?? "[]") as unknown;
-    return Array.isArray(raw) ? raw.filter((r): r is Approval => typeof r === "object" && r !== null && "id" in r && "type" in r && "entity" in r && "status" in r) : [];
-  } catch { return []; }
+  const raw = localStorage.getItem("stonexa-approvals-v1");
+  if (hasCorruptFinanceStorage(raw, "approvals")) return [];
+  try { return raw === null ? [] : JSON.parse(raw) as Approval[]; } catch { return []; }
 }
 
 export function createApprovalWithChanges(
@@ -682,6 +682,7 @@ export function createApprovalWithChanges(
   inventoryAdjustment?: StockAdjustmentSnapshot,
 ): boolean {
   try {
+    if (hasCorruptFinanceStorage(localStorage.getItem("stonexa-approvals-v1"), "approvals")) return false;
     if (Object.prototype.hasOwnProperty.call(changes, "stonexa-approvals-v1")) return false;
     const list = readApprovals();
     const existingIndex = list.findIndex(a => a.type === type && a.entity === entity && a.status === "Pending");
@@ -712,6 +713,7 @@ export function createApproval(type: string, entity: string, detail: string, pro
 
 export function setApprovalStatus(id: string, status: string): boolean {
   try {
+    if (hasCorruptFinanceStorage(localStorage.getItem("stonexa-approvals-v1"), "approvals")) return false;
     const list = readApprovals();
     if (!list.some(approval => approval.id === id)) return false;
     localStorage.setItem("stonexa-approvals-v1", JSON.stringify(list.map(a => a.id === id ? { ...a, status } : a)));
