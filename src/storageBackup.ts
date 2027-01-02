@@ -143,6 +143,31 @@ function isValidBlockPurchaseDrafts(value: unknown): boolean {
       || !optionalArray("purchaseReturns", isValidStoredPurchaseReturn)
       || !optionalArray("supplierNotes", isValidStoredSupplierAdjustmentNote)) return false;
 
+    const blocks = Array.isArray(row.blocks) ? row.blocks as Array<Record<string, unknown>> : [];
+    const blocksById = new Map(blocks.map(block => [String(block.id), block]));
+    const assignedBlocks = new Set<string>();
+    for (const trip of (Array.isArray(row.trips) ? row.trips : []) as Array<Record<string, unknown>>) {
+      for (const blockId of trip.blockIds as string[]) {
+        if (!blocksById.has(blockId) || assignedBlocks.has(blockId)) return false;
+        assignedBlocks.add(blockId);
+      }
+    }
+    const returnedWeight = new Map<string, number>();
+    const returnedAmount = new Map<string, number>();
+    for (const ret of (Array.isArray(row.purchaseReturns) ? row.purchaseReturns : []) as Array<Record<string, unknown>>) {
+      const block = blocksById.get(String(ret.blockId));
+      if (!block) return false;
+      const weight = Number(ret.weightTon), amount = Number(ret.amount);
+      returnedWeight.set(String(ret.blockId), (returnedWeight.get(String(ret.blockId)) || 0) + weight);
+      returnedAmount.set(String(ret.blockId), (returnedAmount.get(String(ret.blockId)) || 0) + amount);
+    }
+    for (const [blockId, totalReturned] of returnedWeight) {
+      const purchasedWeight = Number(blocksById.get(blockId)?.weightTon);
+      const totalReturnedAmount = returnedAmount.get(blockId) || 0;
+      if (!Number.isFinite(purchasedWeight) || purchasedWeight <= 0 || totalReturned > purchasedWeight + 0.001
+        || totalReturnedAmount > purchasedWeight * Number(row.rate) + 0.005) return false;
+    }
+
     const validPayment = (item: unknown, transporter = false) => {
       if (!item || typeof item !== "object" || Array.isArray(item)) return false;
       const payment = item as Record<string, unknown>;
