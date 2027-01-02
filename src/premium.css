@@ -1,0 +1,31 @@
+/* Stonexa premium layer: granite + brass. Remove the import in main.tsx to undo. */
+:root { --brand:#7a5c24; --brand-dark:#634a1c; --brass:#c9a35b; }
+:root:not([data-theme="dark"]) { --ink:#17191c; --text-strong:#22252a; --text-body:#3d4148; --muted:#61666d; --line:#e1e3e4; --border-soft:#e8e9ea; background:#f3f4f4; }
+h1,h2,h3 { font-family:Manrope,"DM Sans",system-ui,sans-serif !important; letter-spacing:-.015em; }
+body { font-variant-numeric:tabular-nums; }
+
+/* Sidebar: polished black granite */
+.sidebar { background:radial-gradient(circle at 20% 10%,#ffffff0d,transparent 45%),#17181a; color:#d6d3cd; }
+.brand-mark { background:linear-gradient(145deg,#e2c583,#a47c35); color:#17181a; box-shadow:none; border-radius:8px; }
+.nav-caption { display:none; }
+.nav-group-title { letter-spacing:0 !important; text-transform:none !important; color:#8d8a84 !important; }
+.nav-item { color:#bdb9b2; border-radius:6px; }
+.nav-item:hover { background:#ffffff0a; }
+.nav-item.active { background:#ffffff12 !important; color:#fff; box-shadow:none !important; }
+.nav-item.active svg { color:var(--brass); }
+.nav-indicator { background:var(--brass); left:0; right:auto; }
+
+/* Buttons and highlights */
+.primary-btn { background:#1d1f22 !important; border-color:#1d1f22 !important; color:#fff !important; box-shadow:none !important; }
+:root[data-theme="dark"] .primary-btn { background:var(--brass) !important; border-color:var(--brass) !important; color:#17181a !important; }
+.page-heading h1 span, .content h1 span { color:inherit !important; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline:2px solid var(--brass); outline-offset:2px; }
+
+/* Surfaces: flat, hairline, no floating shadows */
+.panel,.ref-panel,.stat-card,.ref-kpi,.today-card,.module-records { border-radius:8px !important; box-shadow:none !important; }
+
+/* KPIs: number first, no colour blocks */
+.ref-kpi > :first-child:has(> svg) { background:transparent !important; box-shadow:none !important; color:#a8833f !important; width:36px; height:36px; }
+.ref-kpi { border-top:2px solid var(--brass) !important; }
+.ref-kpi .kpi-spark { display:none; }
+.topbar { box-shadow:none; }
