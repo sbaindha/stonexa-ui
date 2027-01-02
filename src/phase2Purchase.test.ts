@@ -183,6 +183,16 @@ describe("Phase 2 complete purchase operations", () => {
     expect(summary.supplierOutstanding).toBe(27600);
   });
 
+  it("shows supplier credit separately when a paid bill is reduced by a return", () => {
+    const row = draft();
+    const payableBeforeReturn = phase2Summary(row).netSupplierPayable;
+    row.payments = [{ amount: String(payableBeforeReturn), isAdvance: false }];
+    row.purchaseReturns = [{ id: "RET-PAID", date: "2026-01-05", amount: "1000" }];
+    const summary = phase2Summary(row);
+    expect(summary.supplierOutstanding).toBe(0);
+    expect(summary.supplierCredit).toBe(1000);
+  });
+
   it("blocks duplicate invoices, duplicate note numbers, excess returns and excess credit notes", () => {
     const row = draft();
     row.supplierBills!.push({ ...row.supplierBills![0] });
