@@ -114,8 +114,8 @@ describe("production approval inventory handoff", () => {
     const s = storage();
     s.setItem("stonexa-production-job-v1", JSON.stringify({ blockCode: "BLK-REOPEN-2", completed: true, paused: true, slabs: [{ code: "SLB-KEEP" }] }));
     s.setItem("stonexa-module-blockYard-v1", JSON.stringify([
-      ["BLK-REOPEN-2", "Black Galaxy", "Quarry", "10", "Available", "Other"],
-      ["BLK-OTHER", "White", "Quarry", "8", "Available"],
+      ["BLK-REOPEN-2", "Black Galaxy", "Quarry", "10", "18 mm", "Available"],
+      ["BLK-OTHER", "White", "Quarry", "8", "18 mm", "Available"],
     ]));
     const { reopenRejectedProductionJob } = await import("./productionCompletion");
     reopenRejectedProductionJob(s, "BLK-REOPEN-2");
@@ -124,8 +124,8 @@ describe("production approval inventory handoff", () => {
     expect(job.completed).toBe(false);
     expect(job.paused).toBe(false);
     expect(job.slabs).toHaveLength(1);
-    expect(yard[0][4]).toBe("Reserved");
-    expect(yard[1][4]).toBe("Available");
+    expect(yard[0][5]).toBe("Reserved");
+    expect(yard[1][5]).toBe("Available");
   });
 
   it("does not reopen a job when block-yard data is corrupt", async () => {
