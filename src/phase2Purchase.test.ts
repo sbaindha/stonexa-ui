@@ -69,6 +69,9 @@ describe("Phase 2 complete purchase operations", () => {
     expect(amounts.taxableAfterDiscount).toBe(99000);
     expect(amounts.gst).toBe(6000);
     expect(amounts.invoiceTotal).toBe(105000);
+    const zeroRate = billStatutoryAmounts({ invoiceNo: "MANUAL-ZERO-RATE", billDate: "2026-01-03", taxableAmount: "105000", gstRate: "0", gstInclusive: true, gstMode: "manual", gstAmount: "5000" });
+    expect(zeroRate.taxableAfterDiscount).toBe(100000);
+    expect(zeroRate.invoiceTotal).toBe(105000);
     const row = draft();
     row.supplierBills = [{ invoiceNo: "BAD-MANUAL-INCLUSIVE", billDate: "2026-01-03", taxableAmount: "105000", gstRate: "5", gstInclusive: true, gstMode: "manual", gstAmount: "106000" }];
     expect(validatePhase2(row)).toContain("Manual GST exceeds GST-inclusive invoice amount: BAD-MANUAL-INCLUSIVE");
