@@ -1,5 +1,5 @@
 import { assignDocumentNumber } from "./documentNumbering";
-import { commitStorageTransaction, createJournalEntry, readJournal, reverseJournalEntry, type JournalEntry } from "./erpTransactions";
+import { commitStorageTransaction, createJournalEntry, readJournal, reverseJournalEntry, isEffectivelyReversed, type JournalEntry } from "./erpTransactions";
 import type { GeneralPurchasePosting } from "./generalPurchaseIntegration";
 
 const JOURNAL_KEY = "stonexa-accounting-journal-v1";
@@ -32,16 +32,10 @@ export function generalPurchaseOutstanding(journal: JournalEntry[], purchaseId: 
     (entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`) && entry.type === "PURCHASE_PAYMENT") ||
     (entry.sourceId.startsWith(`GENERAL-PURCHASE-ADVANCE-ALLOCATION:${purchaseId}:`) && entry.type === "PURCHASE_ADVANCE_ADJUSTMENT")
   ));
-  const ids = new Set(related.map(entry => entry.id));
-  const amount = related.reduce((sum, entry) => {
+  return round2(related.filter(entry => !isEffectivelyReversed(journal, entry.id)).reduce((sum, entry) => {
     const line = entry.lines.find(item => item.account.startsWith("Accounts Payable - "));
     return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
-  }, 0);
-  const reversals = journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses)).reduce((sum, entry) => {
-    const line = entry.lines.find(item => item.account.startsWith("Accounts Payable - "));
-    return sum + (line?.credit ?? 0) - (line?.debit ?? 0);
-  }, 0);
-  return round2(amount + reversals);
+  }, 0));
 }
 
 function hasDuplicateReference(rows: JournalEntry[], supplier: string, reference: string): boolean {
@@ -50,7 +44,7 @@ function hasDuplicateReference(rows: JournalEntry[], supplier: string, reference
   if (!normalizedReference) return false;
   return rows.some(entry => {
     if (entry.sourceModule !== "general-purchase" || !["PURCHASE_PAYMENT", "PURCHASE_ADVANCE"].includes(entry.type)) return false;
-    if (rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)) return false;
+    if (isEffectivelyReversed(rows, entry.id)) return false;
     const prefix = entry.type === "PURCHASE_PAYMENT" ? "Accounts Payable - " : "Supplier Advances - ";
     const partyLine = entry.lines.find(line => line.account.startsWith(prefix));
     if (!partyLine || normalizeSupplier(partyLine.account.slice(prefix.length)) !== normalizedParty) return false;
@@ -69,7 +63,7 @@ export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPu
   const rows = readJournal(storage);
   if (hasDuplicateReference(rows, purchase.supplier, reference)) throw new Error("This supplier transaction reference has already been recorded.");
   const purchasePosting = rows.find(entry => entry.sourceId === `GENERAL-PURCHASE:${purchase.id}` && entry.type === "PURCHASE" &&
-    !rows.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id));
+    !isEffectivelyReversed(rows, entry.id));
   if (!purchasePosting) throw new Error("Payment requires an active posted purchase bill.");
   const payable = purchasePosting.lines.find(line => line.account.startsWith("Accounts Payable - "));
   if (!payable || normalizeSupplier(payable.account.slice("Accounts Payable - ".length)) !== normalizeSupplier(purchase.supplier)) {
@@ -91,7 +85,7 @@ export function postGeneralPurchasePayment(storage: Storage, purchase: GeneralPu
 export function listGeneralPurchasePayments(journal: JournalEntry[], purchaseId?: string): JournalEntry[] {
   return journal.filter(entry => entry.sourceModule === "general-purchase" && entry.type === "PURCHASE_PAYMENT" &&
     (!purchaseId || entry.sourceId.startsWith(`GENERAL-PURCHASE-PAYMENT:${purchaseId}:`)) &&
-    !journal.some(reversal => reversal.type === "REVERSAL" && reversal.reverses === entry.id)
+    !isEffectivelyReversed(journal, entry.id)
   ).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -122,18 +116,10 @@ export function generalPurchaseSupplierAdvanceBalance(journal: JournalEntry[], s
   const originals = journal.filter(entry => entry.sourceModule === "general-purchase" &&
     (entry.type === "PURCHASE_ADVANCE" || entry.type === "PURCHASE_ADVANCE_ADJUSTMENT") &&
     entry.lines.some(line => isSupplierAccount(line.account)));
-  const ids = new Set(originals.map(entry => entry.id));
-  const relevant = [...originals, ...journal.filter(entry => entry.sourceModule === "general-purchase" &&
-    entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses))];
-  const total = originals.reduce((sum, entry) => {
+  return round2(originals.filter(entry => !isEffectivelyReversed(journal, entry.id)).reduce((sum, entry) => {
     const line = entry.lines.find(item => isSupplierAccount(item.account));
     return sum + (line?.debit ?? 0) - (line?.credit ?? 0);
-  }, 0);
-  const reversals = relevant.filter(entry => entry.type === "REVERSAL" && entry.reverses && ids.has(entry.reverses)).reduce((sum, entry) => {
-    const line = entry.lines.find(item => isSupplierAccount(item.account));
-    return sum + (line?.debit ?? 0) - (line?.credit ?? 0);
-  }, 0);
-  return round2(total + reversals);
+  }, 0));
 }
 
 export function allocateGeneralPurchaseAdvance(storage: Storage, purchase: GeneralPurchasePosting, amount: number, date: string): JournalEntry {
@@ -180,7 +166,7 @@ export function reverseGeneralPurchaseSettlement(storage: Storage, entryId: stri
     throw new Error("Only an active General Purchase payment, advance or advance adjustment can be reversed here.");
   }
   if (date < original.date) throw new Error("Reversal date cannot be before the original transaction date.");
-  if (rows.some(entry => entry.type === "REVERSAL" && entry.reverses === original.id)) {
+  if (isEffectivelyReversed(rows, original.id)) {
     throw new Error("This transaction has already been reversed.");
   }
   if (original.type === "PURCHASE_ADVANCE") {
