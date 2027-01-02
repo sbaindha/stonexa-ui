@@ -1,10 +1,9 @@
 import { formatDate, money } from "../format";
-import { assignDocumentNumber } from "../documentNumbering";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Boxes, Plus, Save, Pencil, Trash2, Search, CircleAlert, Scale, IndianRupee, Wallet, Layers, TrendingUp, Receipt } from "lucide-react";
 import type { Language, Role } from "../types";
 import { canDo, createApproval, ledgerRowForVoucher, logActivity, masterConfig, moduleDemo, readStoredRowsOrSeed, upsertRowById } from "../data";
-import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, reverseJournalEntry, type InventoryMovement, type JournalLine } from "../erpTransactions";
+import { commitInventoryMovementsWithChanges, commitJournalEntryWithChanges, commitStorageTransaction, createJournalEntry, journalEntryForVoucher, readInventoryMovements, readJournal, type InventoryMovement, type JournalLine } from "../erpTransactions";
 import { blockPurchaseValue, isPaymentWithinOutstanding, truckWeighment, calculateBlockChargeBreakdown, effectiveGstRateFromAmount, royaltyAmount, transportAmount, hasDuplicatePaymentReference, accountingVoucherRow, allocatePurchaseLandedCosts } from "../blockPurchaseCalculations";
 import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isValidDateOnly } from "../blockPurchaseIntegrity";
 import { isBlank, isFiniteNumber, isNonNegativeNumber, isPositiveNumber, toFiniteNumber, isFutureDate, isValidVehicleNo, isValidUpiId, flagInvalid, fieldByLabel } from "../validation";
