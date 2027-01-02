@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isBillTotalSufficientForPayments, isValidDateOnly, isValidStoredSupplierBill, isValidStoredPurchaseTrip, isValidStoredSupplierAdjustmentNote } from "./blockPurchaseIntegrity";
+import { collectPurchasePaymentReferences, hasDuplicateIds, hasDuplicateInvoice, hasDuplicatePermanentBlockIds, hasDuplicateTransporterBill, isBillTotalSufficientForPayments, isValidDateOnly, isValidStoredSupplierBill, isValidStoredPurchaseTrip, isValidStoredSupplierAdjustmentNote } from "./blockPurchaseIntegrity";
 
 describe("Block Purchase data integrity", () => {
   it("accepts real calendar dates and rejects impossible dates", () => {
@@ -84,5 +84,25 @@ describe("stored Block Purchase trip and supplier note integrity", () => {
     expect(isValidStoredSupplierAdjustmentNote({ ...note, amount: "-1" })).toBe(false);
     expect(isValidStoredSupplierAdjustmentNote({ ...note, reason: " " })).toBe(false);
     expect(isValidStoredSupplierAdjustmentNote({ ...note, number: " " })).toBe(false);
+  });
+});
+
+
+describe("global Block Purchase payment references", () => {
+  it("collects supplier and transporter references across all purchases", () => {
+    const drafts = [
+      { payments: [{ id: "P1", reference: "UTR-001" }], transporterPayments: [{ id: "T1", reference: "CHQ-001" }] },
+      { payments: [{ id: "P2", reference: "UPI-002" }] },
+    ];
+    expect(collectPurchasePaymentReferences(drafts)).toEqual(["UTR-001", "CHQ-001", "UPI-002"]);
+  });
+
+  it("excludes the payment currently being edited", () => {
+    const drafts = [{ payments: [{ id: "P1", reference: "UTR-001" }, { id: "P2", reference: "UTR-002" }] }];
+    expect(collectPurchasePaymentReferences(drafts, "P1")).toEqual(["UTR-002"]);
+  });
+
+  it("ignores malformed legacy payment rows without throwing", () => {
+    expect(collectPurchasePaymentReferences([{ payments: [null, {}, { id: "P1", reference: " " }] }])).toEqual([]);
   });
 });

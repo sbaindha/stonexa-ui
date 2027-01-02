@@ -116,3 +116,25 @@ export function isValidStoredSupplierAdjustmentNote(value: unknown): boolean {
     && optionalText(row.billId) && optionalText(row.notes) && optionalText(row.createdAt)
     && optionalText(row.accountingVoucherId);
 }
+
+
+/** Collect bank/UPI/cheque references across every purchase and transporter payment. */
+export function collectPurchasePaymentReferences(drafts: unknown[], excludePaymentId = ""): string[] {
+  const references: string[] = [];
+  for (const draft of drafts) {
+    if (!draft || typeof draft !== "object" || Array.isArray(draft)) continue;
+    const row = draft as Record<string, unknown>;
+    for (const key of ["payments", "transporterPayments"]) {
+      if (!Array.isArray(row[key])) continue;
+      for (const item of row[key] as unknown[]) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        const payment = item as Record<string, unknown>;
+        if (typeof payment.reference === "string" && payment.reference.trim()
+          && (typeof payment.id !== "string" || payment.id !== excludePaymentId)) {
+          references.push(payment.reference);
+        }
+      }
+    }
+  }
+  return references;
+}
